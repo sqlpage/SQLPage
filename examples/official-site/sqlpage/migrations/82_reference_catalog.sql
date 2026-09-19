@@ -19,6 +19,7 @@ ALTER TABLE sqlpage_function_parameters ADD COLUMN optional BOOLEAN NOT NULL DEF
 INSERT INTO component (name, icon, introduced_in_version, catalog_category) VALUES
     ('alert', 'alert-triangle', NULL, 'forms-and-feedback'),
     ('authentication', 'lock', '0.7.2', 'server-logic'),
+    ('badge', 'label', '0.49.0', 'display-data'),
     ('big_number', 'chart-area', '0.28.0', 'display-data'),
     ('breadcrumb', 'dots', '0.18.0', 'navigation'),
     ('button', 'hand-click', '0.14.0', 'forms-and-feedback'),
