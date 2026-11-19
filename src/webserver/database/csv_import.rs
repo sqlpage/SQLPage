@@ -1,29 +1,23 @@
-use super::DatabaseDriver;
 use std::collections::HashMap;
 
 use anyhow::Context;
 use futures_util::StreamExt;
 use sqlparser::ast::{
-    CopyLegacyCsvOption, CopyLegacyOption, CopyOption, CopySource, CopyTarget, Ident, Statement,
+    CopyLegacyCsvOption, CopyLegacyOption, CopyOption, CopySource, CopyTarget, Statement,
 };
-use sqlx::any::{AnyArguments, AnyConnection, AnyConnectionKind};
-use sqlx::arguments::Arguments;
-use sqlx::executor::Executor;
 use sqlx::postgres::PgConnection;
 use tokio::io::AsyncRead;
 
 use crate::webserver::http_request_info::RequestInfo;
 
-use super::diagnostic::SqlLocation;
-use super::error_highlighting::database_failure;
-use super::make_placeholder;
+use super::{DatabaseConnection, DatabaseDriver, Parameter, make_placeholder};
 
 #[derive(Debug, PartialEq)]
 pub(super) struct CsvImport {
     /// Used only in postgres
     pub query: String,
     pub table_name: String,
-    pub columns: Vec<Ident>,
+    pub columns: Vec<String>,
     pub delimiter: Option<char>,
     pub quote: Option<char>,
     // If true, the first line of the CSV file will be interpreted as a header
@@ -120,7 +114,7 @@ pub(super) fn extract_csv_copy_statement(stmt: &mut Statement) -> Option<CsvImpo
             .collect();
 
         let table_name = table_name.to_string();
-        let columns = columns.clone();
+        let columns = columns.iter().map(|ident| ident.value.clone()).collect();
         let delimiter = all_options.iter().find_map(CopyCsvOption::delimiter);
         let quote = all_options.iter().find_map(CopyCsvOption::quote);
         let header = all_options.iter().find_map(CopyCsvOption::header);
@@ -145,11 +139,12 @@ pub(super) fn extract_csv_copy_statement(stmt: &mut Statement) -> Option<CsvImpo
 }
 
 pub(super) async fn run_csv_import(
-    db: &mut AnyConnection,
+    db: &mut DatabaseConnection,
+    driver: DatabaseDriver,
     csv_import: &CsvImport,
     request: &RequestInfo,
 ) -> anyhow::Result<()> {
-    let upload = request
+    let named_temp_file = &request
         .uploaded_files
         .get(&csv_import.uploaded_file)
         .ok_or_else(|| {
@@ -160,12 +155,9 @@ pub(super) async fn run_csv_import(
                  - the form field name is correct.",
                 csv_import.uploaded_file
             )
-        })?;
-    let file_path = upload.file.path();
-    let filename = upload
-        .file_name
-        .as_deref()
-        .unwrap_or(&csv_import.uploaded_file);
+        })?
+        .file;
+    let file_path = named_temp_file.path();
     let file = tokio::fs::File::open(file_path).await.with_context(|| {
         format!(
             "The CSV file {} was uploaded correctly, but could not be opened",
@@ -173,17 +165,19 @@ pub(super) async fn run_csv_import(
         )
     })?;
     let buffered = tokio::io::BufReader::new(file);
-    // private_get_mut is not supposed to be used outside of sqlx, but it is the only way to
-    // access the underlying connection
-    match db.private_get_mut() {
-        AnyConnectionKind::Postgres(pg_connection) => {
-            run_csv_import_postgres(pg_connection, csv_import, buffered).await
+    match db {
+        DatabaseConnection::Postgres(conn) => {
+            run_csv_import_postgres(conn, csv_import, buffered).await
         }
-        _ => run_csv_import_insert(db, csv_import, buffered).await,
+        _ => run_csv_import_insert(db, driver, csv_import, buffered).await,
     }
     .with_context(|| {
         let table_name = &csv_import.table_name;
-        format!("Could not import uploaded CSV {filename:?} into {table_name}")
+        format!(
+            "{} was uploaded correctly, but its records could not be imported into the table {}",
+            file_path.display(),
+            table_name
+        )
     })
 }
 
@@ -195,17 +189,15 @@ async fn run_csv_import_postgres(
     file: impl AsyncRead + Unpin + Send,
 ) -> anyhow::Result<()> {
     log::debug!("Running CSV import with postgres");
-    let database_error = |error| database_failure(&csv_import.query, error);
     let mut copy_transact = db
         .copy_in_raw(csv_import.query.as_str())
         .await
-        .map_err(database_error)
         .with_context(|| "The postgres COPY FROM STDIN command failed.")?;
     log::debug!("Copy transaction created");
     match copy_transact.read_from(file).await {
         Ok(_) => {
             log::debug!("Copy transaction finished successfully");
-            copy_transact.finish().await.map_err(database_error)?;
+            copy_transact.finish().await?;
             Ok(())
         }
         Err(e) => {
@@ -219,33 +211,21 @@ async fn run_csv_import_postgres(
 }
 
 async fn run_csv_import_insert(
-    db: &mut AnyConnection,
+    db: &mut DatabaseConnection,
+    driver: DatabaseDriver,
     csv_import: &CsvImport,
     file: impl AsyncRead + Unpin + Send,
 ) -> anyhow::Result<()> {
-    let insert_stmt = create_insert_stmt(db.kind().into(), csv_import);
+    let insert_stmt = create_insert_stmt(driver, csv_import);
     log::debug!("CSV data insert statement: {insert_stmt}");
     let mut reader = make_csv_reader(csv_import, file);
     let col_idxs = compute_column_indices(&mut reader, csv_import).await?;
     let mut records = reader.into_records();
     while let Some(record) = records.next().await {
-        // The CSV parser already reports the line when it fails to read a record.
-        let record = record?;
-        process_csv_record(&record, db, &insert_stmt, csv_import, &col_idxs)
-            .await
-            .map_err(|error| {
-                at_csv_line(database_failure(&insert_stmt, error), record.position())
-            })?;
+        let r = record.with_context(|| "reading csv record")?;
+        process_csv_record(r, db, &insert_stmt, csv_import, &col_idxs).await?;
     }
     Ok(())
-}
-
-fn at_csv_line(error: anyhow::Error, position: Option<&csv_async::Position>) -> anyhow::Error {
-    if let Some(position) = position {
-        error.context(format!("CSV line {}", position.line()))
-    } else {
-        error
-    }
 }
 
 async fn compute_column_indices<R: AsyncRead + Unpin + Send>(
@@ -254,18 +234,17 @@ async fn compute_column_indices<R: AsyncRead + Unpin + Send>(
 ) -> anyhow::Result<Vec<usize>> {
     let mut col_idxs = Vec::with_capacity(csv_import.columns.len());
     if csv_import.header.unwrap_or(true) {
-        let header = reader.headers().await?;
-        let headers = header
+        let headers = reader
+            .headers()
+            .await?
             .iter()
             .enumerate()
             .map(|(i, h)| (h, i))
             .collect::<HashMap<&str, usize>>();
         for column in &csv_import.columns {
-            let &idx = headers.get(column.value.as_str()).ok_or_else(|| {
-                let error = anyhow::anyhow!("CSV Column not found: {}", column.value);
-                let error = at_csv_line(error, header.position());
-                SqlLocation::at_span(error, column.span)
-            })?;
+            let &idx = headers
+                .get(column.as_str())
+                .ok_or_else(|| anyhow::anyhow!("CSV Column not found: {column}"))?;
             col_idxs.push(idx);
         }
     } else {
@@ -275,12 +254,7 @@ async fn compute_column_indices<R: AsyncRead + Unpin + Send>(
 }
 
 fn create_insert_stmt(db_kind: DatabaseDriver, csv_import: &CsvImport) -> String {
-    let columns = csv_import
-        .columns
-        .iter()
-        .map(|column| column.value.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
+    let columns = csv_import.columns.join(", ");
     let placeholders = csv_import
         .columns
         .iter()
@@ -298,21 +272,21 @@ fn create_insert_stmt(db_kind: DatabaseDriver, csv_import: &CsvImport) -> String
 }
 
 async fn process_csv_record(
-    record: &csv_async::StringRecord,
-    db: &mut AnyConnection,
+    record: csv_async::StringRecord,
+    db: &mut DatabaseConnection,
     insert_stmt: &str,
     csv_import: &CsvImport,
     column_indices: &[usize],
-) -> sqlx::error::Result<()> {
-    let mut arguments = AnyArguments::default();
+) -> anyhow::Result<()> {
+    let mut arguments = Vec::with_capacity(column_indices.len());
     let null_str = csv_import.null_str.as_deref().unwrap_or_default();
     for (&i, column) in column_indices.iter().zip(csv_import.columns.iter()) {
         let value = record.get(i).unwrap_or_default();
         let value = if value == null_str { None } else { Some(value) };
-        log::trace!("CSV value: {}={value:?}", column.value);
-        arguments.add(value);
+        log::trace!("CSV value: {column}={value:?}");
+        arguments.push(Parameter::Text(value));
     }
-    db.execute((insert_stmt, Some(arguments))).await?;
+    db.execute_with(insert_stmt, &arguments).await?;
     Ok(())
 }
 
@@ -343,7 +317,7 @@ fn test_make_statement() {
     let csv_import = CsvImport {
         query: "COPY my_table (col1, col2) FROM 'my_file.csv' WITH (DELIMITER ';', HEADER)".into(),
         table_name: "my_table".into(),
-        columns: vec![Ident::new("col1"), Ident::new("col2")],
+        columns: vec!["col1".into(), "col2".into()],
         delimiter: Some(';'),
         quote: None,
         header: Some(true),
@@ -360,8 +334,6 @@ fn test_make_statement() {
 
 #[actix_web::test]
 async fn test_end_to_end() {
-    use sqlx::connection::ConnectOptions;
-
     let mut copy_stmt = sqlparser::parser::Parser::parse_sql(
         &sqlparser::dialect::GenericDialect {},
         "COPY my_table (col1, col2) FROM 'my_file.csv' (DELIMITER ';', HEADER)",
@@ -376,7 +348,7 @@ async fn test_end_to_end() {
         CsvImport {
             query: "COPY my_table (col1, col2) FROM STDIN (DELIMITER ';', HEADER)".into(),
             table_name: "my_table".into(),
-            columns: vec![Ident::new("col1"), Ident::new("col2")],
+            columns: vec!["col1".into(), "col2".into()],
             delimiter: Some(';'),
             quote: None,
             header: Some(true),
@@ -385,37 +357,29 @@ async fn test_end_to_end() {
             uploaded_file: "my_file.csv".into(),
         }
     );
-    let mut conn = "sqlite::memory:"
-        .parse::<sqlx::any::AnyConnectOptions>()
-        .unwrap()
-        .connect()
-        .await
-        .unwrap();
+    let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+    let mut conn = DatabaseConnection::Sqlite(pool.acquire().await.unwrap());
     conn.execute("CREATE TABLE my_table (col1 TEXT, col2 TEXT)")
         .await
         .unwrap();
     let csv = "col2;col1\na;b\nc;d"; // order is different from the table
-    let file = csv.as_bytes();
-    run_csv_import_insert(&mut conn, &csv_import, file)
-        .await
-        .unwrap();
-    let rows: Vec<(String, String)> = sqlx::query_as::query_as("SELECT * FROM my_table")
-        .fetch_all(&mut conn)
+    run_csv_import_insert(
+        &mut conn,
+        DatabaseDriver::Sqlite,
+        &csv_import,
+        csv.as_bytes(),
+    )
+    .await
+    .unwrap();
+    let DatabaseConnection::Sqlite(mut conn) = conn else {
+        unreachable!()
+    };
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT * FROM my_table")
+        .fetch_all(&mut *conn)
         .await
         .unwrap();
     assert_eq!(
         rows,
         vec![("b".into(), "a".into()), ("d".into(), "c".into())]
     );
-
-    let error = run_csv_import_insert(&mut conn, &csv_import, "col1;wrong\na;b".as_bytes())
-        .await
-        .unwrap_err();
-    assert_eq!(
-        crate::diagnostic::Annotation::<SqlLocation>::find(&error)
-            .unwrap()
-            .to_string(),
-        "Line 1, column 22"
-    );
-    assert!(format!("{error:#}").contains("CSV line 1"));
 }

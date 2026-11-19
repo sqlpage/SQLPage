@@ -34,11 +34,11 @@ pub async fn apply(config: &crate::app_config::AppConfig, db: &Database) -> anyh
     for m in migrator.iter() {
         log::info!("\t{}", DisplayMigration(m));
     }
-    let Err(error) = migrator.run(&db.connection).await else {
+    let Err(error) = db.connection.migrate(&migrator).await else {
         return Ok(());
     };
     let error = match error {
-        MigrateError::Execute(version, source) => {
+        MigrateError::ExecuteMigration(source, version) => {
             if let Some(migration) = failing_migration(&migrator.migrations, version) {
                 anyhow::Error::new(source).context(format!(
                     "Failed to apply {} migration {}",
@@ -105,7 +105,8 @@ mod tests {
             version,
             description.to_owned().into(),
             migration_type,
-            String::new().into(),
+            sqlx::SqlStr::from_static(""),
+            false,
         )
     }
 
