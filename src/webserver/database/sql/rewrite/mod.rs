@@ -32,7 +32,7 @@ use self::projection_partitioning::{
     PRIVATE_ROW_INPUT_PREFIX, PartitionedProjection, ProjectionPartitioner,
     detect_public_json_columns,
 };
-use super::statement::{DatabaseQuery, OutputColumn, QueryBody};
+use super::statement::{DatabaseQuery, OutputColumn, Query, QueryBody, SourceLocation, SourceSpan};
 use crate::webserver::database::DbInfo;
 use crate::webserver::database::sqlpage_expr::RowExpr;
 
@@ -40,14 +40,19 @@ use crate::webserver::database::sqlpage_expr::RowExpr;
 /// evaluated around it.
 pub(super) fn rewrite_query(
     mut statement: SqlStatement,
-    database: &DbInfo,
+    database: DbInfo,
     semicolon: bool,
-) -> anyhow::Result<QueryBody> {
-    if let Some(static_select) = static_simple_select::try_plan(&mut statement, database)? {
-        return Ok(QueryBody::StaticSimpleSelect(static_select));
+) -> anyhow::Result<Query> {
+    let source_span = source_span(&statement);
+    let database_type = database.database_type();
+    if let Some(static_select) = static_simple_select::try_plan(&mut statement, database_type)? {
+        return Ok(Query {
+            body: QueryBody::StaticSimpleSelect(static_select),
+            source_span,
+        });
     }
 
-    let mut partitioner = ProjectionPartitioner::new(database);
+    let mut partitioner = ProjectionPartitioner::new(database_type);
     let mut lowerer = DatabaseLowerer::new(database);
     let computed_columns =
         partition_and_lower_top_level_projection(&mut statement, &mut partitioner, &mut lowerer)?;
@@ -62,24 +67,27 @@ pub(super) fn rewrite_query(
         partitioner.row_input_json.push(false);
     }
 
-    let json_columns = detect_public_json_columns(&statement, database.database_type);
+    let json_columns = detect_public_json_columns(&statement, database_type);
     lowerer.lower_ast(&mut statement)?;
     let bindings = lowerer.finish_bindings(&mut statement)?;
     let sql = format!("{statement}{}", if semicolon { ";" } else { "" });
 
-    Ok(QueryBody::Database(DatabaseQuery {
-        sql,
-        bindings,
-        row_input_json: partitioner.row_input_json.into_boxed_slice(),
-        computed_columns: computed_columns.into_boxed_slice(),
-        json_columns,
-    }))
+    Ok(Query {
+        body: QueryBody::Database(DatabaseQuery {
+            sql,
+            bindings,
+            row_input_json: partitioner.row_input_json.into_boxed_slice(),
+            computed_columns: computed_columns.into_boxed_slice(),
+            json_columns,
+        }),
+        source_span,
+    })
 }
 
 fn partition_and_lower_top_level_projection(
     statement: &mut SqlStatement,
-    partitioner: &mut ProjectionPartitioner<'_>,
-    lowerer: &mut DatabaseLowerer<'_>,
+    partitioner: &mut ProjectionPartitioner,
+    lowerer: &mut DatabaseLowerer,
 ) -> anyhow::Result<Vec<OutputColumn<RowExpr>>> {
     let SqlStatement::Query(query) = statement else {
         return Ok(Vec::new());
@@ -130,4 +138,16 @@ fn partition_and_lower_top_level_projection(
     };
     computed_column_validation::reject_references(query, &computed_columns)?;
     Ok(computed_columns)
+}
+
+fn source_span(value: &impl sqlparser::ast::Spanned) -> SourceSpan {
+    let span = value.span();
+    let location = |location: sqlparser::tokenizer::Location| SourceLocation {
+        line: usize::try_from(location.line).unwrap_or(0),
+        column: usize::try_from(location.column).unwrap_or(0),
+    };
+    SourceSpan {
+        start: location(span.start),
+        end: location(span.end),
+    }
 }

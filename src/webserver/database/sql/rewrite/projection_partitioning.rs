@@ -1,7 +1,7 @@
 //! Assigns selected expressions to the database or per-row `SQLPage` evaluation.
 
 use sqlparser::ast::{
-    BinaryOperator, DataType, Expr as SqlExpr, Ident, ObjectNamePart, SelectItem, SetExpr, Spanned,
+    BinaryOperator, DataType, Expr as SqlExpr, Ident, ObjectNamePart, SelectItem, SetExpr,
     Statement as SqlStatement,
 };
 
@@ -9,8 +9,8 @@ use super::sqlpage_expression::{
     EmulatedFunction, SqlPageExpressionContext, build_emulated, build_sqlpage_expr,
     emulated_function, expression_arguments, recognize_sqlpage_function,
 };
+use crate::webserver::database::SupportedDatabase;
 use crate::webserver::database::sqlpage_expr::{RowExpr, RowInputId, SqlPageExpr};
-use crate::webserver::database::{DbInfo, SupportedDatabase};
 
 pub(super) const PRIVATE_ROW_INPUT_PREFIX: &str = "__sqlpage_input_";
 
@@ -24,8 +24,8 @@ pub(super) enum PartitionedProjection {
 }
 
 /// Partitions selected expressions and records their private database row inputs.
-pub(super) struct ProjectionPartitioner<'a> {
-    database: &'a DbInfo,
+pub(super) struct ProjectionPartitioner {
+    database: SupportedDatabase,
     pub(super) row_input_json: Vec<bool>,
     pub(super) private_projection: Vec<SelectItem>,
 }
@@ -41,18 +41,17 @@ impl SqlPageExpressionContext for PerRowContext<'_> {
     fn use_database_expr(&mut self, expression: SqlExpr) -> anyhow::Result<RowExpr> {
         let index = self.row_input_json.len();
         let decode_as_json = is_json_expression(&expression);
-        let span = expression.span();
         self.private_projection.push(SelectItem::ExprWithAlias {
             expr: expression,
             alias: Ident::with_quote('"', format!("{PRIVATE_ROW_INPUT_PREFIX}{index}")),
         });
         self.row_input_json.push(decode_as_json);
-        Ok(SqlPageExpr::Input(RowInputId::new(index, span)))
+        Ok(SqlPageExpr::Input(RowInputId::new(index)))
     }
 }
 
-impl<'a> ProjectionPartitioner<'a> {
-    pub(super) fn new(database: &'a DbInfo) -> Self {
+impl ProjectionPartitioner {
+    pub(super) fn new(database: SupportedDatabase) -> Self {
         Self {
             database,
             row_input_json: Vec::new(),
@@ -78,14 +77,19 @@ impl<'a> ProjectionPartitioner<'a> {
                 }
                 let kind = emulated_function(&function)
                     .expect("per-row function ownership was already classified");
+                let arguments =
+                    expression_arguments(&function, matches!(kind, EmulatedFunction::JsonObject))?
+                        .into_iter()
+                        .cloned()
+                        .map(|argument| {
+                            let projection = self.partition_projection(argument)?;
+                            self.projection_into_row_expr(projection)
+                        })
+                        .collect::<anyhow::Result<Vec<_>>>()?;
                 Ok(PartitionedProjection::PerRow(build_emulated(
                     kind,
-                    &function,
-                    self.database.database_type,
-                    |argument| {
-                        let projection = self.partition_projection(argument)?;
-                        self.projection_into_row_expr(projection)
-                    },
+                    arguments,
+                    self.database,
                 )?))
             }
             SqlExpr::BinaryOp {
@@ -99,7 +103,7 @@ impl<'a> ProjectionPartitioner<'a> {
                 let right = self.projection_into_row_expr(right)?;
                 Ok(PartitionedProjection::PerRow(SqlPageExpr::Concat {
                     arguments: vec![left, right].into_boxed_slice(),
-                    null_behavior: self.database.database_type.concat_operator_null_behavior(),
+                    null_behavior: self.database.concat_operator_null_behavior(),
                 }))
             }
             SqlExpr::Nested(expression) => match self.partition_projection(*expression)? {
