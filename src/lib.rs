@@ -135,7 +135,7 @@ impl AppState {
 
         let oidc_state = webserver::oidc::initialize_oidc_state(config).await?;
         let telemetry_metrics =
-            TelemetryMetrics::new(&db.connection, db.info.database_type.otel_name());
+            TelemetryMetrics::new(db.connection.clone(), db.info.database_type.otel_name());
 
         Ok(AppState {
             db,
