@@ -3,7 +3,6 @@ mod connect;
 mod csv_import;
 mod driver;
 pub mod execute_queries;
-mod file_queries;
 pub mod migrations;
 pub(crate) mod sql;
 mod sqlpage_expr;
@@ -13,8 +12,7 @@ pub(crate) mod diagnostic;
 pub(crate) mod error_highlighting;
 mod sql_to_json;
 
-pub use driver::{DatabaseConnection, DatabaseDriver, DatabasePool};
-pub use file_queries::Parameter;
+pub use driver::{DatabaseConnection, DatabaseDriver, DatabasePool, Parameter};
 pub use sql::SqlFile;
 
 /// Supported database types in `SQLPage`. Represents an actual DBMS, not a sqlx backend kind (like "Odbc")
