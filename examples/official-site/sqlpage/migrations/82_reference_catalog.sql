@@ -25,18 +25,6 @@ ALTER TABLE sqlpage_functions ADD COLUMN catalog_category TEXT REFERENCES refere
 ALTER TABLE sqlpage_functions ADD COLUMN catalog_summary TEXT;
 ALTER TABLE sqlpage_function_parameters ADD COLUMN optional BOOLEAN NOT NULL DEFAULT FALSE;
 
-WITH copy(name, category, summary) AS (VALUES
-
-
-
-
-    ('json', 'http-responses', 'Return query results as JSON for an API.'),
-    ('rss', 'http-responses', 'Publish an RSS feed from query results.')
-
-)
-UPDATE component SET (catalog_category, catalog_summary) = (copy.category, copy.summary)
-FROM copy WHERE component.name = copy.name;
-
 -- The catalog, topic navigation, and reference pages use the same entries and links.
 CREATE VIEW reference_entry AS
 WITH entries AS (
