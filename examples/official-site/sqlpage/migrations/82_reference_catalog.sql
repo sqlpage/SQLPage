@@ -26,9 +26,6 @@ ALTER TABLE sqlpage_functions ADD COLUMN catalog_summary TEXT;
 ALTER TABLE sqlpage_function_parameters ADD COLUMN optional BOOLEAN NOT NULL DEFAULT FALSE;
 
 WITH copy(name, category, summary) AS (VALUES
-    ('map', 'display-data', 'Plot locations and geographic shapes on an interactive map.'),
-    ('timeline', 'display-data', 'Arrange events along a vertical timeline.'),
-    ('tracking', 'display-data', 'Show a sequence of activity or status changes as colored segments.'),
 
 
 
