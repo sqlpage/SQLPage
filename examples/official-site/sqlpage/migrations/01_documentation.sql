@@ -1355,7 +1355,7 @@ select ''csv'' as component, ''example.csv'' as filename;
 SELECT * FROM my_large_table;
 ```
 
-#### `index.sql`
+Link to `csv_download.sql` from a separate page with the button below. Opening the link starts the download without embedding the CSV data in the page that contains the button.
 ',
         json('[{"component":"button"}, {"title": "Download my data", "link": "/examples/csv_download.sql"}]')),
     ('csv', '
