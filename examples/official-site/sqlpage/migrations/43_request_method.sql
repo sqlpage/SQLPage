@@ -16,7 +16,7 @@ VALUES
 
 HTTP request methods (also known as verbs) are used to indicate the desired action to be performed on the identified resource. The most common methods are:
  - **GET**: retrieve information from the server. This is the default method used by browsers when you click on a link.
- - **POST**: submit data to be processed by the server. This is the default method used by browsers when you submit a form.
+ - **POST**: submit data to be processed by the server. SQLPage''s [form component](/component.sql?component=form) defaults to POST; a plain HTML form defaults to GET.
  - **PUT**: replace the current representation of the target resource with the request payload. Most commonly used in REST APIs.
  - **DELETE**: remove the target resource.
  - **PATCH**, **HEAD**, **OPTIONS**, **CONNECT**, **TRACE**: less common methods that are used in specific situations.

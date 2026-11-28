@@ -131,7 +131,7 @@ You can check if the user has sent the correct password in a form, and if not, r
 Create a login form in a file called `login.sql` that uses the [login component](?component=login):
 
 ```sql
-select ''login'' as component;
+select ''login'' as component, ''create_session_token.sql'' as action;
 ```
 
 And then, in `create_session_token.sql` :
@@ -144,13 +144,6 @@ SELECT ''authentication'' AS component,
 
 -- The code after this point is only executed if the user has sent the correct password
 
-```
-
-and in `login.sql` :
-
-```sql
-SELECT ''form'' AS component, ''Login'' AS title, ''my_protected_page.sql'' AS action;
-SELECT ''password'' AS type, ''password'' AS name, ''Password'' AS label;
 ```
 
 ### Advanced: usage with a session token
