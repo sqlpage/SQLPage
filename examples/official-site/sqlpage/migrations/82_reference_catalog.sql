@@ -89,8 +89,6 @@ WITH copy(name, category, summary) AS (VALUES
 
 
 
-    ('fetch', 'external-services', 'Send an HTTP request and read the response body.'),
-    ('fetch_with_meta', 'external-services', 'Send an HTTP request and read its status, headers, and body.'),
     ('send_mail', 'external-services', 'Send email with optional attachments through an SMTP server.'),
 
     ('configuration_directory', 'server-and-runtime', 'Locate the directory for SQLPage configuration and templates.'),
