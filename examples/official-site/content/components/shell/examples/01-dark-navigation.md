@@ -70,7 +70,7 @@ rows:
           - link: /custom_components.sql
             title: Custom Components
             icon: puzzle
-          - link: //github.com/sqlpage/SQLPage/blob/main/configuration.md#configuring-sqlpage
+          - link: /configuration
             title: Configuration
             icon: settings
       - title: Search

@@ -116,5 +116,6 @@ seed and the site's checked-in migrations.
 
 Run `npm run site` to preview changes using the same site build as deployment.
 
-Update [configuration.md](./configuration.md) for configuration changes and
-[CHANGELOG.md](./CHANGELOG.md) for user-visible changes in an unreleased version.
+Document settings on `AppConfig` and keep setup instructions in
+[configuration.md](./configuration.md). Update [CHANGELOG.md](./CHANGELOG.md)
+for user-visible changes to SQLPage in an unreleased version.

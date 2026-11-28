@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -63,6 +64,7 @@ export function writeDocumentation(content, migrations) {
     insertDirectories(seed, content);
     insertPosts(seed, join(content, "blog"));
     insertComponents(seed, content);
+    insertConfiguration(seed);
     insertFunctions(seed, join(content, "functions"));
     seed.script(readFileSync(new URL("./search.sql", import.meta.url), "utf8"));
     writeFileSync(join(migrations, "01_documentation.sql"), seed.toString(), {
@@ -70,5 +72,34 @@ export function writeDocumentation(content, migrations) {
     });
   } finally {
     db.close();
+  }
+}
+
+function insertConfiguration(seed) {
+  const rows = execFileSync(
+    "cargo",
+    [
+      "run",
+      "--quiet",
+      "--locked",
+      "--features",
+      "config-schema",
+      "--example",
+      "configuration_reference",
+    ],
+    {
+      cwd: new URL("../../", import.meta.url),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
+  for (const { name, type, default_md, description_md } of JSON.parse(rows)) {
+    seed.row(
+      "INSERT INTO config_option (name, type, default_md, description_md) VALUES (?, ?, ?, ?)",
+      name,
+      type,
+      default_md,
+      description_md,
+    );
   }
 }

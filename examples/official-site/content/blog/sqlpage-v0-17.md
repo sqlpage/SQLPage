@@ -48,7 +48,7 @@ insert into files (url) values (sqlpage.read_file_as_data_url(sqlpage.uploaded_f
 returning 'text' as component, 'Uploaded new file with id: ' || id as contents;
 ```
 
-The maximum size of uploaded files is configurable with the [`max_uploaded_file_size`](https://github.com/sqlpage/SQLPage/blob/main/configuration.md)
+The maximum size of uploaded files is configurable with the [`max_uploaded_file_size`](/configuration#max_uploaded_file_size)
 configuration parameter. By default, it is set to 5 MiB.
 
 ### Parsing CSV files
@@ -120,7 +120,7 @@ And while we're at it, SQLPage also supports HTTP/2, for even faster page loads.
 
 To enable HTTPS, you need to buy a [domain name](https://en.wikipedia.org/wiki/Domain_name)
 and make it point to the server where SQLPage is running.
-Then set the `https_domain` configuration parameter to `yourdomain.com` in your [`sqlpage.json` configuration file](./configuration.md).
+Then set [`https_domain`](/configuration#https_domain) to `yourdomain.com` in your `sqlpage.json` configuration file.
 
 ```json
 {

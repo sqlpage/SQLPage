@@ -42,7 +42,8 @@ Update the existing documentation page or its authored source under
 `examples/official-site/content/` for changed behavior.
 
 Build and preview the official site with the commands in its [README](./examples/official-site/README.md).
-Update `configuration.md` for configuration changes.
+Document server settings on `AppConfig`, where the site build reads them.
+Update `configuration.md` for setup changes.
 
 Add a concise CHANGELOG.md entry only for user-visible changes to SQLPage itself,
 and never edit an already tagged release. Be careful: sometimes a tiny subdependency
