@@ -46,7 +46,6 @@ WITH copy(name, category, summary) AS (VALUES
     ('tab', 'navigation', 'Switch between related pages using labeled tabs.'),
 
     ('hero', 'page-layout', 'Introduce a page with a headline, media, and a call to action.'),
-    ('shell', 'page-layout', 'Set the page layout, navigation, branding, and footer.'),
 
     ('cookie', 'http-responses', 'Set a cookie in the visitor''s browser.'),
     ('csv', 'http-responses', 'Export query rows as a downloadable CSV file.'),
