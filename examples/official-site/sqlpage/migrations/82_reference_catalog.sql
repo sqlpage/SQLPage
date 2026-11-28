@@ -38,7 +38,6 @@ WITH copy(name, category, summary) AS (VALUES
     ('tracking', 'display-data', 'Show a sequence of activity or status changes as colored segments.'),
 
     ('button', 'forms-and-feedback', 'Follow a link, download a file, or submit a form.'),
-    ('login', 'forms-and-feedback', 'Display a sign-in form for a username and password.'),
     ('modal', 'forms-and-feedback', 'Open a dialog over the page for details, forms, or media.'),
 
     ('breadcrumb', 'navigation', 'Link the current page to its parent pages.'),
@@ -65,7 +64,6 @@ WITH copy(name, category, summary) AS (VALUES
     ('rss', 'http-responses', 'Publish an RSS feed from query results.'),
     ('status_code', 'http-responses', 'Set the HTTP status code returned by a page.'),
 
-    ('authentication', 'server-logic', 'Restrict access by checking a password against a stored hash.'),
     ('debug', 'server-logic', 'Inspect the values passed to a component as JSON.'),
     ('dynamic', 'server-logic', 'Render SQLPage components described by JSON data.'),
     ('log', 'server-logic', 'Write a message to the SQLPage server log.')
