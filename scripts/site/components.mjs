@@ -55,7 +55,7 @@ export function insertComponents(seed, content) {
       }
     }
   });
-  // A component may still have a SQL-authored reference and Markdown examples.
+  // The foreign key on example.component checks each directory against the catalog.
   const names = readdirSync(dir, { withFileTypes: true })
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
@@ -84,7 +84,12 @@ function orderedJson(value) {
 export function insertExamples(seed, name, dir) {
   pages(
     dir,
-    (_, meta, caption) => {
+    (file, meta, caption) => {
+      const number = Number(/^(\d+)-.+$/.exec(file)?.[1]);
+      if (!Number.isSafeInteger(number) || number < 1)
+        throw new Error(
+          "Expected a positive example number, such as 04-embed.md",
+        );
       const { rows } = fields(meta, ["rows"]);
       if (
         rows !== undefined &&
@@ -92,8 +97,9 @@ export function insertExamples(seed, name, dir) {
       )
         throw new Error("Expected a list of rows");
       seed.row(
-        "INSERT INTO example (component, description, properties) VALUES (?, ?, ?)",
+        "INSERT INTO example (component, example_number, description, properties) VALUES (?, ?, ?, ?)",
         name,
+        number,
         caption,
         rows === undefined ? null : orderedJson(rows),
       );

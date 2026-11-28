@@ -4,7 +4,7 @@ The SQLPage website is of course built with SQLPage !
 
 Things that you may be interested to look at:
  - The [custom component we use for our stylish home page](./sqlpage/templates/landing-page.handlebars)
- - The [migrations](./sqlpage/migrations) that populate the database with the documentation for all components
+ - The [editable reference, examples, and articles](./content/) that populate the documentation
  - The [advanced multistep form example](./examples/multistep-form/)
 
 It is hosted as a simple Docker container on [sql-page.com](https://sql-page.com).
@@ -20,6 +20,10 @@ Run `npm run site:build` to prepare the site under `target/official-site/`.
 Run SQLPage from that directory, or run
 `docker compose -f examples/official-site/docker-compose.yml up --build` from
 the repository root.
+
+The builder writes one documentation migration and its search index. SQLPage
+loads it into in-memory SQLite at startup, along with the checked-in demo and
+installation migrations.
 
 Add `theme=light` or `theme=dark` to a component reference URL to preview its
 live examples using SQLPage's stock theme. For example, visit
@@ -49,8 +53,8 @@ name. Keep the argument list in signature order and mark mandatory arguments wit
 Component pages in `content/components/` list parameters under `top` and `row`.
 Each `examples/*.md` file can contain `rows` in its YAML metadata. These rows
 drive both the live preview and the copyable SQL. The Markdown body is the
-example caption. Use numbered filenames to keep the examples in order.
-References that have not moved still come from the SQL migrations.
+example caption. The numeric filename prefix is the public anchor: `04-embed.md` is `#example-4`.
+Keep existing numbers when adding or removing examples.
 
 ## Landing page
 

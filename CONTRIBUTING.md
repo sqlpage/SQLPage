@@ -111,7 +111,8 @@ Architectural constraints and documentation maintenance rules are in
 [AGENTS.md](./AGENTS.md).
 
 Edit existing documentation in the [official site](./examples/official-site/) in place.
-Deployment recreates the website's database from the site's SQL migrations.
+Deployment recreates the website's database from the generated documentation
+seed and the site's checked-in migrations.
 
 Run `npm run site` to preview changes using the same site build as deployment.
 

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { insertComponents } from "./components.mjs";
@@ -58,27 +58,16 @@ export function insertPosts(seed, dir) {
 export function writeDocumentation(content, migrations) {
   const db = new DatabaseSync(":memory:");
   try {
-    // The generated rows go after the old content tables and before the search index.
-    const version = 100;
-    const files = readdirSync(migrations)
-      .filter((f) => f.endsWith(".sql") && !f.endsWith(".down.sql"))
-      .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10));
-    for (const file of files) {
-      const n = Number.parseInt(file, 10);
-      if (n === version)
-        throw new Error(`Migration ${version} is reserved: ${file}`);
-      if (n < version) db.exec(readFileSync(join(migrations, file), "utf8"));
-    }
     const seed = new Seed(db);
+    seed.script(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
     insertDirectories(seed, content);
     insertPosts(seed, join(content, "blog"));
     insertComponents(seed, content);
     insertFunctions(seed, join(content, "functions"));
-    writeFileSync(
-      join(migrations, `${version}_documentation_content.sql`),
-      seed.toString(),
-      { flag: "wx" },
-    );
+    seed.script(readFileSync(new URL("./search.sql", import.meta.url), "utf8"));
+    writeFileSync(join(migrations, "01_documentation.sql"), seed.toString(), {
+      flag: "wx",
+    });
   } finally {
     db.close();
   }
