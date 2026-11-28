@@ -29,7 +29,6 @@ WITH copy(name, category, summary) AS (VALUES
     ('big_number', 'display-data', 'Highlight a metric with a trend or progress indicator.'),
     ('card', 'display-data', 'Arrange records in cards with images, links, or embedded content.'),
     ('carousel', 'display-data', 'Show a slideshow of images with optional captions and controls.'),
-    ('chart', 'display-data', 'Plot query results as line, area, bar, or pie charts.'),
     ('datagrid', 'display-data', 'Lay out labeled values in a compact grid.'),
     ('list', 'display-data', 'Present rows as a vertical list with optional links and icons.'),
     ('map', 'display-data', 'Plot locations and geographic shapes on an interactive map.'),
