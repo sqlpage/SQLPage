@@ -66,6 +66,8 @@ jobs:
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Prepare official website
         run: npm run site:build
+      - name: Check prepared component documentation
+        run: npm run site:test
       - name: Upload prepared website
         uses: actions/upload-artifact@v7
         with:

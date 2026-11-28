@@ -6,5 +6,5 @@
     "moduleResolution": "nodenext",
     "types": ["node"]
   },
-  "include": ["*.spec.ts"]
+  "include": ["*.spec.ts", "*.checks.ts"]
 }
