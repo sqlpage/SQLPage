@@ -33,7 +33,6 @@ WITH copy(name, category, summary) AS (VALUES
     ('datagrid', 'display-data', 'Lay out labeled values in a compact grid.'),
     ('list', 'display-data', 'Present rows as a vertical list with optional links and icons.'),
     ('map', 'display-data', 'Plot locations and geographic shapes on an interactive map.'),
-    ('table', 'display-data', 'Turn query results into a sortable, searchable table.'),
     ('timeline', 'display-data', 'Arrange events along a vertical timeline.'),
     ('tracking', 'display-data', 'Show a sequence of activity or status changes as colored segments.'),
 
