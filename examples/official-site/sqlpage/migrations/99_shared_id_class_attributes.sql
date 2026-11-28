@@ -13,7 +13,6 @@
 INSERT INTO parameter(component, top_level, name, description, type, optional)
 SELECT *, 'id', 'id attribute added to the container in HTML. It can be used to target this item through css or for scrolling to this item through links (use "#id" in link url).', 'TEXT', TRUE
 FROM (VALUES
-    ('alert', TRUE),
     ('big_number', TRUE),
     ('big_number', FALSE),
     ('breadcrumb', TRUE),
@@ -23,7 +22,6 @@ FROM (VALUES
     ('csv', TRUE),
     ('datagrid', TRUE),
     ('datagrid', FALSE),
-    ('empty_state', TRUE),
     ('hero', TRUE),
     ('list', TRUE),
     ('list', FALSE),
@@ -34,7 +32,6 @@ FROM (VALUES
     ('table', TRUE),
     ('timeline', TRUE),
     ('timeline', FALSE),
-    ('toast', TRUE),
     ('tracking', TRUE),
     ('carousel', TRUE),
     ('login', TRUE),
@@ -51,7 +48,6 @@ FROM (VALUES
 INSERT INTO parameter(component, top_level, name, description, type, optional) 
 SELECT *, 'class', 'class attribute added to the container in HTML. It can be used to apply custom styling to this item through css. Added in v0.18.0.', 'TEXT', TRUE
 FROM (VALUES
-    ('alert', TRUE),
     ('big_number', TRUE),
     ('big_number', FALSE),
     ('breadcrumb', TRUE),
@@ -63,7 +59,6 @@ FROM (VALUES
     ('csv', TRUE),
     ('datagrid', TRUE),
     ('divider', TRUE),
-    ('empty_state', TRUE),
     ('form', TRUE),
     ('list', TRUE),
     ('list', FALSE),
@@ -75,7 +70,6 @@ FROM (VALUES
     ('table', TRUE),
     ('timeline', TRUE),
     ('timeline', FALSE),
-    ('toast', TRUE),
     ('tracking', TRUE),
     ('carousel', TRUE),
     ('login', TRUE),

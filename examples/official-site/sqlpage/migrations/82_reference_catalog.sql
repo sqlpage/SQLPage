@@ -37,13 +37,10 @@ WITH copy(name, category, summary) AS (VALUES
     ('timeline', 'display-data', 'Arrange events along a vertical timeline.'),
     ('tracking', 'display-data', 'Show a sequence of activity or status changes as colored segments.'),
 
-    ('alert', 'forms-and-feedback', 'Draw attention to a message with a color and an icon.'),
     ('button', 'forms-and-feedback', 'Follow a link, download a file, or submit a form.'),
-    ('empty_state', 'forms-and-feedback', 'Explain an empty view and offer the reader a next step.'),
     ('form', 'forms-and-feedback', 'Collect input with text fields, file uploads, and other controls.'),
     ('login', 'forms-and-feedback', 'Display a sign-in form for a username and password.'),
     ('modal', 'forms-and-feedback', 'Open a dialog over the page for details, forms, or media.'),
-    ('toast', 'forms-and-feedback', 'Show a brief notification above the page.'),
 
     ('breadcrumb', 'navigation', 'Link the current page to its parent pages.'),
     ('facet', 'navigation', 'Let readers choose filters for a dataset.'),
