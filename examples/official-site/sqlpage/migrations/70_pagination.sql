@@ -13,10 +13,11 @@ The pagination component displays navigation buttons (first, previous, next, las
 
 For large numbers of pages, an offset can limit the visible page links.
 
-A minimal example of a SQL query that uses the pagination would be:
+This SQLite example uses the first page when no offset is supplied. Order by a unique key so successive pages have a stable order.
 ```sql
+set offset = max(0, coalesce(cast($offset as integer), 0));
 select ''table'' as component;
-select * from my_table limit 100 offset $offset;
+select * from my_table order by id limit 100 offset cast($offset as integer);
 
 select ''pagination'' as component;
 with recursive pages as (
@@ -28,7 +29,7 @@ with recursive pages as (
 select 
     (offset/100+1) as contents,
     sqlpage.link(sqlpage.path(), json_object(''offset'', offset)) as link,
-    offset = coalesce(cast($offset as integer), 0) as active
+    offset = cast($offset as integer) as active
 from pages;
 ```
 
