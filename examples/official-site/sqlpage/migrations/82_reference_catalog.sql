@@ -38,7 +38,6 @@ WITH copy(name, category, summary) AS (VALUES
     ('tracking', 'display-data', 'Show a sequence of activity or status changes as colored segments.'),
 
     ('button', 'forms-and-feedback', 'Follow a link, download a file, or submit a form.'),
-    ('form', 'forms-and-feedback', 'Collect input with text fields, file uploads, and other controls.'),
     ('login', 'forms-and-feedback', 'Display a sign-in form for a username and password.'),
     ('modal', 'forms-and-feedback', 'Open a dialog over the page for details, forms, or media.'),
 
