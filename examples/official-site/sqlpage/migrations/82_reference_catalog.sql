@@ -29,8 +29,6 @@ UPDATE sqlpage_function_parameters SET optional = TRUE WHERE ("function", name) 
     ('exec', 'arguments...'),
     ('hmac', 'algorithm'),
     ('oidc_logout_url', 'redirect_uri'),
-    ('persist_uploaded_file', 'destination_folder'), ('persist_uploaded_file', 'allowed_extensions'), ('persist_uploaded_file', 'mode'),
-    ('persist_uploaded_files', 'destination_folder'), ('persist_uploaded_files', 'allowed_extensions'), ('persist_uploaded_files', 'mode'),
     ('run_sql', 'parameters')
 );
 
@@ -91,13 +89,6 @@ FROM copy WHERE component.name = copy.name;
 WITH copy(name, category, summary) AS (VALUES
 
 
-    ('persist_uploaded_file', 'files-and-uploads', 'Save an uploaded file and return its path.'),
-    ('persist_uploaded_files', 'files-and-uploads', 'Save multiple uploads from one field and return their file details.'),
-    ('read_file_as_data_url', 'files-and-uploads', 'Read a file as a data URL for embedding in a page.'),
-    ('read_file_as_text', 'files-and-uploads', 'Read the text of a UTF-8 file from the web root.'),
-    ('uploaded_file_mime_type', 'files-and-uploads', 'Read the media type supplied by the browser for an uploaded file.'),
-    ('uploaded_file_name', 'files-and-uploads', 'Read the original filename supplied by the browser.'),
-    ('uploaded_file_path', 'files-and-uploads', 'Get the temporary path of an uploaded file.'),
 
     ('basic_auth_password', 'identity-and-security', 'Read the password sent with HTTP Basic authentication.'),
     ('basic_auth_username', 'identity-and-security', 'Read the username sent with HTTP Basic authentication.'),
