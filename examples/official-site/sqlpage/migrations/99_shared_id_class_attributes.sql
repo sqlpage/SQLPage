@@ -13,25 +13,19 @@
 INSERT INTO parameter(component, top_level, name, description, type, optional)
 SELECT *, 'id', 'id attribute added to the container in HTML. It can be used to target this item through css or for scrolling to this item through links (use "#id" in link url).', 'TEXT', TRUE
 FROM (VALUES
-    ('card', FALSE),
     ('csv', TRUE),
-    ('hero', TRUE),
     ('map', TRUE),
     ('timeline', TRUE),
     ('timeline', FALSE),
-    ('tracking', TRUE),
-    ('carousel', TRUE)
+    ('tracking', TRUE)
 );
 
 INSERT INTO parameter(component, top_level, name, description, type, optional) 
 SELECT *, 'class', 'class attribute added to the container in HTML. It can be used to apply custom styling to this item through css. Added in v0.18.0.', 'TEXT', TRUE
 FROM (VALUES
-    ('card', TRUE),
-    ('card', FALSE),
     ('csv', TRUE),
     ('map', TRUE),
     ('timeline', TRUE),
     ('timeline', FALSE),
-    ('tracking', TRUE),
-    ('carousel', TRUE)
+    ('tracking', TRUE)
 );
