@@ -92,15 +92,8 @@ UPDATE component SET (catalog_category, catalog_summary) = (copy.category, copy.
 FROM copy WHERE component.name = copy.name;
 
 WITH copy(name, category, summary) AS (VALUES
-    ('client_ip', 'request-data', 'Get the IP address of the client making the request.'),
-    ('cookie', 'request-data', 'Read a named cookie from the incoming request.'),
-    ('header', 'request-data', 'Read the value of one HTTP request header.'),
-    ('headers', 'request-data', 'Read all HTTP request headers as a JSON object.'),
-    ('path', 'request-data', 'Get the URL path of the current request.'),
-    ('protocol', 'request-data', 'Identify whether the request used HTTP or HTTPS.'),
     ('request_body', 'request-data', 'Read the raw request body as text.'),
     ('request_body_base64', 'request-data', 'Read a binary request body as a Base64 string.'),
-    ('request_method', 'request-data', 'Get the HTTP method, such as GET or POST.'),
     ('variables', 'request-data', 'Read request or page variables as a JSON object.'),
 
     ('link', 'links-and-routing', 'Build a page URL with optional query parameters and a fragment.'),
