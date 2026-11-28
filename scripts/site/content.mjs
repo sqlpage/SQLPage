@@ -39,6 +39,14 @@ export function fields(map, allowed) {
   return Object.fromEntries(map);
 }
 
+export function collection(dir, file, visit) {
+  atFile(join(dir, file), (source) => {
+    const items = parse(source, { mapAsMap: true });
+    if (!Array.isArray(items)) throw new Error("Expected a YAML list");
+    for (const item of items) visit(item);
+  });
+}
+
 export function text(value, name) {
   if (typeof value !== "string" || !value.trim())
     throw new Error(`Expected text in ${name}`);
