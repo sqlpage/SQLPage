@@ -59,8 +59,6 @@ WITH copy(name, category, summary) AS (VALUES
     ('hero', 'page-layout', 'Introduce a page with a headline, media, and a call to action.'),
     ('html', 'page-layout', 'Insert your own HTML markup into the page.'),
     ('shell', 'page-layout', 'Set the page layout, navigation, branding, and footer.'),
-    ('text', 'page-layout', 'Write paragraphs using plain text or Markdown.'),
-    ('title', 'page-layout', 'Add a heading and choose its level.'),
 
     ('cookie', 'http-responses', 'Set a cookie in the visitor''s browser.'),
     ('csv', 'http-responses', 'Export query rows as a downloadable CSV file.'),
