@@ -30,8 +30,6 @@ WITH copy(name, category, summary) AS (VALUES
 
 
 
-    ('csv', 'http-responses', 'Export query rows as a downloadable CSV file.'),
-    ('download', 'http-responses', 'Send a file directly to the visitor.'),
     ('json', 'http-responses', 'Return query results as JSON for an API.'),
     ('rss', 'http-responses', 'Publish an RSS feed from query results.')
 
