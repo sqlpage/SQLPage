@@ -10,41 +10,40 @@ const nonce =
     ? document.currentScript.nonce
     : "";
 
-function sqlpage_card(root: InitRoot) {
-  const cards = select_all(root, "[data-pre-init=card]", HTMLElement);
-  for (const c of cards) {
-    c.removeAttribute("data-pre-init");
-    if (!c.dataset.embed) continue;
-    const url = new URL(c.dataset.embed, window.location.href);
-    url.searchParams.set("_sqlpage_embed", "1");
-    fetch(url)
-      .then((res) => res.text())
-      .then((html) => {
-        const body = c.querySelector(".card-content");
-        if (body) body.innerHTML = html;
-        const spinner = c.querySelector(".card-loading-placeholder");
-        spinner?.remove();
-        const fragLoadedEvt = new CustomEvent("fragment-loaded", {
-          bubbles: true,
-        });
-        c.dispatchEvent(fragLoadedEvt);
-      })
-      .catch((e) => {
-        console.error(e);
-        c.querySelector(".card-loading-placeholder")?.remove();
-      });
+function sqlpage_embed(root: InitRoot) {
+  for (const host of select_all(root, "[data-pre-init=embed]", HTMLElement)) {
+    host.removeAttribute("data-pre-init");
+    if (host.dataset.embed) void load_embed(host, host.dataset.embed);
   }
+}
+
+async function load_embed(host: HTMLElement, src: string) {
+  const content = host.querySelector("[data-embed-content]") ?? host;
+  const loading = host.querySelector("[data-embed-loading]");
+  try {
+    const url = new URL(src, window.location.href);
+    url.searchParams.set("_sqlpage_embed", "1");
+    const response = await fetch(url);
+    content.innerHTML = await response.text();
+  } catch (e) {
+    console.error(e);
+    loading?.remove();
+    return;
+  }
+  loading?.remove();
+  host.dispatchEvent(new CustomEvent("fragment-loaded", { bubbles: true }));
 }
 
 function setup_table(root_el: HTMLElement) {
   const search_input = root_el.querySelector<HTMLInputElement>("input.search");
   const table_el = root_el.querySelector("table");
   if (!table_el) return;
-  const sort_button_els = table_el.querySelectorAll<HTMLElement>(
-    "button.sort[data-sort]",
-  );
-  const sort_buttons = [...sort_button_els];
-  const item_parent = table_el.querySelector("tbody");
+  const sort_buttons = [
+    ...table_el.querySelectorAll<HTMLElement>(
+      ":scope > thead button.sort[data-sort]",
+    ),
+  ];
+  const item_parent = table_el.tBodies[0];
   const has_sort = sort_buttons.length > 0;
 
   if (search_input || has_sort) {
@@ -58,8 +57,6 @@ function setup_table(root_el: HTMLElement) {
   apply_number_formatting(table_el);
 }
 
-/**
- */
 function setup_table_search_behavior(
   search_input: HTMLInputElement,
   items: TableRow[],
@@ -70,9 +67,17 @@ function setup_table_search_behavior(
       .split(/\s+/)
       .filter((s) => s);
     for (const item of items) {
-      const show = lower_search.every((s) =>
-        item.el.textContent.toLowerCase().includes(s),
-      );
+      if (lower_search.length === 0) {
+        item.el.style.display = "";
+        continue;
+      }
+      const text = [...item.el.cells]
+        .map((cell) =>
+          cell.hasAttribute("data-embed") ? "" : cell.textContent,
+        )
+        .join("")
+        .toLowerCase();
+      const show = lower_search.every((s) => text.includes(s));
       item.el.style.display = show ? "" : "none";
     }
   }
@@ -81,8 +86,10 @@ function setup_table_search_behavior(
   onSearch();
 }
 
-function apply_number_formatting(table_el: HTMLElement) {
-  const header_els = table_el.querySelectorAll<HTMLElement>("thead > tr > th");
+function apply_number_formatting(table_el: HTMLTableElement) {
+  const header_els = table_el.querySelectorAll<HTMLElement>(
+    ":scope > thead > tr > th",
+  );
   const col_types = [...header_els].map((el) => el.dataset.column_type);
   const col_rawnums = [...header_els].map((el) => !!el.dataset.raw_number);
   const col_money = [...header_els].map((el) => !!el.dataset.money);
@@ -92,9 +99,10 @@ function apply_number_formatting(table_el: HTMLElement) {
     : undefined;
   const currency = table_el.dataset.currency;
 
-  for (const tr_el of table_el.querySelectorAll("tbody tr, tfoot tr")) {
-    const cells = tr_el.getElementsByTagName("td");
-    for (const [idx, cell_el] of [...cells].entries()) {
+  for (const tr_el of table_el.querySelectorAll<HTMLTableRowElement>(
+    ":scope > :is(tbody, tfoot) > tr",
+  )) {
+    for (const [idx, cell_el] of [...tr_el.cells].entries()) {
       const column_type = col_types[idx];
       const is_raw_number = col_rawnums[idx];
       const text = cell_el.textContent;
@@ -112,24 +120,29 @@ function apply_number_formatting(table_el: HTMLElement) {
   }
 }
 
-type TableRow = { el: HTMLElement; sort_keys: { num: number; str: string }[] };
+type TableRow = {
+  el: HTMLTableRowElement;
+  sort_keys: { num: number; str: string }[];
+};
 
 /** Prepare the table rows for sorting.
  */
 function table_parse_data(
-  table_el: HTMLElement,
+  table_el: HTMLTableElement,
   sort_buttons: HTMLElement[],
 ): TableRow[] {
   const is_num = [...sort_buttons].map(
     (btn_el) => btn_el.parentElement?.dataset.column_type === "number",
   );
-  const row_els = table_el.querySelectorAll<HTMLElement>("tbody tr");
+  const row_els = table_el.querySelectorAll<HTMLTableRowElement>(
+    ":scope > tbody > tr",
+  );
   return [...row_els].map((tr_el) => {
-    const cells = tr_el.getElementsByTagName("td");
     return {
       el: tr_el,
       sort_keys: sort_buttons.map((_btn_el, idx) => {
-        const str = cells[idx]?.textContent ?? "";
+        const cell = tr_el.cells[idx];
+        const str = cell?.dataset.embed ?? cell?.textContent ?? "";
         const num = is_num[idx] ? Number.parseFloat(str) : Number.NaN;
         return { num, str };
       }),
@@ -530,7 +543,7 @@ function sqlpage_modal(root: InitRoot) {
 
 add_init_fn(sqlpage_table);
 add_init_fn(sqlpage_map);
-add_init_fn(sqlpage_card);
+add_init_fn(sqlpage_embed);
 add_init_fn(sqlpage_form);
 add_init_fn(sqlpage_modal);
 add_init_fn(load_scripts);
