@@ -30,7 +30,7 @@ live examples using SQLPage's stock theme. For example, visit
 Write posts in `content/blog/` as Markdown with YAML metadata: `title`, `date`
 (quoted as `YYYY-MM-DD`), `icon`, and `summary`. For a link to a post elsewhere,
 set `external_url` and omit the body. The title is the public URL key, so keep it
-when editing an existing post. Older posts are still in the SQL migrations.
+when editing an existing post.
 
 ## Landing page
 
