@@ -30,18 +30,11 @@ WITH copy(name, category, summary) AS (VALUES
 
 
 
-    ('cookie', 'http-responses', 'Set a cookie in the visitor''s browser.'),
     ('csv', 'http-responses', 'Export query rows as a downloadable CSV file.'),
     ('download', 'http-responses', 'Send a file directly to the visitor.'),
-    ('http_header', 'http-responses', 'Set response headers for caching, content types, and more.'),
     ('json', 'http-responses', 'Return query results as JSON for an API.'),
-    ('redirect', 'http-responses', 'Send the visitor to another URL.'),
-    ('rss', 'http-responses', 'Publish an RSS feed from query results.'),
-    ('status_code', 'http-responses', 'Set the HTTP status code returned by a page.'),
+    ('rss', 'http-responses', 'Publish an RSS feed from query results.')
 
-    ('debug', 'server-logic', 'Inspect the values passed to a component as JSON.'),
-    ('dynamic', 'server-logic', 'Render SQLPage components described by JSON data.'),
-    ('log', 'server-logic', 'Write a message to the SQLPage server log.')
 )
 UPDATE component SET (catalog_category, catalog_summary) = (copy.category, copy.summary)
 FROM copy WHERE component.name = copy.name;
