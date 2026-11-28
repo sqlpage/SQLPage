@@ -50,7 +50,6 @@ FROM (VALUES
     ('big_number', TRUE),
     ('big_number', FALSE),
     ('breadcrumb', TRUE),
-    ('button', TRUE),
     ('card', TRUE),
     ('card', FALSE),
     ('chart', TRUE),
