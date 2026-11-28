@@ -1,7 +1,7 @@
 -- Documentation for the title component
 INSERT INTO component (name, description, icon, introduced_in_version) VALUES (
     'title',
-    'Defines HTML headings. The level 1 is used for the maximal size and the level 6 is used for the minimal size.',
+    '`level` sets the HTML heading (`h1` through `h6`). Use level 1 for the page title, level 2 for sections, and level 3 for subsections so readers can navigate by heading.',
     'letter-case-upper',
     '0.19.0'
 );
