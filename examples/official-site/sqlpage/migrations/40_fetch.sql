@@ -21,7 +21,7 @@ We use the simplest form of the fetch function, that takes the URL to fetch as a
 
 
 ```sql
-set url = ''https://nominatim.openstreetmap.org/search?format=json&q='' || sqlpage.url_encode($user_search)
+set url = ''https://nominatim.openstreetmap.org/search?format=json&q='' || sqlpage.url_encode($user_search);
 set api_results = sqlpage.fetch($url);
 
 select ''map'' as component;
@@ -74,8 +74,7 @@ set request = json_object(
 set api_results = sqlpage.fetch($request);
 ```
 
-> This will add the `Authorization: Basic bXlfdXNlcm5hbWU6bXlfcGFzc3dvcmQK` header to the request,
-> where `bXlfdXNlcm5hbWU6bXlfcGFzc3dvcmQK` is the base64 encoding of the string `my_username:my_password`.
+SQLPage builds the `Authorization` header from the supplied username and password.
 
 ## JSON parameter format
 
@@ -97,13 +96,13 @@ The response headers are not available for inspection.
 ## Conditional data fetching
 
 Since v0.40, `sqlpage.fetch(null)` returns null instead of throwing an error.
-This makes it easier to conditionnally query an API:
+Use it to skip the request when the value is already cached:
 
 ```sql
 set current_field_value = (select field from my_table where id = 1);
-set target_url = nullif(''http://example.com/api/field/1'', null); -- null if the field is currently null in the db
-set api_value = sqlpage.fetch($target_url); -- no http request made if the field is not null in the db
-update my_table set field = $api_value where id = 1 and $api_value is not null; -- update the field only if it was not present before
+set target_url = case when $current_field_value is null then ''https://example.com/api/field/1'' end;
+set api_value = sqlpage.fetch($target_url);
+update my_table set field = $api_value where id = 1 and field is null and $api_value is not null;
 ```
 
 You can also make the HTTP request depend on whether a database query returns a row.

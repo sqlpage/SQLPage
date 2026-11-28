@@ -58,7 +58,7 @@ select
     'Sending Emails',
     'sending emails',
     'sqlite',
-    'Use the fetch function to send emails (or interact with any other HTTP API).'
+    'Send email and attachments through SMTP with sqlpage.send_mail, and inspect the messages in a local Mailpit inbox.'
 union all
 select
     'Simple Website',

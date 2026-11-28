@@ -45,7 +45,7 @@ the function returns a JSON object with an "error" field containing the error me
 set response = sqlpage.fetch_with_meta(''https://pokeapi.co/api/v2/pokemon/ditto'');
 
 -- redirect the user to an error page if the request failed
-select ''redirect'' as component, ''error.sql'' as url
+select ''redirect'' as component, ''error.sql'' as link
 where
     json_extract($response, ''$.error'') is not null
     or json_extract($response, ''$.status'') != 200;
@@ -54,8 +54,7 @@ where
 select ''card'' as component;
 select
     json_extract($response, ''$.json_body.name'') as title,
-    json_extract($response, ''$.json_body.abilities[0].ability.name'') as description
-from $response;
+    json_extract($response, ''$.json_body.abilities[0].ability.name'') as description;
 ```
 
 ### Example: Advanced Request with Authentication
