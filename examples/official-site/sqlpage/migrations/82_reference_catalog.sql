@@ -38,12 +38,8 @@ WITH copy(name, category, summary) AS (VALUES
     ('tracking', 'display-data', 'Show a sequence of activity or status changes as colored segments.'),
 
 
-    ('breadcrumb', 'navigation', 'Link the current page to its parent pages.'),
     ('facet', 'navigation', 'Let readers choose filters for a dataset.'),
     ('pagination', 'navigation', 'Link to other pages of a query result.'),
-    ('status_bar', 'navigation', 'Show status messages and links in a horizontal bar.'),
-    ('steps', 'navigation', 'Mark progress through the stages of a task.'),
-    ('tab', 'navigation', 'Switch between related pages using labeled tabs.'),
 
     ('hero', 'page-layout', 'Introduce a page with a headline, media, and a call to action.'),
 
