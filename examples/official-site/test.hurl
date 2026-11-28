@@ -27,6 +27,26 @@ xpath "normalize-space(//*[@id='listen_on']/dd)" contains "443"
 xpath "//*[@id='database_connection_idle_timeout_seconds']" count == 1
 body not contains "An error occurred"
 
+GET http://localhost:8080/search.sql?search=LISTEN_ON
+HTTP 302
+[Asserts]
+header "Location" == "/configuration#listen_on"
+
+GET http://localhost:8080/search.sql?search=web_root
+HTTP 302
+[Asserts]
+header "Location" == "/functions.sql?function=web_root"
+
+GET http://localhost:8080/search.sql?search=SQLPAGE_WEB_ROOT
+HTTP 302
+[Asserts]
+header "Location" == "/configuration#web_root"
+
+GET http://localhost:8080/search.sql?search=SMTP
+HTTP 200
+[Asserts]
+xpath "//main//a[starts-with(@href, '/configuration#smtp_')]" count > 1
+
 GET http://localhost:8080/components.sql
 HTTP 200
 [Asserts]
