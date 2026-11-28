@@ -4914,9 +4914,9 @@ dependencies = [
 
 [[package]]
 name = "sqlx-odbc"
-version = "0.0.5"
+version = "0.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a26061f34d1f25e1035011d47203003523e55d345ab95630ce38452a2ccd2d56"
+checksum = "83bed4e78e9c4a328da9ab7f91f56b41944aea5463d3b7967f70194bb11a42f0"
 dependencies = [
  "bigdecimal",
  "chrono",
