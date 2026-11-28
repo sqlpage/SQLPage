@@ -67,9 +67,9 @@ built executable. Component suites use `fixtures/<suite>/{index.sql,test.ts}` an
 import the shared `fixture.ts` harness; root-level `*.spec.ts` files cover the
 official site.
 
-For changes to component documentation, run `npm run site:test` after preparing
-the site with `npm run site:build`. This checks the same reference the site serves
-against the public components and their template properties.
+For changes to component documentation, run `npm run site:test`. It rebuilds
+the site and checks the prepared reference against public components and their
+template properties.
 
 Run `npx playwright test --grep @accessibility` from `tests/end-to-end` to audit
 the official site's component documentation and its live examples in SQLPage's

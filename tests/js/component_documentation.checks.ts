@@ -228,7 +228,7 @@ function read_templates(): Map<string, TemplateProperties> {
 function read_documentation(): Map<string, TemplateProperties> {
   const migrations = fs
     .readdirSync(MIGRATIONS_DIR)
-    .filter((file) => file.endsWith(".sql"))
+    .filter((file) => file.endsWith(".sql") && !file.endsWith(".down.sql"))
     // SQLPage applies migrations in the order of their numeric prefix.
     .sort(
       (a, b) =>
