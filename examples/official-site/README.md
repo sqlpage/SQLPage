@@ -44,6 +44,14 @@ Function pages in `content/functions/` use their filename as the public function
 name. Keep the argument list in signature order and mark mandatory arguments with
 `required: true`. The Markdown body can include SQL examples without escaping.
 
+## Component reference
+
+Component pages in `content/components/` list parameters under `top` and `row`.
+Each `examples/*.md` file can contain `rows` in its YAML metadata. These rows
+drive both the live preview and the copyable SQL. The Markdown body is the
+example caption. Use numbered filenames to keep the examples in order.
+References that have not moved still come from the SQL migrations.
+
 ## Landing page
 
 The home page is rendered by `index.sql` and the `landing-page` custom template.

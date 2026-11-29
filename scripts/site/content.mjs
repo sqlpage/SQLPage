@@ -10,7 +10,7 @@ export function atFile(path, visit) {
   }
 }
 
-export function pages(dir, visit) {
+export function pages(dir, visit, yamlOptions = {}) {
   for (const file of readdirSync(dir)
     .filter((f) => f.endsWith(".md"))
     .sort()) {
@@ -23,7 +23,8 @@ export function pages(dir, visit) {
         const end = /^---[ \t]*$/m.exec(rest);
         if (!end) throw new Error("Unclosed YAML front matter");
         metadata =
-          parse(rest.slice(0, end.index), { mapAsMap: true }) ?? metadata;
+          parse(rest.slice(0, end.index), { mapAsMap: true, ...yamlOptions }) ??
+          metadata;
         body = rest.slice(end.index + end[0].length);
       }
       visit(basename(file, ".md"), metadata, body.trim());
