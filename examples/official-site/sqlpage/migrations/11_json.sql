@@ -100,12 +100,12 @@ curl -H "Accept: application/json" http://localhost:8080/users.sql
     (
         'json',
         '
-## Send a single JSON object: `''jsonlines'' as type`
+## Send one JSON object per row: `''jsonlines'' as type`
 
 In `jsonlines` mode, each query result is rendered as a JSON object in a separate line,
 without a top-level array.
 
-If there is a single query result, the response will be a valid JSON object.
+If there are no rows, the response body is empty. If there is a single row, the response is a JSON object.
 If there are multiple query results, you will need to parse each line of the response as a separate JSON object.
 
 If a query returns an error, the response will be a JSON object with an `error` property.
