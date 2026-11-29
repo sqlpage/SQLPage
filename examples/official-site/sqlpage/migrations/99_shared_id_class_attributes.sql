@@ -59,7 +59,6 @@ FROM (VALUES
     ('csv', TRUE),
     ('datagrid', TRUE),
     ('divider', TRUE),
-    ('form', TRUE),
     ('list', TRUE),
     ('list', FALSE),
     ('map', TRUE),
