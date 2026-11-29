@@ -8,6 +8,7 @@
     "typecheck": "tsc && tsc -p tests/js && tsc -p tests/end-to-end",
     "format": "biome format --write .",
     "fix": "biome check --fix --unsafe .",
+    "presite:test": "npm run site:build",
     "site:build": "node scripts/site-build.mjs",
     "site:test": "node --test tests/js/component_documentation.checks.ts",
     "site": "npm run build && npm run site:build && cd target/official-site && cargo run --locked --manifest-path ../../Cargo.toml"
