@@ -26,15 +26,12 @@ ALTER TABLE sqlpage_functions ADD COLUMN catalog_summary TEXT;
 ALTER TABLE sqlpage_function_parameters ADD COLUMN optional BOOLEAN NOT NULL DEFAULT FALSE;
 
 WITH copy(name, category, summary) AS (VALUES
-    ('card', 'display-data', 'Arrange records in cards with images, links, or embedded content.'),
-    ('carousel', 'display-data', 'Show a slideshow of images with optional captions and controls.'),
     ('map', 'display-data', 'Plot locations and geographic shapes on an interactive map.'),
     ('timeline', 'display-data', 'Arrange events along a vertical timeline.'),
     ('tracking', 'display-data', 'Show a sequence of activity or status changes as colored segments.'),
 
 
 
-    ('hero', 'page-layout', 'Introduce a page with a headline, media, and a call to action.'),
 
     ('cookie', 'http-responses', 'Set a cookie in the visitor''s browser.'),
     ('csv', 'http-responses', 'Export query rows as a downloadable CSV file.'),
