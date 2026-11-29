@@ -45,12 +45,7 @@ WITH copy(name, category, summary) AS (VALUES
     ('steps', 'navigation', 'Mark progress through the stages of a task.'),
     ('tab', 'navigation', 'Switch between related pages using labeled tabs.'),
 
-    ('code', 'page-layout', 'Display source code with syntax highlighting.'),
-    ('columns', 'page-layout', 'Compare plans, features, or options in side-by-side cards.'),
-    ('divider', 'page-layout', 'Separate sections with a horizontal rule.'),
-    ('foldable', 'page-layout', 'Let readers expand individual sections to see their contents.'),
     ('hero', 'page-layout', 'Introduce a page with a headline, media, and a call to action.'),
-    ('html', 'page-layout', 'Insert your own HTML markup into the page.'),
     ('shell', 'page-layout', 'Set the page layout, navigation, branding, and footer.'),
 
     ('cookie', 'http-responses', 'Set a cookie in the visitor''s browser.'),
