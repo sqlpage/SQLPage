@@ -25,11 +25,6 @@ ALTER TABLE sqlpage_functions ADD COLUMN catalog_category TEXT REFERENCES refere
 ALTER TABLE sqlpage_functions ADD COLUMN catalog_summary TEXT;
 ALTER TABLE sqlpage_function_parameters ADD COLUMN optional BOOLEAN NOT NULL DEFAULT FALSE;
 
-UPDATE sqlpage_function_parameters SET optional = TRUE WHERE ("function", name) IN (
-    ('exec', 'arguments...'),
-    ('run_sql', 'parameters')
-);
-
 WITH copy(name, category, summary) AS (VALUES
     ('big_number', 'display-data', 'Highlight a metric with a trend or progress indicator.'),
     ('card', 'display-data', 'Arrange records in cards with images, links, or embedded content.'),
@@ -83,23 +78,6 @@ WITH copy(name, category, summary) AS (VALUES
 )
 UPDATE component SET (catalog_category, catalog_summary) = (copy.category, copy.summary)
 FROM copy WHERE component.name = copy.name;
-
-WITH copy(name, category, summary) AS (VALUES
-
-
-
-
-
-    ('configuration_directory', 'server-and-runtime', 'Locate the directory for SQLPage configuration and templates.'),
-    ('current_working_directory', 'server-and-runtime', 'Get the working directory of the SQLPage server process.'),
-    ('environment_variable', 'server-and-runtime', 'Read a named environment variable from the server.'),
-    ('exec', 'server-and-runtime', 'Run a program on the server and capture its output.'),
-    ('run_sql', 'server-and-runtime', 'Run another SQLPage file and return its rows as JSON.'),
-    ('version', 'server-and-runtime', 'Read the version of SQLPage serving the page.'),
-    ('web_root', 'server-and-runtime', 'Locate the directory that holds the site''s public files.')
-)
-UPDATE sqlpage_functions SET (catalog_category, catalog_summary) = (copy.category, copy.summary)
-FROM copy WHERE sqlpage_functions.name = copy.name;
 
 -- The catalog, topic navigation, and reference pages use the same entries and links.
 CREATE VIEW reference_entry AS
