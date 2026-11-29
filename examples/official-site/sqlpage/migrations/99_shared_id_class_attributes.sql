@@ -34,7 +34,6 @@ FROM (VALUES
     ('timeline', FALSE),
     ('tracking', TRUE),
     ('carousel', TRUE),
-    ('login', TRUE),
     ('pagination', TRUE),
     ('facet', TRUE)
 );
@@ -71,7 +70,6 @@ FROM (VALUES
     ('timeline', FALSE),
     ('tracking', TRUE),
     ('carousel', TRUE),
-    ('login', TRUE),
     ('pagination', TRUE),
     ('facet', TRUE)
 );
