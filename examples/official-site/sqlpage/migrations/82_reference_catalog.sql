@@ -38,8 +38,6 @@ WITH copy(name, category, summary) AS (VALUES
     ('tracking', 'display-data', 'Show a sequence of activity or status changes as colored segments.'),
 
 
-    ('facet', 'navigation', 'Let readers choose filters for a dataset.'),
-    ('pagination', 'navigation', 'Link to other pages of a query result.'),
 
     ('hero', 'page-layout', 'Introduce a page with a headline, media, and a call to action.'),
 

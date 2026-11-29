@@ -28,9 +28,7 @@ FROM (VALUES
     ('timeline', TRUE),
     ('timeline', FALSE),
     ('tracking', TRUE),
-    ('carousel', TRUE),
-    ('pagination', TRUE),
-    ('facet', TRUE)
+    ('carousel', TRUE)
 );
 
 INSERT INTO parameter(component, top_level, name, description, type, optional) 
@@ -50,7 +48,5 @@ FROM (VALUES
     ('timeline', TRUE),
     ('timeline', FALSE),
     ('tracking', TRUE),
-    ('carousel', TRUE),
-    ('pagination', TRUE),
-    ('facet', TRUE)
+    ('carousel', TRUE)
 );
