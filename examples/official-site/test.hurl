@@ -51,6 +51,11 @@ HTTP 200
 [Asserts]
 xpath "normalize-space(//main//h3/a[@href='/functions.sql?function=variables'])" == "variables([method])"
 
+GET http://localhost:8080/blog.sql?post=Repeating+yourself+thrice+won%27t+make+you+a+3X+developer
+HTTP 302
+[Asserts]
+header "Location" == "https://yrashk.medium.com/repeating-yourself-thrice-doesnt-turn-you-into-a-3x-developer-a778495229c0"
+
 GET http://localhost:8080/functions.sql?function=url_encode
 HTTP 200
 [Asserts]
