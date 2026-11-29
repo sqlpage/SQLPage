@@ -2,7 +2,7 @@
 
 -- Component Definition
 INSERT INTO component(name, icon, description, introduced_in_version) VALUES
-    ('columns', 'columns', 'A component to display various items in a card layout, allowing users to choose options. Useful for showcasing different features or services, or KPIs. See also the big_number component.', '0.29.0');
+    ('columns', 'columns', 'Use one row per plan, feature, or metric to compare them side by side. For a dashboard of values with trends and progress bars, see [`big_number`](?component=big_number).', '0.29.0');
 
 -- Inserting parameter information for the column component
 INSERT INTO parameter(component, name, description, type, top_level, optional) SELECT 'columns', * FROM (VALUES
@@ -19,7 +19,7 @@ INSERT INTO parameter(component, name, description, type, top_level, optional) S
     ('small_text', 'Optional small text to display after the value.', 'TEXT', FALSE, TRUE),
     ('icon', 'Optional icon to display in a ribbon.', 'ICON', FALSE, TRUE),
     ('icon_color', 'Color for the icon in the ribbon.', 'TEXT', FALSE, TRUE),
-    ('size', 'Size of the column, affecting layout.', 'INTEGER', FALSE, TRUE)
+    ('size', 'Width on a 12-column grid on larger screens. For three equal columns, return three rows with `size` set to 4.', 'INTEGER', FALSE, TRUE)
 ) x;
 
 INSERT INTO example(component, description, properties) VALUES
