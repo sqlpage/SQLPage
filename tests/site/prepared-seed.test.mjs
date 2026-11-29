@@ -29,6 +29,10 @@ test("the published seed is reproducible and replays with searchable reference l
     search.get("embed", "table component: embed").link,
     "/component.sql?component=table#top-level-parameters-embed",
   );
+  assert.equal(
+    search.get("listen_on", "listen_on").link,
+    "/configuration#listen_on",
+  );
   const { source } = db
     .prepare(
       "SELECT source FROM example_with_source WHERE component = 'table' AND example_number = 4",
