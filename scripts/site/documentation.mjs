@@ -9,6 +9,10 @@ export class Seed {
   constructor(db) {
     this.db = db;
   }
+  script(sql) {
+    this.db.exec(sql);
+    this.#sql.push(`${sql}\n`);
+  }
   row(sql, ...values) {
     if (values.some((v) => typeof v === "string" && v.includes("\0")))
       throw new Error("NUL byte in SQL text value");
