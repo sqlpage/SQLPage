@@ -35,14 +35,14 @@ INSERT INTO example(component, description, properties) VALUES
         ]')
     ),
     ('modal',
-    'Example of modal form content',
+    'The button opens the dialog by its `id`. `embed` loads the form from another SQLPage file without its surrounding page shell.',
     json('[
         {
             "component":"modal",
             "id":"my_embed_form_modal",
-            "title":"Embeded form content",
+            "title":"Embedded form",
             "large":true,
-            "embed":"/examples/form.sql?_sqlpage_embed"
+            "embed":"/examples/form.sql"
         },
         {"component": "button"},
         {"title":"Open a modal with a form","link":"#my_embed_form_modal"}
