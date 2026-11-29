@@ -38,8 +38,8 @@ relevant tests and the formatting/lint checks in CONTRIBUTING.md before stopping
 Report unavailable checks and failures accurately; a test summary followed by a
 hung process is a failure.
 
-Update the existing page or documentation migration for changed behavior. Add a
-migration only for new documentation content.
+Update the existing documentation page or its authored source under
+`examples/official-site/content/` for changed behavior.
 
 Build and preview the official site with the commands in its [README](./examples/official-site/README.md).
 Update `configuration.md` for configuration changes.

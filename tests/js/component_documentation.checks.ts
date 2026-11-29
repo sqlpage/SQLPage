@@ -287,7 +287,7 @@ test("every property read by a template is documented", () => {
     undocumented.sort(),
     [],
     `These properties are read by a template but not documented. Add a row to ` +
-      `the component's migration in examples/official-site/sqlpage/migrations/.`,
+      `the component's reference in examples/official-site/content/components/.`,
   );
 });
 
@@ -314,6 +314,6 @@ test("every documented property is read by its template", () => {
     unimplemented.sort(),
     [],
     `Remove the documentation, or fix its top_level, in ` +
-      `examples/official-site/sqlpage/migrations/.`,
+      `examples/official-site/content/components/.`,
   );
 });

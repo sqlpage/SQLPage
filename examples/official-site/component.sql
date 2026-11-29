@@ -34,4 +34,4 @@ select 'dynamic' as component, json_array(
     case when result is not null then json_object('component', 'docs-example', 'end_result', true)
         else json_array() end
 ) as properties
-from examples order by example_id;
+from examples order by example_number;
