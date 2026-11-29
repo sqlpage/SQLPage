@@ -8,12 +8,14 @@ import {
   rmSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { writeDocumentation } from "./site/documentation.mjs";
 
 const repository = resolve(import.meta.dirname, "..");
 const siteDirectory = join(repository, "target", "official-site");
 const source = join(repository, "examples", "official-site");
 
 const excluded = new Set([
+  "content",
   "README.md",
   "docker-compose.yml",
   "test.hurl",
@@ -35,6 +37,10 @@ function buildSite() {
     copyFileSync(
       join(repository, "configuration.md"),
       join(next, "configuration.md"),
+    );
+    writeDocumentation(
+      join(source, "content"),
+      join(next, "sqlpage", "migrations"),
     );
     // Stage the complete site before exchanging the previous preview.
     try {
