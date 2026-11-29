@@ -37,8 +37,6 @@ WITH copy(name, category, summary) AS (VALUES
     ('timeline', 'display-data', 'Arrange events along a vertical timeline.'),
     ('tracking', 'display-data', 'Show a sequence of activity or status changes as colored segments.'),
 
-    ('button', 'forms-and-feedback', 'Follow a link, download a file, or submit a form.'),
-    ('modal', 'forms-and-feedback', 'Open a dialog over the page for details, forms, or media.'),
 
     ('breadcrumb', 'navigation', 'Link the current page to its parent pages.'),
     ('facet', 'navigation', 'Let readers choose filters for a dataset.'),
