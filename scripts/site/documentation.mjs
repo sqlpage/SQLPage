@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fields, pages, text } from "./content.mjs";
+import { insertDirectories } from "./directories.mjs";
 
 // Let SQLite quote bound values for the migration exactly as it executed them.
 export class Seed {
@@ -67,6 +68,7 @@ export function writeDocumentation(content, migrations) {
       if (n < version) db.exec(readFileSync(join(migrations, file), "utf8"));
     }
     const seed = new Seed(db);
+    insertDirectories(seed, content);
     insertPosts(seed, join(content, "blog"));
     writeFileSync(
       join(migrations, `${version}_documentation_content.sql`),
