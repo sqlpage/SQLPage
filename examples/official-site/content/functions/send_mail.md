@@ -79,12 +79,12 @@ Provider documentation may use different names for the same settings:
 
 | Provider documentation | SQLPage setting |
 | --- | --- |
-| SMTP server, outgoing server, relay, or smart host | `smtp_host` |
-| Port | `smtp_port` |
-| STARTTLS, SSL/TLS, or connection security | `smtp_tls_mode` |
-| SMTP username | `smtp_username` |
-| SMTP password, app password, token, or API key | `smtp_password` |
-| Sender or From address | `smtp_from` |
+| SMTP server, outgoing server, relay, or smart host | [`smtp_host`](/configuration#smtp_host) |
+| Port | [`smtp_port`](/configuration#smtp_port) |
+| STARTTLS, SSL/TLS, or connection security | [`smtp_tls_mode`](/configuration#smtp_tls_mode) |
+| SMTP username | [`smtp_username`](/configuration#smtp_username) |
+| SMTP password, app password, token, or API key | [`smtp_password`](/configuration#smtp_password) |
+| Sender or From address | [`smtp_from`](/configuration#smtp_from) |
 
 The SMTP password is often a separate app password, token, or SMTP credential rather than the password used to open webmail. Use exactly what the provider instructions specify.
 
@@ -108,7 +108,7 @@ These links are examples, not endorsements. SQLPage is not affiliated with any o
 
 For local development, [Mailpit](https://mailpit.axllent.org/) accepts messages and displays them in a browser without delivering them to real recipients. The [SQLPage email example](https://github.com/sqlpage/SQLPage/tree/main/examples/sending%20emails) includes a ready-to-run Mailpit setup.
 
-All SMTP options can also be set with uppercase environment variables such as `SMTP_HOST` and `SMTP_PASSWORD`. See the complete [SQLPage configuration reference](https://github.com/sqlpage/SQLPage/blob/main/configuration.md). Do not commit SMTP credentials to source control.
+All SMTP options can also be set with uppercase environment variables such as `SMTP_HOST` and `SMTP_PASSWORD`. Do not commit SMTP credentials to source control.
 
 ### Message fields
 

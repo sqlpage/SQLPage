@@ -17,7 +17,7 @@ top:
   - name: favicon
     type: URL
     description: The URL of the icon the web browser should display in bookmarks and tabs. This property is
-      particularly useful if multiple sites are hosted on the same domain with different [``site_prefix``](https://github.com/sqlpage/SQLPage/blob/main/configuration.md#configuring-sqlpage).
+      particularly useful if multiple sites are hosted on the same domain with different [`site_prefix`](/configuration#site_prefix) settings.
   - name: fixed_top_menu
     type: BOOLEAN
     description: Fixes the top bar with menu at the top (the top bar remains visible when scrolling long pages).

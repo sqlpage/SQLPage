@@ -81,7 +81,7 @@ where sqlpage.user_info('sub') is not null;
 
 ## Requirements
 
-- OIDC must be [configured](/sso) in your `sqlpage.json`
+- Configure [single sign-on](/sso) first. The settings reference documents [`oidc_issuer_url`](/configuration#oidc_issuer_url) and [`oidc_client_id`](/configuration#oidc_client_id).
 - If OIDC is not configured, this function returns NULL
 - The `redirect_uri` must be a relative path starting with `/`
 

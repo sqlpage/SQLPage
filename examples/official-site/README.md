@@ -17,6 +17,7 @@ Run `npm ci --ignore-scripts` from the repository root, then `npm run site`.
 The preview uses the same build as CI and deployment. Rerun the command after editing the site.
 
 Run `npm run site:build` to prepare the site under `target/official-site/`.
+The configuration reference comes from Rust and requires the [SQLPage build prerequisites](../../CONTRIBUTING.md).
 Run SQLPage from that directory, or run
 `docker compose -f examples/official-site/docker-compose.yml up --build` from
 the repository root.
