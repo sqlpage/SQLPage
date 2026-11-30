@@ -3,7 +3,7 @@ WHERE $boxed IS NOT NULL;
 
 SELECT 'status_bar' AS component, 'repository' AS id, 'project-status' AS class,
     'Repository status' AS label, FALSE AS fixed;
-SELECT 'Build passed' AS title, 'circle-check' AS icon, 'green' AS color,
+SELECT 'Build passed' AS title, 'circle-check' AS icon, 'blue' AS color,
     'All checks passed' AS tooltip, '#activity' AS link, 'build-result' AS class;
 SELECT 'Branch: feature/improve-search-index' AS title;
 SELECT '12 pending changes' AS title;

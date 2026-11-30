@@ -174,15 +174,17 @@
                 <button class="navbar-toggler collapsed" type="button" data-bs-target="#sidebar-menu" aria-controls="sidebar-menu" data-bs-toggle="collapse" aria-expanded="false" aria-label="{{default navbar_toggle_label 'Toggle navigation'}}">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <a class="navbar-brand d-inline ps-2 text-truncate" href="{{#if link}}{{link}}{{else}}/{{/if}}">
+                {{#if (any image icon (default navbar_title title))}}
+                <a class="navbar-brand d-inline ps-2 text-truncate" href="{{#if link}}{{link}}{{else}}/{{/if}}"{{#unless (default navbar_title title)}} aria-label="{{#if title}}{{title}}{{else}}Home{{/if}}"{{/unless}}>
                     {{#if image}}
-                        <img src="{{image}}" alt="{{#unless (default navbar_title title)}}{{default title 'Home'}}{{/unless}}" height="32" class="navbar-brand-image">
+                        <img src="{{image}}" alt="" height="32" class="navbar-brand-image">
                     {{/if}}
                     {{#if icon}}
                         {{~icon_img icon~}}
                     {{/if}}
                     <span class="pe-2 pe-lg-0 align-middle">{{default navbar_title title}}</span>
                 </a>
+                {{/if}}
                 <div class="navbar-collapse collapse" id="sidebar-menu">
                     {{> menu-items menu_item=menu_item}}
                 </div>
@@ -191,16 +193,20 @@
         {{else}}
         <nav class="navbar navbar-expand-md navbar-light{{#if fixed_top_menu}} fixed-top{{/if}}">
             <div class="container-fluid gap-2 justify-content-start" style="min-width:0">
-                <a class="navbar-brand" href="{{#if link}}{{link}}{{else}}/{{/if}}">
+                {{#if (any image icon)}}
+                <a class="navbar-brand" href="{{#if link}}{{link}}{{else}}/{{/if}}" aria-label="{{#if title}}{{title}}{{else}}Home{{/if}}">
                     {{#if image}}
-                        <img src="{{image}}" alt="{{title}}" width="32" height="32" class="navbar-brand-image">
+                        <img src="{{image}}" alt="" width="32" height="32" class="navbar-brand-image">
                     {{/if}}
                     {{#if icon}}
                         {{~icon_img icon~}}
                     {{/if}}
                 </a>
+                {{/if}}
                 <span class="mb-0 fs-2 text-truncate flex-grow-1" style="flex-basis:0">
+                    {{#if (default navbar_title title)}}
                     <a class="text-decoration-none text-body" href="{{#if link}}{{link}}{{else}}/{{/if}}">{{default navbar_title title}}</a>
+                    {{/if}}
                 </span>
                 {{#if (or menu_item search_target)}}
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar-menu" aria-controls="navbar-menu" aria-expanded="false" aria-label="{{default navbar_toggle_label 'Toggle navigation'}}">
