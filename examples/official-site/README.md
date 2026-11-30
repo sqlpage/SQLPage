@@ -16,8 +16,7 @@ Feel free to [open a pull request](https://github.com/lovasoa/sqlpage/pulls) if 
 Run `npm ci --ignore-scripts` from the repository root, then `npm run site`.
 The preview uses the same build as CI and deployment. Rerun the command after editing the site.
 
-After `npm run build`, run `npm run site:build` to prepare the site under
-`target/official-site/`.
+Run `npm run site:build` to prepare the site under `target/official-site/`.
 Run SQLPage from that directory, or run
 `docker compose -f examples/official-site/docker-compose.yml up --build` from
 the repository root.
@@ -25,6 +24,13 @@ the repository root.
 Add `theme=light` or `theme=dark` to a component reference URL to preview its
 live examples using SQLPage's stock theme. For example, visit
 `/component.sql?component=form&theme=light`.
+
+## Blog
+
+Write posts in `content/blog/` as Markdown with YAML metadata: `title`, `date`
+(quoted as `YYYY-MM-DD`), `icon`, and `summary`. For a link to a post elsewhere,
+set `external_url` and omit the body. The title is the public URL key, so keep it
+when editing an existing post. Older posts are still in the SQL migrations.
 
 ## Landing page
 

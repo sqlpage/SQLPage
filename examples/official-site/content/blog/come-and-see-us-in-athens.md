@@ -1,12 +1,10 @@
+---
+title: Come and see us in Athens !
+date: '2024-10-15'
+icon: microphone-2
+summary: PGConf 2024 is coming to Athens, Greece. And we will be there to talk about SQLPage & Archeology !
+---
 
-INSERT INTO blog_posts (title, description, icon, created_at, content)
-VALUES
-    (
-        'Come and see us in Athens !',
-        'PGConf 2024 is coming to Athens, Greece. And we will be there to talk about SQLPage & Archeology !',
-        'microphone-2',
-        '2024-10-15',
-        '
 # PostgreSQL & SQLPage at PGConf 2024
 
 We have been invited to give a talk at PGConf 2024 in Athens, Greece.
@@ -20,9 +18,8 @@ drastically reduce the time spent on data entry and management.
 
 There will be two presenters:
  - **Ophir Lojkine**, the creator and maintainer of SQLPage, will present the project and its capabilities.
- - **Thomas Guillemard**, an archaeologist from France''s National Institute for Preventive Archaeological Research, will present the project''s use case and its benefits.
+ - **Thomas Guillemard**, an archaeologist from France's National Institute for Preventive Archaeological Research, will present the project's use case and its benefits.
 
 Come and see us in Athens !
 
 https://www.postgresql.eu/events/pgconfeu2024/schedule/session/5707-unearthing-the-past-with-postgresql-how-open-source-is-revolutionizing-digital-archaeology/
-');
