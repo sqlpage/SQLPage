@@ -103,6 +103,8 @@
                                 {{~#if options_source}} data-options_source="{{options_source}}" {{/if~}}
                                 {{~#if placeholder}} placeholder="{{placeholder}}" {{/if~}}
                                 {{~#if create_new}} data-create_new={{create_new}} {{/if~}}
+                                {{~#if create_new_text}} data-create_new_text="{{create_new_text}}" {{/if~}}
+                                {{~#if no_results_text}} data-no_results_text="{{no_results_text}}" {{/if~}}
                                 >
                                 {{#if empty_option}}<option value="">{{empty_option}}</option>{{/if}}
                                 {{#each (parse_json options)}}
