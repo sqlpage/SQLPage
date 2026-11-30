@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { insertComponents } from "./components.mjs";
 import { fields, pages, text } from "./content.mjs";
 import { insertDirectories } from "./directories.mjs";
 import { insertFunctions } from "./functions.mjs";
@@ -71,6 +72,7 @@ export function writeDocumentation(content, migrations) {
     const seed = new Seed(db);
     insertDirectories(seed, content);
     insertPosts(seed, join(content, "blog"));
+    insertComponents(seed, content);
     insertFunctions(seed, join(content, "functions"));
     writeFileSync(
       join(migrations, `${version}_documentation_content.sql`),
