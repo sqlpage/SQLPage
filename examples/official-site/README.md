@@ -32,6 +32,12 @@ Write posts in `content/blog/` as Markdown with YAML metadata: `title`, `date`
 set `external_url` and omit the body. The title is the public URL key, so keep it
 when editing an existing post.
 
+## Directories
+
+Edit `content/guides.yaml` for the guides list and `content/projects.yaml` for the
+example project cards. A project's `folder` must match its folder under
+[`examples/`](../).
+
 ## Landing page
 
 The home page is rendered by `index.sql` and the `landing-page` custom template.
