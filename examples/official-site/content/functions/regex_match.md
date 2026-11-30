@@ -1,16 +1,21 @@
-INSERT INTO
-    sqlpage_functions (
-        "name",
-        "introduced_in_version",
-        "icon",
-        "description_md"
-    )
-VALUES
-    (
-        'regex_match',
-        '0.43.0',
-        'regex',
-        'Matches a text value against a regular expression and returns the capture groups as a JSON object.
+---
+icon: regex
+since: 0.43.0
+category: links-and-routing
+summary: Match text against a regular expression and extract capture groups.
+parameters:
+  - name: pattern
+    type: TEXT
+    required: true
+    description: The regular expression pattern to match against the input text. Named capture groups such
+      as `(?<name>...)` are supported.
+  - name: text
+    type: TEXT
+    required: true
+    description: The text to match against the regular expression. Returns `NULL` when this argument is `NULL`.
+---
+
+Matches a text value against a regular expression and returns the capture groups as a JSON object.
 
 If the text matches the pattern, the result contains one entry for each capture group that matched:
 - key `0` contains the full match
@@ -31,16 +36,16 @@ You can put a `categories/404.sql` file in your project and extract the dynamic 
 #### `categories/404.sql`
 ```sql
 set route = sqlpage.regex_match(
-  ''/categories/(?<category>\w+)/post/(?<id>\d+)'',
+  '/categories/(?<category>\w+)/post/(?<id>\d+)',
   sqlpage.path()
 );
 
-select ''redirect'' as component, ''/404'' as link
+select 'redirect' as component, '/404' as link
 where $route is null;
 
-select ''text'' as component;
+select 'text' as component;
 select
-  ''Category: '' || ($route->>''category'') || '' | Post id: '' || ($route->>''id'') as contents;
+  'Category: ' || ($route->>'category') || ' | Post id: ' || ($route->>'id') as contents;
 ```
 
 If the current path is `/categories/sql/post/42`, `sqlpage.regex_match()` returns:
@@ -54,8 +59,8 @@ You can then use those extracted values to query your database:
 ```sql
 select title, body
 from posts
-where category = $route->>''category''
-  and id = cast($route->>''id'' as integer);
+where category = $route->>'category'
+  and id = cast($route->>'id' as integer);
 ```
 
 ### Details
@@ -67,37 +72,11 @@ where category = $route->>''category''
 - Some databases, such as MySQL and MariaDB, treat backslashes specially inside SQL strings.
   In those databases, you may need to write `\\w` and `\\d`, or use portable character classes such as `[A-Za-z0-9_]` and `[0-9]` instead.
 - In SQLite, PostgreSQL, and some other databases, you can read fields from the returned JSON with `->` and `->>`
-- On databases that do not support that syntax, use their JSON extraction function instead, such as `json_extract($route, ''$.category'')`
+- On databases that do not support that syntax, use their JSON extraction function instead, such as `json_extract($route, '$.category')`
 - For the full regular expression syntax supported by SQLPage, see the Rust `regex` crate documentation:
   [regex syntax reference](https://docs.rs/regex/latest/regex/#syntax)
 - If the input text is `NULL`, the function returns `NULL`
 - If an optional capture group does not match, that key is omitted from the JSON object
 - If the regular expression is invalid, SQLPage returns an error
 
-The returned JSON can then be processed with your database''s JSON functions.
-'
-    );
-
-INSERT INTO
-    sqlpage_function_parameters (
-        "function",
-        "index",
-        "name",
-        "description_md",
-        "type"
-    )
-VALUES
-    (
-        'regex_match',
-        1,
-        'pattern',
-        'The regular expression pattern to match against the input text. Named capture groups such as `(?<name>...)` are supported.',
-        'TEXT'
-    ),
-    (
-        'regex_match',
-        2,
-        'text',
-        'The text to match against the regular expression. Returns `NULL` when this argument is `NULL`.',
-        'TEXT'
-    );
+The returned JSON can then be processed with your database's JSON functions.

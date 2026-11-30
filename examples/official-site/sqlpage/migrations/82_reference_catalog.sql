@@ -28,12 +28,10 @@ ALTER TABLE sqlpage_function_parameters ADD COLUMN optional BOOLEAN NOT NULL DEF
 UPDATE sqlpage_function_parameters SET optional = TRUE WHERE ("function", name) IN (
     ('exec', 'arguments...'),
     ('hmac', 'algorithm'),
-    ('link', 'parameters'), ('link', 'fragment'),
     ('oidc_logout_url', 'redirect_uri'),
     ('persist_uploaded_file', 'destination_folder'), ('persist_uploaded_file', 'allowed_extensions'), ('persist_uploaded_file', 'mode'),
     ('persist_uploaded_files', 'destination_folder'), ('persist_uploaded_files', 'allowed_extensions'), ('persist_uploaded_files', 'mode'),
-    ('run_sql', 'parameters'),
-    ('set_variable', 'value')
+    ('run_sql', 'parameters')
 );
 
 WITH copy(name, category, summary) AS (VALUES
@@ -92,10 +90,6 @@ FROM copy WHERE component.name = copy.name;
 
 WITH copy(name, category, summary) AS (VALUES
 
-    ('link', 'links-and-routing', 'Build a page URL with optional query parameters and a fragment.'),
-    ('regex_match', 'links-and-routing', 'Match text against a regular expression and extract capture groups.'),
-    ('set_variable', 'links-and-routing', 'Build a link to this page with a query parameter changed or removed.'),
-    ('url_encode', 'links-and-routing', 'Encode text for use in a URL.'),
 
     ('persist_uploaded_file', 'files-and-uploads', 'Save an uploaded file and return its path.'),
     ('persist_uploaded_files', 'files-and-uploads', 'Save multiple uploads from one field and return their file details.'),
