@@ -2,6 +2,7 @@
 
 ## unreleased
 
+- An `alert` without `color` uses the info color again, and its `role` attribute no longer starts with a space. ([#1697](https://github.com/sqlpage/SQLPage/issues/1697))
 - The `table` component can fetch and display HTML fragments in selected columns using `embed`.
 - New `navbar_toggle_label` property on the `shell` and `close_label` property on the `alert` component, to translate the accessible names of the menu toggle button and of the alert close button. ([#1632](https://github.com/sqlpage/SQLPage/issues/1632))
 - Updated Rust and browser dependencies, including SQLite, ApexCharts, and Tabler.
