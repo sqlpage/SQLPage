@@ -71,6 +71,15 @@ export default defineConfig({
       testMatch: "fixtures/**/test.ts",
       use: { ...devices["Desktop Chrome"], baseURL: fixtures.url },
     },
+    ...(process.env.AXE_FIXTURES === "1"
+      ? [
+          {
+            name: "fixture-accessibility",
+            testMatch: "fixtures.axe.ts",
+            use: { ...devices["Desktop Chrome"], baseURL: fixtures.url },
+          },
+        ]
+      : []),
   ],
   webServer: [
     {

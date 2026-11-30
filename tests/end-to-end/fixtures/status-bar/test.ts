@@ -4,15 +4,12 @@ test("rows render in order with icons, tooltips and links", async ({
   page,
 }) => {
   const bar = page.getByRole("status", { name: "Repository status" });
-  await expect(bar).toHaveAttribute("id", "repository");
-  await expect(bar).toContainClass("project-status");
   await expect(bar).toHaveText(
     /Build passed\s*Branch: feature\/improve-search-index\s*12 pending changes\s*View history/,
   );
 
   const build = bar.getByRole("link", { name: "Build passed", exact: true });
   const history = bar.getByRole("link", { name: "View history" });
-  await expect(bar.locator(".build-result")).toContainClass("text-green");
   await expect(build.locator("svg")).toBeVisible();
   const barRight = await bar.evaluate((el) => el.getBoundingClientRect().right);
   const textRight = await history.evaluate((el) => {

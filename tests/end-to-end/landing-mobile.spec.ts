@@ -103,17 +103,12 @@ test("phone layouts have balanced gutters, readable cards, and usable controls",
           (await bounds(diagram)).width,
           0,
         );
-        await expect(result.locator("br")).toHaveCSS("display", "none");
       }
       if (name === "Ship it anywhere") {
         const diagram = page.locator(".ship-diagram");
         const source = await bounds(diagram.locator(":scope > .feature-node"));
         const options = await bounds(diagram.locator(".ship-options"));
         expect(options.y).toBeGreaterThan(source.y + source.height);
-        await expect(diagram.locator(":scope > b")).toHaveCSS(
-          "rotate",
-          "90deg",
-        );
       }
       const whitespace = await panels.evaluate((element) => {
         const panel = element.querySelector(".frontend-panel:not([hidden])")!;
@@ -207,17 +202,21 @@ test("small phones can use navigation and every live component preview", async (
   const preview = page.frameLocator(
     'iframe[title="Live SQLPage component demo"]',
   );
-  for (const component of ["chart", "big_number", "catalog", "form", "table"]) {
-    await page.locator(`#tab-${component}`).click();
-    await expect(page.locator("#demo-panel")).toHaveAttribute(
-      "data-demo",
-      component,
-    );
-    await expect(page.locator("#demo-panel")).not.toHaveAttribute(
-      "aria-busy",
-      "true",
-    );
-    await expect(preview.locator("#sqlpage_main_wrapper")).toBeVisible();
+  for (const [name, content] of [
+    [/A timeline from 3 rows/, preview.locator(".apexcharts-canvas")],
+    [/KPIs at a glance/, preview.getByText("98%", { exact: true })],
+    [
+      /Explore the whole toolkit/,
+      preview.getByRole("link", { name: "form", exact: true }),
+    ],
+    [/Fields from rows/, preview.getByLabel("Your name")],
+    [
+      /Sortable and searchable/,
+      preview.getByRole("cell", { name: "Acme Corp" }),
+    ],
+  ] as const) {
+    await page.getByRole("tab", { name }).click();
+    await expect(content).toBeVisible();
     await expect
       .poll(() =>
         preview

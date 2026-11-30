@@ -1,7 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-
-const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+import { wcagTags } from "./accessibility.ts";
 
 const themes = ["documentation", "light", "dark"] as const;
 type Theme = (typeof themes)[number];

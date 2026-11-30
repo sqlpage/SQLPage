@@ -1,32 +1,27 @@
-import { expect, type Page, test } from "../../fixture.ts";
+import { expect, test } from "../../fixture.ts";
 
-async function search(page: Page, name: string, text: string) {
-  const field = page
-    .locator("label")
-    .filter({ has: page.locator(`select[name="${name}"]`) });
-  const input = field.locator('input[role="combobox"]');
-  await field.locator(".ts-control").click();
-  await input.fill(text);
-  return { input, dropdown: field.getByRole("listbox") };
-}
-
-test("translated texts, and the create row is the active option", async ({
+test("a keyboard user can create and submit a value from the translated option", async ({
   page,
 }) => {
-  const { input, dropdown } = await search(page, "translated", "Gruen");
-  const create = dropdown.getByRole("option", { name: "Neu anlegen: Gruen…" });
-  await expect(create).toBeVisible();
-  await expect(input).toHaveAttribute(
-    "aria-activedescendant",
-    (await create.getAttribute("id")) ?? "",
-  );
-  await expect(dropdown.getByText("Keine Treffer")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Gruen");
+  await expect(
+    page.getByRole("option", { name: "Neu anlegen: Gruen…" }),
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page.getByText("Created: Gruen", { exact: true })).toBeVisible();
 });
 
-test("without the properties, the texts stay the same", async ({ page }) => {
-  const { dropdown } = await search(page, "default", "Gruen");
-  await expect(
-    dropdown.getByRole("option", { name: "Add Gruen…" }),
-  ).toBeVisible();
-  await expect(dropdown.getByText("No results found")).toBeVisible();
+test("searchable selects keep their default copy and can translate empty results", async ({
+  page,
+}) => {
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Gruen");
+  await expect(page.getByRole("option", { name: "Add Gruen…" })).toBeVisible();
+  await expect(page.getByText("No results found")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("Gruen");
+  await expect(page.getByText("Keine Treffer")).toBeVisible();
 });
