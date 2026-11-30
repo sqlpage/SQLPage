@@ -27,8 +27,6 @@ ALTER TABLE sqlpage_function_parameters ADD COLUMN optional BOOLEAN NOT NULL DEF
 
 UPDATE sqlpage_function_parameters SET optional = TRUE WHERE ("function", name) IN (
     ('exec', 'arguments...'),
-    ('hmac', 'algorithm'),
-    ('oidc_logout_url', 'redirect_uri'),
     ('run_sql', 'parameters')
 );
 
@@ -90,14 +88,6 @@ WITH copy(name, category, summary) AS (VALUES
 
 
 
-    ('basic_auth_password', 'identity-and-security', 'Read the password sent with HTTP Basic authentication.'),
-    ('basic_auth_username', 'identity-and-security', 'Read the username sent with HTTP Basic authentication.'),
-    ('hash_password', 'identity-and-security', 'Hash a password with Argon2id for storage.'),
-    ('hmac', 'identity-and-security', 'Sign data with a shared secret using HMAC.'),
-    ('oidc_logout_url', 'identity-and-security', 'Build a sign-out URL for an OpenID Connect session.'),
-    ('random_string', 'identity-and-security', 'Generate a cryptographically secure random string.'),
-    ('user_info', 'identity-and-security', 'Read a named claim for the signed-in user.'),
-    ('user_info_token', 'identity-and-security', 'Read all claims from the user''s OpenID Connect ID token.'),
 
     ('fetch', 'external-services', 'Send an HTTP request and read the response body.'),
     ('fetch_with_meta', 'external-services', 'Send an HTTP request and read its status, headers, and body.'),
