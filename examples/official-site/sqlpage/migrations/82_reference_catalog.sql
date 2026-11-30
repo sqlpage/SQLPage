@@ -89,7 +89,6 @@ WITH copy(name, category, summary) AS (VALUES
 
 
 
-    ('send_mail', 'external-services', 'Send email with optional attachments through an SMTP server.'),
 
     ('configuration_directory', 'server-and-runtime', 'Locate the directory for SQLPage configuration and templates.'),
     ('current_working_directory', 'server-and-runtime', 'Get the working directory of the SQLPage server process.'),
