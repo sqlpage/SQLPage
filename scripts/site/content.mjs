@@ -52,3 +52,20 @@ export function text(value, name) {
     throw new Error(`Expected text in ${name}`);
   return value;
 }
+
+export function parameter(meta) {
+  const {
+    name,
+    type,
+    description,
+    required = false,
+  } = fields(meta, ["name", "type", "description", "required"]);
+  if (typeof required !== "boolean")
+    throw new Error(`Expected a boolean for ${name}.required`);
+  return {
+    name: text(name, "name"),
+    type: text(type, "type"),
+    description: text(description, "description"),
+    optional: required ? 0 : 1,
+  };
+}

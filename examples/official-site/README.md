@@ -38,6 +38,13 @@ Edit `content/guides.yaml` for the guides list and `content/projects.yaml` for t
 example project cards. A project's `folder` must match its folder under
 [`examples/`](../).
 
+## Function reference
+
+Function pages in `content/functions/` use their filename as the public function
+name. Keep the argument list in signature order and mark mandatory arguments with
+`required: true`. The Markdown body can include SQL examples without escaping.
+Older entries still live in the SQL migrations.
+
 ## Landing page
 
 The home page is rendered by `index.sql` and the `landing-page` custom template.
