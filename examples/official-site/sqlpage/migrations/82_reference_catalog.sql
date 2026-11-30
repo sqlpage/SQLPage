@@ -33,8 +33,7 @@ UPDATE sqlpage_function_parameters SET optional = TRUE WHERE ("function", name) 
     ('persist_uploaded_file', 'destination_folder'), ('persist_uploaded_file', 'allowed_extensions'), ('persist_uploaded_file', 'mode'),
     ('persist_uploaded_files', 'destination_folder'), ('persist_uploaded_files', 'allowed_extensions'), ('persist_uploaded_files', 'mode'),
     ('run_sql', 'parameters'),
-    ('set_variable', 'value'),
-    ('variables', 'method')
+    ('set_variable', 'value')
 );
 
 WITH copy(name, category, summary) AS (VALUES
@@ -92,9 +91,6 @@ UPDATE component SET (catalog_category, catalog_summary) = (copy.category, copy.
 FROM copy WHERE component.name = copy.name;
 
 WITH copy(name, category, summary) AS (VALUES
-    ('request_body', 'request-data', 'Read the raw request body as text.'),
-    ('request_body_base64', 'request-data', 'Read a binary request body as a Base64 string.'),
-    ('variables', 'request-data', 'Read request or page variables as a JSON object.'),
 
     ('link', 'links-and-routing', 'Build a page URL with optional query parameters and a fragment.'),
     ('regex_match', 'links-and-routing', 'Match text against a regular expression and extract capture groups.'),
