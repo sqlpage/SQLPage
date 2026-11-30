@@ -1,11 +1,10 @@
-INSERT INTO blog_posts (title, description, icon, created_at, content)
-VALUES
-    (
-        'JSON in SQL: A Comprehensive Guide',
-        'A comprehensive guide to working with JSON data in SQLite, PostgreSQL, MySQL, and SQL Server.',
-        'braces',
-        '2024-09-03',
-        '
+---
+title: 'JSON in SQL: A Comprehensive Guide'
+date: '2024-09-03'
+icon: braces
+summary: A comprehensive guide to working with JSON data in SQLite, PostgreSQL, MySQL, and SQL Server.
+---
+
 # JSON in SQL: A Comprehensive Guide
 
 ## Introduction
@@ -29,7 +28,7 @@ JSON supports the following data types:
 
 ## Sample Table
 
-We''ll use the following sample table for our examples:
+We'll use the following sample table for our examples:
 
 ```sql
 CREATE TABLE users (
@@ -40,9 +39,9 @@ CREATE TABLE users (
 );
 
 INSERT INTO users (id, name, birthday, group_name) VALUES
-(1, ''Alice'', ''1990-01-15'', ''Admin''),
-(2, ''Bob'', ''1985-05-22'', ''User''),
-(3, ''Charlie'', ''1992-09-30'', ''User'');
+(1, 'Alice', '1990-01-15', 'Admin'),
+(2, 'Bob', '1985-05-22', 'User'),
+(3, 'Charlie', '1992-09-30', 'User');
 ```
 
 ## SQLite
@@ -55,7 +54,7 @@ See [the list of JSON functions in SQLite](https://www.sqlite.org/json1.html) fo
 We can use the standard `json_object()` function to create a JSON object from columns in a table:
 
 ```sql
-SELECT json_object(''name'', name, ''birthday'', birthday) AS user_json
+SELECT json_object('name', name, 'birthday', birthday) AS user_json
 FROM users;
 ```
 
@@ -106,7 +105,7 @@ FROM users;
 SQLite provides the `json_each()` table-valued function to iterate over JSON arrays. This function returns one row for each element in the JSON array.
 
 ```sql
-SELECT value FROM json_each(''["Alice", "Bob", "Charlie"]'');
+SELECT value FROM json_each('["Alice", "Bob", "Charlie"]');
 ```
 
 | value |
@@ -119,21 +118,21 @@ The `json_each()` function returns a table with several columns. The most common
 
 - `key`: The array index (0-based) for elements of a JSON array
 - `value`: The value of the current element
-- `type`: The type of the current element (e.g., ''text'', ''integer'', ''real'', ''true'', ''false'', ''null'')
+- `type`: The type of the current element (e.g., 'text', 'integer', 'real', 'true', 'false', 'null')
 
 For more complex JSON structures, you can use the `json_tree()` function, which recursively walks through the entire JSON structure.
 
 These iteration functions can be used to check if specific values exist in a JSON array.
-Here''s a practical example:
-Let''s say you have a form with a [multiple-choice dropdown](documentation.sql?component=form#component) that allows selecting multiple users.
+Here's a practical example:
+Let's say you have a form with a [multiple-choice dropdown](documentation.sql?component=form#component) that allows selecting multiple users.
 Some users might already be selected, and their IDs are stored in a JSON array passed as an URL parameter called `$selected_ids`.
 You can create this dropdown using the following query:
 
 ```sql
 select json_group_array(json_object(
-    ''label'', name,
-    ''value'', id,
-    ''selected'', id in (select value from json_each_text($selected_ids))
+    'label', name,
+    'value', id,
+    'selected', id in (select value from json_each_text($selected_ids))
 )) as options
 from users;
 ```
@@ -142,14 +141,14 @@ This query will:
 1. Create a dropdown option for each user
 2. Use their name as the display label
 3. Use their ID as the value
-4. Mark the option as selected if the user''s ID exists in the $selected_ids array
+4. Mark the option as selected if the user's ID exists in the $selected_ids array
 
 ### Combining two JSON objects
 
 SQLite provides the `json_patch()` function to combine two JSON objects. This function takes two JSON objects as arguments and returns a new JSON object that is the result of merging the two input objects.
 
 ```sql
-SELECT json_patch(''{"name": "Alice"}'', ''{"birthday": "1990-01-15"}'') AS user_json;
+SELECT json_patch('{"name": "Alice"}', '{"birthday": "1990-01-15"}') AS user_json;
 ```
 
 | user_json |
@@ -166,8 +165,8 @@ See [the list of JSON functions in PostgreSQL](https://www.postgresql.org/docs/c
 ```sql
 SELECT
   jsonb_build_object(
-    ''name'', name,
-    ''birthday'', birthday
+    'name', name,
+    'birthday', birthday
   ) AS user_json
 FROM users;
 ```
@@ -222,7 +221,7 @@ FROM users;
 ### Iterating over a JSON array
 
 ```sql
-SELECT name FROM jsonb_array_elements_text(''["Alice", "Bob", "Charlie"]''::jsonb) AS name;
+SELECT name FROM jsonb_array_elements_text('["Alice", "Bob", "Charlie"]'::jsonb) AS name;
 ```
 
 | name |
@@ -236,9 +235,9 @@ You can use this function to test whether a value is present in a JSON array. Fo
 
 ```sql
 SELECT jsonb_agg(jsonb_build_object(
-    ''label'', name,
-    ''value'', id,
-    ''selected'', id in (SELECT value FROM jsonb_array_elements_text($selected_ids::jsonb))
+    'label', name,
+    'value', id,
+    'selected', id in (SELECT value FROM jsonb_array_elements_text($selected_ids::jsonb))
 )) AS options
 FROM users;
 ```
@@ -247,7 +246,7 @@ FROM users;
 
 ```sql
 SELECT key, value
-FROM jsonb_each_text(''{"name": "Alice", "birthday": "1990-01-15"}''::jsonb);
+FROM jsonb_each_text('{"name": "Alice", "birthday": "1990-01-15"}'::jsonb);
 ```
 
 | key | value |
@@ -260,12 +259,12 @@ FROM jsonb_each_text(''{"name": "Alice", "birthday": "1990-01-15"}''::jsonb);
 PostgreSQL allows you to query JSON data using the `->` and `->>` operators:
 
 ```sql
-SELECT name, user_data->>''age'' AS age
+SELECT name, user_data->>'age' AS age
 FROM (
-    SELECT name, jsonb_build_object(''age'', EXTRACT(YEAR FROM AGE(birthday))) AS user_data
+    SELECT name, jsonb_build_object('age', EXTRACT(YEAR FROM AGE(birthday))) AS user_data
     FROM users
 ) subquery
-WHERE (user_data->>''age'')::int > 30;
+WHERE (user_data->>'age')::int > 30;
 ```
 
 | name | age |
@@ -274,10 +273,10 @@ WHERE (user_data->>''age'')::int > 30;
 
 ### Combining two JSON objects
 
-PostgreSQL provides the `||` operator to combine two JSON objects. 
+PostgreSQL provides the `||` operator to combine two JSON objects.
 
 ```sql
-SELECT ''{"name": "Alice"}''::jsonb || ''{"birthday": "1990-01-15"}''::jsonb AS user_json;
+SELECT '{"name": "Alice"}'::jsonb || '{"birthday": "1990-01-15"}'::jsonb AS user_json;
 ```
 
 | user_json |
@@ -292,7 +291,7 @@ See [the list of JSON functions in MySQL](https://dev.mysql.com/doc/refman/8.0/e
 ### Creating a JSON object
 
 ```sql
-SELECT JSON_OBJECT(''name'', name, ''birthday'', birthday) AS user_json
+SELECT JSON_OBJECT('name', name, 'birthday', birthday) AS user_json
 FROM users;
 ```
 
@@ -341,13 +340,13 @@ FROM users;
 
 MySQL provides the JSON_TABLE() function to iterate over JSON arrays. This powerful function allows you to convert JSON data into a relational table format, making it easy to work with JSON arrays.
 
-Here''s an example of how to use JSON_TABLE() to iterate over a JSON array:
+Here's an example of how to use JSON_TABLE() to iterate over a JSON array:
 
 ```sql
 SELECT jt.name
 FROM JSON_TABLE(
-  ''["Alice", "Bob", "Charlie"]'',
-  ''$[*]'' COLUMNS( name VARCHAR(50) PATH ''$'' )
+  '["Alice", "Bob", "Charlie"]',
+  '$[*]' COLUMNS( name VARCHAR(50) PATH '$' )
 ) AS jt;
 ```
 
@@ -359,19 +358,19 @@ FROM JSON_TABLE(
 
 In this example:
 - The first argument to JSON_TABLE() is the JSON array.
-- `''$[*]''` is the path expression that selects all elements of the array.
+- `'$[*]'` is the path expression that selects all elements of the array.
 - The `COLUMNS` clause defines the structure of the output table. In our case, we want a single column named `name`:
-  - `name VARCHAR(50) PATH ''$''` creates a text column that contains the raw value of each array element in its entirety (`$` is the current element).
+  - `name VARCHAR(50) PATH '$'` creates a text column that contains the raw value of each array element in its entirety (`$` is the current element).
 
 You can also use JSON_TABLE() with more complex JSON structures:
 
 ```sql
 SELECT jt.*
 FROM JSON_TABLE(
-  ''[{"id": 1, "name": "Alice"}, {"id": 2, "name": "Bob"}, {"id": 3, "name": "Charlie"}]'',
-  ''$[*]'' COLUMNS(
-      id INT PATH ''$.id'',
-      name VARCHAR(50) PATH ''$.name''
+  '[{"id": 1, "name": "Alice"}, {"id": 2, "name": "Bob"}, {"id": 3, "name": "Charlie"}]',
+  '$[*]' COLUMNS(
+      id INT PATH '$.id',
+      name VARCHAR(50) PATH '$.name'
   )
 ) AS jt;
 ```
@@ -391,9 +390,9 @@ The `JSON_TABLE` function can also be used to iterate over JSON objects:
 ```sql
 SELECT jt.*
 FROM JSON_TABLE(
-  ''{"name": "Alice", "birthday": "1990-01-15"}'',
-  ''$.*'' COLUMNS (
-    value JSON PATH ''$''
+  '{"name": "Alice", "birthday": "1990-01-15"}',
+  '$.*' COLUMNS (
+    value JSON PATH '$'
   )
 ) AS jt;
 ```
@@ -409,10 +408,10 @@ You can use the `JSON_KEYS()` function to retrieve the list of keys in a JSON ob
 then use that array to iterate over the keys of a JSON object:
 
 ```sql
-SELECT json_key, json_extract(json_str, CONCAT(''$.'', json_key)) as json_value
+SELECT json_key, json_extract(json_str, CONCAT('$.', json_key)) as json_value
 FROM
-    (select ''{"name": "Alice", "birthday": "1990-01-15"}'' as json_str) AS my_json,
-    JSON_TABLE(json_keys(json_str), ''$[*]'' COLUMNS (json_key JSON PATH ''$'')) AS json_keys;
+    (select '{"name": "Alice", "birthday": "1990-01-15"}' as json_str) AS my_json,
+    JSON_TABLE(json_keys(json_str), '$[*]' COLUMNS (json_key JSON PATH '$')) AS json_keys;
 ```
 
 | json_key | json_value |
@@ -425,12 +424,12 @@ FROM
 MySQL allows you to query JSON data using the `->` and `->>` operators:
 
 ```sql
-SELECT name, user_data->''$.age'' AS age
+SELECT name, user_data->'$.age' AS age
 FROM (
-    SELECT name, JSON_OBJECT(''age'', YEAR(CURDATE()) - YEAR(birthday)) AS user_data
+    SELECT name, JSON_OBJECT('age', YEAR(CURDATE()) - YEAR(birthday)) AS user_data
     FROM users
 ) subquery
-WHERE user_data->''$.age'' > 30;
+WHERE user_data->'$.age' > 30;
 ```
 
 | name | age |
@@ -469,7 +468,7 @@ FROM users;
 Alternatively, you can use the `JSON_OBJECT` function:
 
 ```sql
-SELECT JSON_OBJECT(''name'': name, ''birthday'': birthday) AS user_json
+SELECT JSON_OBJECT('name': name, 'birthday': birthday) AS user_json
 FROM users;
 ```
 
@@ -524,7 +523,7 @@ SELECT JSON_OBJECTAGG(name: birthday) AS name_birthday_map FROM users;
 Use the `OPENJSON` function to iterate over JSON arrays:
 
 ```sql
-SELECT value FROM OPENJSON(''["Alice", "Bob", "Charlie"]'');
+SELECT value FROM OPENJSON('["Alice", "Bob", "Charlie"]');
 ```
 
 | value |
@@ -539,10 +538,10 @@ Use `OPENJSON` to iterate over JSON objects:
 
 ```sql
 SELECT *
-FROM OPENJSON(''{"name": "Alice", "birthday": "1990-01-15"}'')
+FROM OPENJSON('{"name": "Alice", "birthday": "1990-01-15"}')
 WITH (
-    name NVARCHAR(50) ''$.name'',
-    birthday DATE ''$.birthday''
+    name NVARCHAR(50) '$.name',
+    birthday DATE '$.birthday'
 );
 ```
 
@@ -555,7 +554,7 @@ WITH (
 Use the `JSON_VALUE` function to extract scalar values from JSON:
 
 ```sql
-SELECT JSON_VALUE(''{"age": 38}'', ''$.age'') AS age
+SELECT JSON_VALUE('{"age": 38}', '$.age') AS age
 ```
 
 | age |
@@ -574,7 +573,7 @@ SQL Server provides several other useful JSON functions:
 Example using `JSON_MODIFY`:
 
 ```sql
-SELECT JSON_MODIFY(''{"name": "Alice", "age": 30}'', ''$.age'', 31) AS updated_json;
+SELECT JSON_MODIFY('{"name": "Alice", "age": 30}', '$.age', 31) AS updated_json;
 ```
 
 | updated_json |
@@ -582,4 +581,3 @@ SELECT JSON_MODIFY(''{"name": "Alice", "age": 30}'', ''$.age'', 31) AS updated_j
 | {"name": "Alice", "age": 31} |
 
 This comprehensive guide covers the basics of working with JSON in SQLite, PostgreSQL, MySQL, and SQL Server. Each database has its own set of functions and syntax for JSON operations, but the general concepts remain similar across all platforms.
-');
