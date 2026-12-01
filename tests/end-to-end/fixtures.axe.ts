@@ -9,7 +9,6 @@ test.use({ reducedMotion: "reduce" });
 
 // Existing contrast failures in stock component styles.
 const knownContrast: Record<string, number> = {
-  alert: 1,
   "big-number": 2,
   "shell-search": 1,
 };

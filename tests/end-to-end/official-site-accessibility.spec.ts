@@ -11,9 +11,8 @@ test.use({ reducedMotion: "reduce" });
 // Keep color-contrast active and allow only the observed counts per component
 // and theme. All other rules still require zero violations.
 const upstreamContrast: Record<string, Partial<Record<Theme, number>>> = {
-  // Tabler's stock text, status, alert, step and table colors.
+  // Tabler's stock text, status, step and table colors.
   // https://github.com/tabler/tabler/issues/3630
-  alert: { light: 7 },
   big_number: { light: 6, dark: 4 },
   datagrid: { light: 3, dark: 2 },
   list: { light: 1 },
