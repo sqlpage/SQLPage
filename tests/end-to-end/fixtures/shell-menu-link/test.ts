@@ -11,10 +11,10 @@ test("a JSON menu item with a link is announced as a link", async ({
 });
 
 test("a JSON menu item with a submenu stays a button", async ({ page }) => {
-  await expect(page.getByRole("button", { name: "More" })).toHaveAttribute(
-    "data-bs-toggle",
-    "dropdown",
-  );
+  const settings = page.getByRole("link", { name: "Settings" });
+  await expect(settings).toBeHidden();
+  await page.getByRole("button", { name: "More" }).click();
+  await expect(settings).toBeVisible();
 });
 
 test("a plain string menu item is still a link", async ({ page }) => {

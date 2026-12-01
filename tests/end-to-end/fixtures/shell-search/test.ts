@@ -14,3 +14,12 @@ test("the search button keeps its own label", async ({ page }) => {
     page.getByRole("button", { name: "Los", exact: true }),
   ).toHaveCount(1);
 });
+
+test("the first Tab reaches the named home link", async ({ page }) => {
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Demo" })).toBeFocused();
+
+  await page.goto("/shell-search/?navbar_title=&logo=1");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Demo" })).toBeFocused();
+});

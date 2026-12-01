@@ -2,6 +2,9 @@
 
 ## unreleased
 
+- Standard alert descriptions have higher text contrast.
+- An `alert` without `color` uses the info color again, and its `role` attribute no longer starts with a space. ([#1697](https://github.com/sqlpage/SQLPage/issues/1697))
+- New `create_new_text` and `no_results_text` properties on `select` fields translate the dropdown texts "Add …" and "No results found". The row that creates a new value is now announced by screen readers when it is the active option. ([#1699](https://github.com/sqlpage/SQLPage/issues/1699))
 - The `table` component can fetch and display HTML fragments in selected columns using `embed`.
 - New `navbar_toggle_label` property on the `shell` and `close_label` property on the `alert` component, to translate the accessible names of the menu toggle button and of the alert close button. ([#1632](https://github.com/sqlpage/SQLPage/issues/1632))
 - Updated Rust and browser dependencies, including SQLite, ApexCharts 8.9.2, and Tabler.
@@ -13,6 +16,7 @@
 - Disabled buttons expose their state to assistive technology and cannot be activated.
 - Tracking blocks without links now expose their titles to screen readers.
 - The `shell` sidebar now uses `navbar_title` and preserves the colors of the supplied logo in dark mode.
+- Keyboard users no longer encounter empty home links in the `shell` navigation. Logo-only home links have an accessible name.
 - Chart export menus, tooltips, and series colors now follow the theme surrounding each chart, including in custom shells. Chart labels on colored marks have a contrasting outline that carries over to SVG downloads.
 - Map marker popups follow the surrounding theme so their titles and links stay readable. Map attribution links are underlined.
 - Each `login` component’s labels target its own fields. Set `false AS autofocus` to keep the username field from taking focus when the page opens.

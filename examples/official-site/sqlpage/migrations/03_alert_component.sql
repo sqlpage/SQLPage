@@ -32,7 +32,7 @@ VALUES (
     (
         'alert',
         'color',
-        'The color theme for the alert message.',
+        'The color theme for the alert message. The default is `info`.',
         'COLOR',
         TRUE,
         TRUE
@@ -164,7 +164,7 @@ VALUES (
     ),
     (
         'alert',
-        'An important danger alert message with an icon and color',
+        'A dismissible alert. `close_label` names the close button for screen readers.',
         JSON(
             '[
             {
@@ -174,6 +174,7 @@ VALUES (
                 "color":"red",
                 "important": true,
                 "dismissible": true,
+                "close_label": "Dismiss this alert",
                 "description":"SQLPage is entirely free and open source.",
                 "link":"https://github.com/sqlpage/SQLPage",
                 "link_text":"See source code"

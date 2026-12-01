@@ -92,6 +92,7 @@ For instance: `SELECT ''text'' AS component, contents_md FROM my_page_contents W
 Or you could write different queries for different tabs and use the `$tab` parameter with a static value in a where clause to switch between tabs:
 
 ```sql
+set tab = coalesce($tab, ''Projects'');
 select ''tab'' as component;
 select ''Projects'' as title, $tab = ''Projects'' as active;
 select ''Tasks''    as title, $tab = ''Tasks''    as active;
@@ -103,7 +104,7 @@ select * from my_tasks    where $tab = ''Tasks'';
 ```
 
 Note that the example below is completely static, and does not use the `tab` parameter to actually switch between tabs.
-View the [dynamic tabs example](/examples/tabs/).
+The query above defaults to Projects on the first visit; the links then select either `?tab=Projects` or `?tab=Tasks`.
 ',
         JSON(
             '[

@@ -82,7 +82,7 @@ INSERT INTO parameter(component, name, description, type, top_level, optional) S
 
 INSERT INTO example(component, description, properties) VALUES
     ('list', 'A basic compact list', json('[{"component":"list", "compact": true, "title": "SQLPage lists are..."},{"title":"Beautiful"},{"title":"Useful"},{"title":"Versatile"}]')),
-    ('list', 'An empty list with a link to add an item', json('[{"component":"list", "empty_title": "No items yet", "empty_description": "This list is empty. Click here to create a new item !", "empty_link": "documentation.sql"}]')),
+    ('list', 'The empty state appears when the query after `select ''list'' as component` returns no rows. `empty_link` makes that state clickable.', json('[{"component":"list", "empty_title": "No items yet", "empty_description": "This list is empty. Click here to create a new item !", "empty_link": "documentation.sql"}]')),
     ('list', '
 ### A list with rich text descriptions
 
@@ -267,8 +267,7 @@ A value in a field named "x" will be available as `:x` in the SQL query of the t
 INSERT INTO parameter(component, name, description_md, type, top_level, optional) SELECT 'form', * FROM (VALUES
     -- top level
     ('enctype', '
-When ``method="post"``, this specifies how the form-data should be encoded
-when submitting it to the server.
+Encoding used for POST submissions. Use `multipart/form-data` for file uploads.
 ', 'TEXT', TRUE, TRUE),
     -- item level
     ('formenctype', '
@@ -283,7 +282,7 @@ is automatically applied to the default validate button.
 );
 INSERT INTO parameter(component, name, description, type, top_level, optional) SELECT 'form', * FROM (VALUES
     -- top level
-    ('method', 'Set this to ''GET'' to pass the form contents directly as URL parameters. If the user enters a value v in a field named x, submitting the form will load target.sql?x=v. If target.sql contains SELECT $x, it will display the value v.', 'TEXT', TRUE, TRUE),
+    ('method', 'The default is `POST`: read a field named `x` as `:x` on the target page. Use `GET` for bookmarkable searches and filters; the field appears in the URL as `?x=value` and can be read as `$x`.', 'TEXT', TRUE, TRUE),
     ('action', 'An optional link to a target page that will handle the results of the form. By default the target page is the current page with the id of the form (if passed) used as hash - this will bring us back to the location of the form after submission. Setting it to the name of a different sql file will load that file when the user submits the form.', 'TEXT', TRUE, TRUE),
     ('title', 'A name to display at the top of the form. It will be displayed in a larger font size at the top of the form.', 'TEXT', TRUE, TRUE),
     ('validate', 'The text to display in the button at the bottom of the form that submits the values. Omit this property to let the browser display the default form validation text, or set it to the empty string to remove the button completely.', 'TEXT', TRUE, TRUE),
@@ -318,6 +317,8 @@ INSERT INTO parameter(component, name, description, type, top_level, optional) S
     ('searchable', 'For select and multiple-select elements, displays them with a nice dropdown that allows searching for options.', 'BOOLEAN', FALSE, TRUE),
     ('dropdown', 'An alias for "searchable".', 'BOOLEAN', FALSE, TRUE),
     ('create_new', 'In a select with a dropdown (`searchable`, `dropdown` or `options_source`), this option allows the user to enter new values, that are not in the list of options. Works for single selects and for multiselects.', 'BOOLEAN', FALSE, TRUE),
+    ('create_new_text', 'Text shown before the typed value in the dropdown row that creates a new value, when `create_new` is set. Replaces the default "Add", for instance to translate it.', 'TEXT', FALSE, TRUE),
+    ('no_results_text', 'Text shown in a select with a dropdown when the search matches no option. Replaces the default "No results found", for instance to translate it.', 'TEXT', FALSE, TRUE),
     ('step', 'The increment of values in an input of type number. Set to 1 to allow only integers.', 'REAL', FALSE, TRUE),
     ('description', 'A helper text to display near the input field.', 'TEXT', FALSE, TRUE),
     ('description_md', 'A helper text to display near the input field - formatted using markdown.', 'TEXT', FALSE, TRUE),
@@ -567,16 +568,16 @@ But note that SQLPage cookies already have the `SameSite=strict` attribute by de
 You can use the `file` type to allow the user to upload a file.
 
 The file will be uploaded to the server, and you will be able to access it using the
-[`sqlpage.uploaded_file_path`](functions.sql?function=uploaded_file_path#function) function.
+[`sqlpage.uploaded_file_path`](functions.sql?function=uploaded_file_path) function.
 
 Here is how you could save the uploaded file to a table in the database:
 
 ```sql
 INSERT INTO uploaded_file(name, data)
 VALUES (
-    :filename,
+    sqlpage.uploaded_file_name(''my_file''),
     sqlpage.read_file_as_data_url(sqlpage.uploaded_file_path(''my_file''))
-)
+);
 ```
 ',
     json('[{"component":"form", "enctype": "multipart/form-data", "title": "Upload a picture", "validate": "Upload", "action": "examples/handle_picture_upload.sql"}, 
@@ -645,7 +646,7 @@ to specify the format of the CSV file, but makes it work with all supported data
 Here is how you could easily copy data from a CSV to a table in the database:
 
 ```sql
-copy product(name, description) from ''product_data_input''
+copy product(name, description, price) from ''product_data_input''
 with (header true, delimiter '','', quote ''"'');
 ```
 
@@ -658,7 +659,7 @@ create temporary table if not exists product_tmp(name text, description text, pr
 delete from product_tmp;
 
 -- copy the data from the CSV file into the temporary table
-copy product_tmp(name, description, price) from ''product_data_input'';
+copy product_tmp(name, description, price) from ''product_data_input'' with (header true);
 
 -- insert the data into the final table, converting the price column to an integer
 insert into product(name, description, price)
@@ -687,7 +688,7 @@ INSERT INTO component(name, icon, description) VALUES
 INSERT INTO parameter(component, name, description, type, top_level, optional) SELECT 'chart', * FROM (VALUES
     -- top level
     ('title', 'The name of the chart.', 'TEXT', TRUE, TRUE),
-    ('type', 'The type of chart. One of: "line", "area", "bar", "column", "pie", "scatter", "bubble", "heatmap", "rangeBar". "column" is a synonym of "bar".', 'TEXT', TRUE, FALSE),
+    ('type', 'The type of chart. One of: "line", "area", "bar", "column", "pie", "scatter", "bubble", "heatmap", "rangeBar", or "treemap". "column" is a synonym of "bar".', 'TEXT', TRUE, FALSE),
     ('time', 'Whether the x-axis represents time. If set to true, the x values will be parsed and formatted as dates for the user.', 'BOOLEAN', TRUE, TRUE),
     ('xmin', 'The minimal value for the x-axis. When time is true, this can be a date or timestamp.', 'TEXT', TRUE, TRUE),
     ('xmax', 'The maximum value for the x-axis. When time is true, this can be a date or timestamp.', 'TEXT', TRUE, TRUE),
@@ -801,7 +802,7 @@ Also demonstrates the use of the `toolbar` attribute to allow the user to downlo
     ('chart', '
 ## Heatmaps
 
-You can build heatmaps using the `heatmap` top-level property.
+Set `type` to `heatmap` on the chart row.
 
 The data format follows the [apexcharts heatmap format](https://apexcharts.com/angular-chart-demos/heatmap-charts/basic/),
 where each series is represented as a line in the chart:
@@ -812,7 +813,7 @@ where each series is represented as a line in the chart:
 The `color` property sets the color of each series separately, in order.
 ',json('[
         {"component":"chart", "title": "Survey Results", "type": "heatmap",
-        "ytitle": "Database managemet system", "xtitle": "Year", "color": ["purple","purple","purple"]},
+        "ytitle": "Database management system", "xtitle": "Year", "color": ["purple","purple","purple"]},
         { "series": "PostgreSQL", "x": "2000", "y": 48},{ "series": "SQLite", "x": "2000", "y": 44},{ "series": "MySQL", "x": "2000", "y": 78},
         { "series": "PostgreSQL", "x": "2010", "y": 65},{ "series": "SQLite", "x": "2010", "y": 62},{ "series": "MySQL", "x": "2010", "y": 83},
         { "series": "PostgreSQL", "x": "2020", "y": 73},{ "series": "SQLite", "x": "2020", "y": 38},{ "series": "MySQL", "x": "2020", "y": 87}
@@ -1029,7 +1030,7 @@ INSERT INTO example(component, description, properties) VALUES
         '{"icon": "table", "name": "[Table](?component=table)", "description": "Displays SQL results as a searchable table.", "_sqlpage_color": "red"},
         {"icon": "timeline", "name": "[Chart](?component=chart)", "description": "Show graphs based on numeric data."}
         ]')),
-    ('table', 'A table that embeds a chart from another SQLPage file in each row.',
+    ('table', '`embed: Chart` names the column to render. Each row supplies its own chart URL in `Chart`; an empty value leaves that cell empty. The browser requests each populated cell separately.',
         json('[
         {"component": "table", "embed": "Chart"},
         {"Starting number": 7, "Chart": "/examples/chart.sql?n=7&color=blue"},
@@ -1081,7 +1082,7 @@ Numbers can be displayed
     ),
     (
     'table',
-    'A large table with many rows and columns, with frozen columns on the left and headers on top. This allows users to browse large datasets without loosing track of their position.',
+    '`freeze_columns` keeps the first column visible when scrolling sideways. `freeze_headers` keeps the column names visible when scrolling down. The footer in this example scrolls normally; set `freeze_footers` to pin it too.',
     json('[
     {"component": "table", "freeze_columns": true, "freeze_headers": true},
     {
@@ -1356,7 +1357,7 @@ select ''csv'' as component, ''example.csv'' as filename;
 SELECT * FROM my_large_table;
 ```
 
-#### `index.sql`
+Link to `csv_download.sql` from a separate page with the button below. Opening the link starts the download without embedding the CSV data in the page that contains the button.
 ',
         json('[{"component":"button"}, {"title": "Download my data", "link": "/examples/csv_download.sql"}]')),
     ('csv', '
@@ -1548,7 +1549,7 @@ INSERT INTO parameter(component, name, description, type, top_level, optional) S
     ('theme', 'Set to "dark" to use a dark theme.', 'TEXT', TRUE, TRUE),
     ('footer', 'Muted text to display in the footer of the page. This can be used to display a link to the terms and conditions of your application, for instance. By default, shows "Built with SQLPage". Supports links with markdown.', 'TEXT', TRUE, TRUE),
     ('preview_image', 'The URL of an image to display as a link preview when the page is shared on social media', 'URL', TRUE, TRUE),
-    ('navbar_title', 'The title shown in the navigation bar or sidebar. Defaults to the page title. Set an empty string to show just the logo.', 'TEXT', TRUE, TRUE),
+    ('navbar_title', 'The title shown in the navigation bar or sidebar. Defaults to the page title. Set an empty string to show just the logo, if configured. With neither a navigation title nor a logo, there is no home link in the navigation bar.', 'TEXT', TRUE, TRUE),
     ('target', 'Where the menu items should open: "_blank" for a new tab, "_self" for the same tab, "_parent" for the parent frame, or "_top" for the full body of the window. Set it inside a "menu_item" json object; it has no effect when set directly on the shell.', 'TEXT', TRUE, TRUE),
     ('class', 'class attribute added to the page''s html element. It can be used to apply custom styling to the whole page through css.', 'TEXT', TRUE, TRUE)
 ) x;

@@ -64,9 +64,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets --all-features -- -D warnings
-      - name: Prepare official website
-        run: npm run site:build
-      - name: Check prepared component documentation
+      - name: Prepare and check official website
         run: npm run site:test
       - name: Upload prepared website
         uses: actions/upload-artifact@v7
@@ -261,7 +259,7 @@ jobs:
       - name: Run Playwright tests
         run: |
           chmod +x "${{ runner.temp }}/sqlpage-bin/sqlpage"
-          SQLPAGE_BINARY="${{ runner.temp }}/sqlpage-bin/sqlpage" npx playwright test
+          AXE_FIXTURES=1 SQLPAGE_BINARY="${{ runner.temp }}/sqlpage-bin/sqlpage" npx playwright test
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

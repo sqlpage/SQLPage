@@ -1,6 +1,9 @@
 select 'redirect' as component, '/blog.sql' as link
 where ($post IS NULL AND sqlpage.path() <> '/blog.sql') OR ($post IS NOT NULL AND NOT EXISTS (SELECT 1 FROM blog_posts WHERE title = $post));
 
+select 'redirect' as component, external_url as link
+from blog_posts where title = $post and external_url is not null;
+
 select 'shell-docs' as component, coalesce($post || ' - ', '') || 'SQLPage Blog' as title;
 
 SELECT 'text' AS component,

@@ -16,12 +16,22 @@ function sqlpage_select_dropdown(root: InitRoot) {
   }
 }
 
+let create_option_count = 0;
+
 function sqlpage_select_dropdown_individual(s: HTMLSelectElement) {
   s.removeAttribute("data-pre-init");
   // See: https://github.com/orchidjs/tom-select/issues/716
   // By default, TomSelect will not retain the focus if s is already focused
   // This is a workaround to fix that
   const is_focused = s === document.activeElement;
+
+  const create_text = s.dataset.create_new_text ?? "Add";
+  const no_results_text = s.dataset.no_results_text ?? "No results found";
+  // Tom Select gives role="option" and an id only to regular options. Without
+  // them, screen readers do not announce the row that creates a new value when
+  // it is the active option, because aria-activedescendant has nothing to name.
+  create_option_count += 1;
+  const create_id = `${s.id || "sqlpage-select"}-create-${create_option_count}`;
 
   const tom = new TomSelect(s, {
     load: sqlpage_load_options_source(s.dataset.options_source),
@@ -32,6 +42,15 @@ function sqlpage_select_dropdown_individual(s: HTMLSelectElement) {
     maxOptions: null,
     closeAfterSelect: !s.multiple,
     clearAfterSelect: true,
+    render: {
+      option_create: (
+        data: { input: string },
+        html: (text: string) => string,
+      ) =>
+        `<div class="create" role="option" id="${html(create_id)}">${html(create_text)} <strong>${html(data.input)}</strong>&hellip;</div>`,
+      no_results: (_data: unknown, html: (text: string) => string) =>
+        `<div class="no-results">${html(no_results_text)}</div>`,
+    },
   });
   if (is_focused) tom.focus();
   s.form?.addEventListener("reset", async () => {

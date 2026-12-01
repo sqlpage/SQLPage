@@ -1,7 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-
-const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+import { wcagTags } from "./accessibility.ts";
 
 const themes = ["documentation", "light", "dark"] as const;
 type Theme = (typeof themes)[number];
@@ -12,9 +11,8 @@ test.use({ reducedMotion: "reduce" });
 // Keep color-contrast active and allow only the observed counts per component
 // and theme. All other rules still require zero violations.
 const upstreamContrast: Record<string, Partial<Record<Theme, number>>> = {
-  // Tabler's stock text, status, alert, step and table colors.
+  // Tabler's stock text, status, step and table colors.
   // https://github.com/tabler/tabler/issues/3630
-  alert: { light: 7 },
   big_number: { light: 6, dark: 4 },
   datagrid: { light: 3, dark: 2 },
   list: { light: 1 },
