@@ -7,7 +7,11 @@
 - New `create_new_text` and `no_results_text` properties on `select` fields translate the dropdown texts "Add …" and "No results found". The row that creates a new value is now announced by screen readers when it is the active option. ([#1699](https://github.com/sqlpage/SQLPage/issues/1699))
 - The `table` component can fetch and display HTML fragments in selected columns using `embed`.
 - New `navbar_toggle_label` property on the `shell` and `close_label` property on the `alert` component, to translate the accessible names of the menu toggle button and of the alert close button. ([#1632](https://github.com/sqlpage/SQLPage/issues/1632))
-- Updated Rust and browser dependencies, including SQLite, ApexCharts 8.9.2, and Tabler.
+- Charts with `time` enabled now show both occurrences of the repeated local hour when daylight saving time ends.
+- Components can use 293 new icon names, including `chart-gantt`, `brain-ai`, and `home-pin`. If you use `align-justified`, change it to `align-left-justified`.
+- `sqlpage.send_mail` preserves quoted local parts in email addresses and handles SMTP replies and message bodies more safely, including when using STARTTLS.
+- The built-in web server rejects more malformed or ambiguous HTTP/1 requests. Check that custom clients and reverse proxies send a valid `Host` and at most one `Content-Type` header.
+- SQLPage's bundled TLS trust store no longer includes six roots, including DigiCert Trusted Root G4. This can affect outbound HTTPS, SMTP, and database connections that rely on those bundled roots. Services that still rely on a removed root need an updated certificate chain.
 - SQLite query results preserve the full 64-bit range of `INTEGER` values. ([#1636](https://github.com/sqlpage/SQLPage/issues/1636))
 - Big number title links have a larger target for touch and pointer users.
 - Carousel slide indicators and pagination arrows now have accessible names. Keyboard users can activate carousel arrows and enabled pagination links. Screen readers announce the current page.

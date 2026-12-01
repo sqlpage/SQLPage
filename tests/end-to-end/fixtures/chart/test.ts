@@ -257,6 +257,18 @@ test("keeps time series on a datetime axis", async ({ page }) => {
   expect(chart.drawnPerSeries.map(({ lefts }) => lefts.length)).toEqual([4, 3]);
 });
 
+test.describe("time charts in Europe/Amsterdam", () => {
+  test.use({ timezoneId: "Europe/Amsterdam" });
+
+  test("labels both occurrences of the repeated hour", async ({ page }) => {
+    const chart = await renderChart(page, "dst-fall-back");
+
+    expect(
+      chart.axisLabels.filter(({ text }) => text === "02:00"),
+    ).toHaveLength(2);
+  });
+});
+
 test("keeps numeric horizontal bars on their category-oriented axis", async ({
   page,
 }) => {

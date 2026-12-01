@@ -20,8 +20,8 @@
   "license": "MIT",
   "dependencies": {
     "@tabler/core": "1.7.5",
-    "@tabler/icons-sprite": "3.53.0",
-    "apexcharts": "8.9.2",
+    "@tabler/icons-sprite": "3.55.0",
+    "apexcharts": "8.10.0",
     "tom-select": "2.7.0"
   },
   "devDependencies": {
