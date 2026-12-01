@@ -32,7 +32,7 @@ VALUES (
     (
         'alert',
         'color',
-        'The color theme for the alert message.',
+        'The color theme for the alert message. The default is `info`.',
         'COLOR',
         TRUE,
         TRUE

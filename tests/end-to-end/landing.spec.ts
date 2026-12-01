@@ -467,8 +467,8 @@ test("landing page: live components, deployment and mobile navigation", async ({
     .getByRole("tab", { name: "save.sql", exact: true })
     .press("ArrowLeft");
   await expect(
-    page.getByRole("tab", { name: "form.sql", exact: true }),
-  ).toHaveAttribute("aria-selected", "true");
+    page.getByRole("tab", { name: "form.sql", exact: true, selected: true }),
+  ).toBeVisible();
   await expect(page.locator("#demo-source")).toContainText(
     "/landing-demos/save.sql",
   );
@@ -505,26 +505,16 @@ test("landing page: live components, deployment and mobile navigation", async ({
   await page
     .getByRole("button", { name: "A SQLPage app", exact: true })
     .click();
-  await expect(page.locator(".stack-comparison")).toHaveAttribute(
-    "data-stack",
-    "sqlpage",
-  );
-  const comparison = page.locator(".stack-comparison");
-  await expect(
-    comparison.locator('[data-stack-copy="sqlpage"]').last(),
-  ).toHaveAttribute("aria-hidden", "false");
+  const oidc = page.getByText("built-in OIDC + state in db", { exact: true });
+  await expect(oidc).toHaveCSS("opacity", "1");
   await page
     .getByRole("button", { name: "A typical webapp", exact: true })
     .click();
-  await expect(comparison).toHaveAttribute("data-stack", "typical");
-  await expect(
-    comparison.locator('[data-stack-copy="sqlpage"]').last(),
-  ).toHaveAttribute("aria-hidden", "true");
+  await expect(oidc).toHaveCSS("opacity", "0");
   const features = page.getByRole("tablist", { name: "Frontend features" });
-  await expect(features.getByRole("tab", { name: "Instant" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(
+    features.getByRole("tab", { name: "Instant", selected: true }),
+  ).toBeVisible();
   await expect(page.locator("#instant-panel")).toBeVisible();
   for (const [name, id] of [
     ["Make it yours", "customize"],

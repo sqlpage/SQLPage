@@ -4,13 +4,19 @@ test("pagination names its controls and only disables the requested links", asyn
   page,
 }) => {
   for (const name of ["First page", "Next page", "Last page"]) {
-    const link = page.getByRole("link", { name });
-    await expect(link).toBeVisible();
-    await expect(link).not.toHaveAttribute("aria-disabled");
-    await link.focus();
-    await expect(link).toBeFocused();
+    await expect(page.getByRole("link", { name })).toBeEnabled();
   }
-  const previous = page.getByRole("link", { name: "Previous page" });
-  await expect(previous).toHaveAttribute("aria-disabled", "true");
-  await expect(previous).toHaveAttribute("tabindex", "-1");
+  const first = page.getByRole("link", { name: "First page" });
+  await expect(
+    page.getByRole("link", { name: "Previous page" }),
+  ).toBeDisabled();
+  await first.focus();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "1", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Next page" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#next$/);
 });

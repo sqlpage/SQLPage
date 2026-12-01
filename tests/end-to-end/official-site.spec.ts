@@ -1,10 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import {
-  checkModal,
-  checkTableFiltering,
-  checkTableSort,
-  checkToastNotifications,
-} from "./component-assertions.ts";
+import { checkModal, checkTableFiltering } from "./component-assertions.ts";
 
 test("Open documentation", async ({ page }) => {
   await page.goto("/");
@@ -506,7 +501,6 @@ test("chart documentation renders its examples without browser errors", async ({
     await expect(page.getByText("Loading...")).toHaveCount(0, {
       timeout: 15_000,
     });
-    await expect(page.locator('[data-pre-init="chart"]')).toHaveCount(0);
     const examples = page.locator(
       '[data-sqlpage-js*="apexcharts."], [data-embed]',
     );
@@ -520,13 +514,9 @@ test("chart documentation renders its examples without browser errors", async ({
     const expenses = page.locator(".card").filter({
       has: page.getByRole("heading", { name: "Expenses", exact: true }),
     });
-    await expect(expenses.locator(".apexcharts-canvas")).toHaveClass(
-      /\bapexcharts-theme-dark\b/,
-    );
     const toggle = expenses.getByRole("button", { name: "Menu", exact: true });
     const menu = expenses.getByRole("menu");
     await toggle.press("ArrowDown");
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(
       menu.getByRole("menuitem", { name: "Download SVG" }),
     ).toBeFocused();
@@ -543,8 +533,13 @@ test("chart documentation renders its examples without browser errors", async ({
     await expect(option).toHaveCSS("background-color", hoverColor);
 
     await page.keyboard.press("Escape");
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle).toBeFocused();
+    await expect(
+      expenses.getByRole("button", {
+        name: "Menu",
+        exact: true,
+        expanded: false,
+      }),
+    ).toBeFocused();
   });
   expect(errors).toEqual([]);
 });
@@ -603,11 +598,14 @@ test("map marker titles are readable when opened in the dark theme", async ({
   await expectContrast(popup.getByRole("button", { name: "Close popup" }), 4.5);
 });
 
-test("toast notifications initialize, stack, dismiss, and render safely (page)", async ({
-  page,
-}) => {
+test("the toast documentation example can be dismissed", async ({ page }) => {
   await page.goto("/documentation.sql?component=toast#component");
-  await checkToastNotifications(page);
+  const notification = page.getByText("This is a SQLPage toast", {
+    exact: true,
+  });
+  await expect(notification).toBeVisible();
+  await page.getByRole("button", { name: "Close notification" }).click();
+  await expect(notification).toBeHidden();
 });
 
 test("the layout demo keeps its brand when switching to a sidebar", async ({
@@ -711,27 +709,6 @@ test("Authentication example", async ({ page, request }) => {
 test("table filtering (page)", async ({ page }) => {
   await page.goto("/documentation.sql?component=table");
   await checkTableFiltering(page);
-});
-
-test("table sorts a column when its header is clicked (page)", async ({
-  page,
-}) => {
-  await page.goto("/documentation.sql?component=table");
-  await checkTableSort(page, "id");
-});
-
-test("table reverses the sort when the header is clicked again (page)", async ({
-  page,
-}) => {
-  await page.goto("/documentation.sql?component=table");
-  await checkTableSort(page, "id", true);
-});
-
-test("table sorts a column of formatted numbers by value (page)", async ({
-  page,
-}) => {
-  await page.goto("/documentation.sql?component=table");
-  await checkTableSort(page, "Amount in stock");
 });
 
 async function checkNoConsoleErrors(page: Page, component: string) {

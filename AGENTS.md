@@ -32,9 +32,9 @@ reference material in the official documentation site. Do not duplicate it here.
 
 ## Changes and validation
 
-Keep changes scoped to the task, including formatting. Reuse existing tests and
-parameterize repeated setup without removing assertions or scenarios. Run the
-relevant tests and the formatting/lint checks in CONTRIBUTING.md before stopping.
+Keep edits and formatting scoped. Reuse test setup and preserve distinct scenarios.
+Test observable behavior through public interfaces. Avoid internal markup and state.
+Run the relevant tests and formatting/lint checks in CONTRIBUTING.md.
 Report unavailable checks and failures accurately; a test summary followed by a
 hung process is a failure.
 

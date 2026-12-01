@@ -77,7 +77,9 @@ for (const root of ["#root-form", '#root-form input[type="file"]']) {
     await trackHandlers(page, "#root-form");
     const form = page.locator("#root-form");
     const isForm = root === "#root-form";
-    await expect(form.locator(".ts-wrapper")).toHaveCount(isForm ? 1 : 0);
+    await expect(
+      form.locator("input").and(form.getByRole("combobox")),
+    ).toHaveCount(isForm ? 1 : 0);
     await form.getByLabel("Modern text field").fill("changed");
     await form.getByLabel("Modern text field").blur();
     await expect(form).toHaveAttribute("data-submissions", isForm ? "1" : "0");
@@ -94,7 +96,6 @@ for (const root of ["#root-form", '#root-form input[type="file"]']) {
       mimeType: "text/plain",
       buffer: Buffer.alloc(maxSize + 1),
     });
-    await expect(upload).toHaveClass(/is-invalid/);
     await expect(upload).toHaveJSProperty(
       "validationMessage",
       `File size must be less than ${maxSize / 1000} kB.`,
@@ -110,10 +111,12 @@ test("chart and select roots leave unrelated fragments pending", async ({
   await expect(
     page.locator("main > #test-chart .apexcharts-canvas"),
   ).toBeAttached();
-  const select = page.locator("#root-form select");
-  await expect(select).toHaveAttribute("data-pre-init", "select-dropdown");
+  const form = page.locator("#root-form");
+  const search = form.locator("input").and(form.getByRole("combobox"));
+  await expect(search).toHaveCount(0);
+  const select = form.getByRole("combobox");
   await select.dispatchEvent("fragment-loaded", { bubbles: true });
-  await expect(page.locator("#root-form .ts-wrapper")).toBeAttached();
+  await expect(search).toBeVisible();
 });
 
 test("map roots initialize before and after their shared dependency loads", async ({
@@ -136,12 +139,12 @@ test("map roots initialize before and after their shared dependency loads", asyn
     releaseLeaflet();
   }
   await expect(page.locator(".leaflet-map-pane")).toHaveCount(2);
-  await expect(pending).toHaveAttribute("data-pre-init", "map");
+  await expect(pending.getByRole("button", { name: "Zoom in" })).toHaveCount(0);
   await loadFragment(page, "/map/", root);
   await expect(page.locator(".leaflet-map-pane")).toHaveCount(3);
   await page.locator(root).dispatchEvent("fragment-loaded", { bubbles: true });
   await expect(page.locator(".leaflet-map-pane")).toHaveCount(3);
-  await expect(pending).toHaveAttribute("data-pre-init", "map");
+  await expect(pending.getByRole("button", { name: "Zoom in" })).toHaveCount(0);
   await pending.dispatchEvent("fragment-loaded", { bubbles: true });
   await expect(page.locator(".leaflet-map-pane")).toHaveCount(4);
 });
@@ -154,7 +157,7 @@ for (const bundle of ["apexcharts", "tomselect"]) {
     const select = bundle === "tomselect";
     const url = select ? "/form/?fragment=1" : "/chart/";
     const component = select ? "form" : "[data-sqlpage-js]";
-    const ready = select ? ".ts-wrapper" : ".apexcharts-canvas";
+    const ready = select ? 'input[role="combobox"]' : ".apexcharts-canvas";
     await loadFragment(page, url, null);
     const pending = page.locator(`main > ${component}`).first();
     let releaseBundle = () => {};
@@ -172,10 +175,7 @@ for (const bundle of ["apexcharts", "tomselect"]) {
       releaseBundle();
     }
     await expect(page.locator(ready)).toHaveCount(2);
-    await expect(select ? pending.locator("select") : pending).toHaveAttribute(
-      "data-pre-init",
-      select ? "select-dropdown" : "chart",
-    );
+    await expect(pending.locator(ready)).toHaveCount(0);
     await pending.dispatchEvent("fragment-loaded", { bubbles: true });
     await expect(page.locator(ready)).toHaveCount(3);
   });
@@ -200,25 +200,23 @@ for (const lazy of [false, true]) {
     await page
       .locator("main")
       .dispatchEvent("fragment-loaded", { bubbles: true });
-    await expect(page.locator("body > #nested-modal")).toBeAttached();
-    await expect(page.locator("#nested-modal .ts-wrapper")).toBeAttached();
-    await expect(
-      page.locator("#nested-modal .apexcharts-canvas"),
-    ).toBeAttached();
     await expect(page.locator("#nested-toast")).toBeVisible();
     await page.evaluate(() => {
       window.location.hash = "nested-modal";
     });
-    await expect(page.getByRole("dialog")).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.locator('input[role="combobox"]')).toBeVisible();
+    await expect(dialog.locator(".apexcharts-canvas")).toBeVisible();
     await page.locator("#added").hover();
     await expect(page.locator(".tooltip")).toHaveText("injected hint");
     await page
       .getByRole("button", { name: "Constitution", exact: true })
       .click();
-    await expect(page.locator(".dropdown-menu.show")).toBeVisible();
+    const choice = dialog.getByRole("link", { name: "One", exact: true });
+    await expect(choice).toBeVisible();
     await page
       .getByRole("button", { name: "Constitution", exact: true })
       .click();
-    await expect(page.locator(".dropdown-menu.show")).toHaveCount(0);
+    await expect(choice).toBeHidden();
   });
 }
