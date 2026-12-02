@@ -726,7 +726,7 @@ fn process_oidc_logout(
         }
 
         let logout_url = logout_request.http_get_url();
-        log::info!("Redirecting to OIDC logout URL: {logout_url}");
+        log::info!("Redirecting to the OIDC provider for logout");
         build_redirect_response(logout_url.to_string())
     } else {
         log::info!(
@@ -1202,11 +1202,6 @@ fn nonce_matches(id_token_nonce: &Nonce, state_nonce: &Nonce) -> Result<(), Stri
     use argon2::PasswordVerifier;
     use base64::Engine as _;
 
-    log::debug!(
-        "Checking nonce: {} == {}",
-        id_token_nonce.secret(),
-        state_nonce.secret()
-    );
     if id_token_nonce.secret().len() > 256 {
         return Err("Nonce hash is too long".to_string());
     }
@@ -1220,7 +1215,7 @@ fn nonce_matches(id_token_nonce: &Nonce, state_nonce: &Nonce) -> Result<(), Stri
     let params = validate_nonce_hash_profile(&hash)?;
     argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
         .verify_password(state_nonce.secret().as_bytes(), &hash)
-        .map_err(|e| format!("Failed to verify nonce ({}): {e}", state_nonce.secret()))?;
+        .map_err(|e| format!("Failed to verify nonce: {e}"))?;
     log::debug!("Nonce successfully verified");
     Ok(())
 }
@@ -1440,6 +1435,16 @@ mod tests {
         );
         nonce_matches(&Nonce::new(encoded_hash), &source_nonce)
             .expect("a base64url-encoded nonce hash must verify");
+    }
+
+    #[test]
+    fn oidc_nonce_mismatch_does_not_expose_cookie_value() {
+        let provider_nonce = Nonce::new(hash_nonce(&Nonce::new("original nonce".to_string())));
+        let cookie_nonce = Nonce::new("different nonce from the cookie".to_string());
+
+        let error = check_nonce(Some(&provider_nonce), &cookie_nonce).unwrap_err();
+        assert!(error.starts_with("Failed to verify nonce:"));
+        assert!(!error.contains(cookie_nonce.secret()));
     }
 
     #[test]
