@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::future::ready;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use std::{future::Future, pin::Pin, str::FromStr, sync::Arc};
 use tokio::time::Instant;
@@ -27,9 +28,10 @@ use openidconnect::core::{
     CoreRevocationErrorResponse, CoreTokenIntrospectionResponse, CoreTokenType,
 };
 use openidconnect::{
-    AsyncHttpClient, Audience, CsrfToken, EndSessionUrl, EndpointMaybeSet, EndpointNotSet,
-    EndpointSet, IssuerUrl, LogoutRequest, Nonce, OAuth2TokenResponse, PostLogoutRedirectUrl,
-    ProviderMetadataWithLogout, RedirectUrl, Scope, TokenResponse,
+    AsyncHttpClient, Audience, ClaimsVerificationError, CsrfToken, DiscoveryError, EndSessionUrl,
+    EndpointMaybeSet, EndpointNotSet, EndpointSet, IssuerUrl, LogoutRequest, Nonce,
+    PostLogoutRedirectUrl, ProviderMetadataWithLogout, RedirectUrl, RequestTokenError, Scope,
+    SignatureVerificationError, TokenResponse,
     core::CoreAuthenticationFlow,
     url::{Url, form_urlencoded},
 };
@@ -140,6 +142,11 @@ impl TryFrom<&AppConfig> for OidcConfig {
 }
 
 impl OidcConfig {
+    pub(super) fn query_for_telemetry<'a>(&self, path: &str, query: &'a str) -> Option<&'a str> {
+        // Callback queries carry authorization codes and state; logout queries carry signatures.
+        (path != self.redirect_uri && path != self.logout_uri).then_some(query)
+    }
+
     #[must_use]
     pub fn is_public_path(&self, path: &str) -> bool {
         let path = canonical_url_path(path);
@@ -274,13 +281,23 @@ pub struct OidcState {
     /// needed to clone/swap the Arc — never across await points.
     snapshot: std::sync::RwLock<Arc<OidcSnapshot>>,
     /// Prevents concurrent background refreshes.
-    refresh_in_progress: std::sync::atomic::AtomicBool,
+    refresh_in_progress: AtomicBool,
+    /// Only warn once per period of failed refreshes.
+    refresh_failed: AtomicBool,
 }
 
 impl OidcState {
     pub async fn new(oidc_cfg: OidcConfig, app_config: AppConfig) -> anyhow::Result<Self> {
         let http_client = make_http_client(&app_config)?;
         let (client, end_session_endpoint) = build_oidc_client(&oidc_cfg, &http_client).await?;
+        if let Some(callback) = client.redirect_uri().map(RedirectUrl::url) {
+            log::info!(
+                "OIDC configured: callback={}{}; provider logout supported: {}",
+                callback.origin().ascii_serialization(),
+                callback.path(),
+                end_session_endpoint.is_some(),
+            );
+        }
 
         Ok(Self {
             path_policy: OidcPathPolicy::new(&oidc_cfg),
@@ -290,7 +307,8 @@ impl OidcState {
                 end_session_endpoint,
                 created_at: Instant::now(),
             })),
-            refresh_in_progress: std::sync::atomic::AtomicBool::new(false),
+            refresh_in_progress: AtomicBool::new(false),
+            refresh_failed: AtomicBool::new(false),
         })
     }
 
@@ -303,7 +321,6 @@ impl OidcState {
     /// spawns a background task to fetch new provider metadata.
     /// Returns immediately — never blocks the caller on I/O.
     pub fn maybe_refresh(self: &Arc<Self>, http_client: &Client, max_age: Duration) {
-        use std::sync::atomic::Ordering;
         if self.snapshot().created_at.elapsed() <= max_age {
             return;
         }
@@ -320,8 +337,19 @@ impl OidcState {
                         end_session_endpoint,
                         created_at: Instant::now(),
                     });
+                    if state.refresh_failed.swap(false, Ordering::Relaxed) {
+                        log::info!("OIDC provider metadata and signing key refresh recovered");
+                    }
                 }
-                Err(e) => log::error!("Failed to refresh OIDC client: {e:#}"),
+                Err(e) => {
+                    if state.refresh_failed.swap(true, Ordering::Relaxed) {
+                        log::trace!("OIDC provider refresh still failing: {e:#}");
+                    } else {
+                        log::warn!(
+                            "OIDC provider refresh failed; keeping cached metadata and signing keys: {e:#}"
+                        );
+                    }
+                }
             }
             state.refresh_in_progress.store(false, Ordering::Release);
         });
@@ -337,34 +365,14 @@ impl OidcState {
         id_token: OidcToken,
         expected_nonce: &Nonce,
     ) -> anyhow::Result<OidcClaims> {
-        let span = tracing::info_span!(
-            "oidc.jwt.verify",
-            enduser.id = tracing::field::Empty,
-            user.id = tracing::field::Empty,
-            user.name = tracing::field::Empty,
-            user.full_name = tracing::field::Empty,
-            user.email = tracing::field::Empty,
-        );
+        let span = tracing::trace_span!("oidc.jwt.verify");
         let _guard = span.enter();
         let snapshot = self.snapshot();
         let verifier = self.config.create_id_token_verifier(&snapshot.client);
         let nonce_verifier = |nonce: Option<&Nonce>| check_nonce(nonce, expected_nonce);
-        let claims: OidcClaims = id_token
+        id_token
             .into_claims(&verifier, nonce_verifier)
-            .map_err(|e| anyhow::anyhow!("Could not verify the ID token: {e}"))?;
-        let sub = claims.subject().as_str();
-        span.record("enduser.id", sub);
-        span.record("user.id", sub);
-        if let Some(name) = claims.preferred_username() {
-            span.record("user.name", name.as_str());
-        }
-        if let Some(name) = claims.name().and_then(|n| n.get(None)) {
-            span.record("user.full_name", name.as_str());
-        }
-        if let Some(email) = claims.email() {
-            span.record("user.email", email.as_str());
-        }
-        Ok(claims)
+            .map_err(|error| safe_id_token_verification_error(&error))
     }
 
     /// Builds an absolute redirect URI from the client's configured redirect URL.
@@ -380,16 +388,30 @@ impl OidcState {
         let absolute_redirect_uri = client_redirect_url
             .url()
             .join(relative_redirect_uri)
-            .with_context(|| {
-                format!(
-                    "Failed to join redirect URI {} with client redirect URL {}",
-                    relative_redirect_uri,
-                    client_redirect_url.url()
-                )
-            })?
+            .context("Failed to build the absolute OIDC logout redirect URI")?
             .to_string();
         Ok(absolute_redirect_uri)
     }
+}
+
+// The library's error messages can include values from untrusted token claims and headers.
+fn safe_id_token_verification_error(error: &ClaimsVerificationError) -> anyhow::Error {
+    let reason = match error {
+        ClaimsVerificationError::Expired(_) => "token expired",
+        ClaimsVerificationError::InvalidAudience(_) => "audience does not match",
+        ClaimsVerificationError::InvalidIssuer(_) => "issuer does not match",
+        ClaimsVerificationError::InvalidNonce(reason) => reason, // From our own nonce verifier.
+        ClaimsVerificationError::SignatureVerification(
+            SignatureVerificationError::NoMatchingKey,
+        ) => "no matching provider signing key",
+        ClaimsVerificationError::SignatureVerification(_) => "signature verification failed",
+        ClaimsVerificationError::InvalidSubject(_) => "invalid subject claim",
+        ClaimsVerificationError::InvalidAuthContext(_) => "invalid authentication context",
+        ClaimsVerificationError::InvalidAuthTime(_) => "invalid authentication time",
+        ClaimsVerificationError::Unsupported(_) => "unsupported token format",
+        _ => "invalid token claims",
+    };
+    anyhow!("Could not verify the OIDC ID token: {reason}")
 }
 
 pub async fn initialize_oidc_state(
@@ -436,19 +458,23 @@ async fn discover_provider_metadata(
     http_client: &Client,
     issuer_url: IssuerUrl,
 ) -> anyhow::Result<ProviderMetadataWithLogout> {
-    log::debug!("Discovering provider metadata for {issuer_url}");
-    let provider_metadata = ProviderMetadataWithLogout::discover_async(
-        issuer_url,
-        &AwcHttpClient::from_client(http_client),
-    )
-    .await
-    .with_context(|| "Failed to discover OIDC provider metadata".to_string())?;
-    log::debug!("Provider metadata discovered: {provider_metadata:?}");
-    log::debug!(
-        "end_session_endpoint: {:?}",
-        provider_metadata.additional_metadata().end_session_endpoint
-    );
-    Ok(provider_metadata)
+    ProviderMetadataWithLogout::discover_async(issuer_url, &AwcHttpClient::from_client(http_client))
+        .await
+        .map_err(|error| {
+            // Discovery errors may contain a response body or provider-controlled text.
+            match error {
+                DiscoveryError::Response(status, ..) => {
+                    anyhow!("Unexpected OIDC discovery response (HTTP {status})")
+                }
+                DiscoveryError::Request(_) => anyhow!("OIDC discovery HTTP request failed"),
+                DiscoveryError::Parse(_) => anyhow!("OIDC discovery response could not be parsed"),
+                DiscoveryError::Validation(_) => {
+                    anyhow!("OIDC provider metadata did not pass validation")
+                }
+                DiscoveryError::UrlParse(_) => anyhow!("OIDC discovery URL is invalid"),
+                _ => anyhow!("OIDC provider discovery failed"),
+            }
+        })
 }
 
 impl<S> Transform<S, ServiceRequest> for OidcMiddleware
@@ -498,7 +524,6 @@ async fn handle_request(
     oidc_state: &Arc<OidcState>,
     request: ServiceRequest,
 ) -> MiddlewareResponse {
-    log::trace!("Started OIDC middleware request handling");
     let http_client = get_http_client_from_appdata(&request).ok();
     if let Some(c) = http_client {
         oidc_state.maybe_refresh(c, OIDC_CLIENT_MAX_REFRESH_INTERVAL);
@@ -516,18 +541,12 @@ async fn handle_request(
 
     match get_authenticated_user_info(oidc_state, &request) {
         Ok(Some(claims)) => {
-            log::trace!("Storing authenticated user info in request extensions: {claims:?}");
             request.extensions_mut().insert(claims);
             MiddlewareResponse::Forward(request)
         }
-        Ok(None) => {
-            log::trace!("No authenticated user found");
-            handle_unauthenticated_request(oidc_state, request).await
-        }
+        Ok(None) => handle_unauthenticated_request(oidc_state, request).await,
         Err(e) => {
-            log::debug!(
-                "An auth cookie is present but could not be verified. Redirecting to OIDC provider to re-authenticate. {e:?}"
-            );
+            log::trace!("OIDC session cookie rejected: {e:#}");
             if let Some(c) = http_client {
                 oidc_state.maybe_refresh(c, OIDC_CLIENT_MIN_REFRESH_INTERVAL);
             }
@@ -540,8 +559,6 @@ async fn handle_unauthenticated_request(
     oidc_state: &OidcState,
     request: ServiceRequest,
 ) -> MiddlewareResponse {
-    log::debug!("Handling unauthenticated request to {}", request.path());
-
     let path_and_query = request.uri().path_and_query();
     let canonical = path_and_query
         .map(|path| CanonicalRequestPath::parse(path, &oidc_state.config.site_prefix));
@@ -584,8 +601,6 @@ async fn handle_unauthenticated_request(
         }
     }
 
-    log::debug!("Redirecting to OIDC provider");
-
     let initial_url = request.uri().to_string();
     let redirect_count = get_redirect_count(&request);
     let response =
@@ -619,9 +634,7 @@ fn handle_oidc_callback_error(
     if redirect_count >= MAX_OIDC_REDIRECTS {
         return handle_max_redirect_count_reached(request, e, redirect_count);
     }
-    log::error!(
-        "Failed to process OIDC callback (attempt {redirect_count}). Refreshing oidc provider metadata, then redirecting to home page: {e:#}"
-    );
+    log::trace!("OIDC login callback failed; retrying (retries so far: {redirect_count}): {e:#}");
     if let Ok(http_client) = get_http_client_from_appdata(&request) {
         oidc_state.maybe_refresh(http_client, OIDC_CLIENT_MIN_REFRESH_INTERVAL);
     }
@@ -634,10 +647,7 @@ fn handle_max_redirect_count_reached(
     e: &anyhow::Error,
     redirect_count: u8,
 ) -> ServiceResponse {
-    log::error!(
-        "Failed to process OIDC callback after {redirect_count} attempts. \
-         Stopping to avoid infinite redirections: {e:#}"
-    );
+    log::warn!("OIDC login failed; retry limit reached after {redirect_count} retries: {e:#}");
     let resp = build_oidc_error_response(&request, e);
     request.into_response(resp)
 }
@@ -646,7 +656,7 @@ fn handle_oidc_logout(oidc_state: &OidcState, request: ServiceRequest) -> Servic
     match process_oidc_logout(oidc_state, &request) {
         Ok(response) => request.into_response(response),
         Err(e) => {
-            log::error!("Failed to process OIDC logout: {e:#}");
+            log::trace!("OIDC logout request failed: {e:#}");
             request.into_response(
                 HttpResponse::BadRequest()
                     .content_type("text/plain")
@@ -667,7 +677,7 @@ const LOGOUT_TOKEN_VALIDITY_SECONDS: i64 = 600;
 
 fn parse_logout_params(query: &str) -> anyhow::Result<LogoutParams> {
     Query::<LogoutParams>::from_query(query)
-        .with_context(|| format!("{SQLPAGE_LOGOUT_URI}: missing required parameters"))
+        .map_err(|_| anyhow!("Missing or invalid OIDC logout parameters"))
         .map(Query::into_inner)
 }
 
@@ -710,13 +720,13 @@ fn process_oidc_logout(
         .ok()
         .flatten();
 
-    let mut response = if let Some(end_session_endpoint) = oidc_state.end_session_endpoint() {
+    let end_session_endpoint = oidc_state.end_session_endpoint();
+    let provider_redirect = end_session_endpoint.is_some();
+    let mut response = if let Some(end_session_endpoint) = end_session_endpoint {
         let absolute_redirect_uri = oidc_state.build_absolute_redirect_uri(&params.redirect_uri)?;
 
-        let post_logout_redirect_uri = PostLogoutRedirectUrl::new(absolute_redirect_uri.clone())
-            .with_context(|| {
-                format!("Invalid post_logout_redirect_uri: {absolute_redirect_uri}")
-            })?;
+        let post_logout_redirect_uri = PostLogoutRedirectUrl::new(absolute_redirect_uri)
+            .context("Invalid OIDC post-logout redirect URI")?;
 
         let mut logout_request = LogoutRequest::from(end_session_endpoint)
             .set_post_logout_redirect_uri(post_logout_redirect_uri);
@@ -725,14 +735,8 @@ fn process_oidc_logout(
             logout_request = logout_request.set_id_token_hint(token);
         }
 
-        let logout_url = logout_request.http_get_url();
-        log::info!("Redirecting to the OIDC provider for logout");
-        build_redirect_response(logout_url.to_string())
+        build_redirect_response(logout_request.http_get_url().to_string())
     } else {
-        log::info!(
-            "No end_session_endpoint, redirecting to {}",
-            params.redirect_uri
-        );
         build_redirect_response(params.redirect_uri)
     };
 
@@ -746,7 +750,9 @@ fn process_oidc_logout(
             .path("/")
             .finish(),
     )?;
-    log::debug!("User logged out successfully");
+    log::trace!(
+        "OIDC logout response expires local cookies; provider redirect: {provider_redirect}"
+    );
     Ok(response)
 }
 
@@ -835,18 +841,11 @@ async fn process_oidc_callback(
     oidc_state: &OidcState,
     request: &ServiceRequest,
 ) -> anyhow::Result<HttpResponse> {
-    let params = Query::<OidcCallbackParams>::from_query(request.query_string())
-        .with_context(|| format!("{SQLPAGE_REDIRECT_URI}: invalid url parameters"))?
-        .into_inner();
-    log::debug!(
-        "Processing OIDC callback. Requesting token for state length {}",
-        params.state.secret().len()
-    );
+    let params = parse_login_callback(request.query_string())?;
     let mut tmp_login_flow_state_cookie = get_tmp_login_flow_state_cookie(request, &params.state)?;
     let snapshot = oidc_state.snapshot();
     let http_client = get_http_client_from_appdata(request)?;
     let id_token = exchange_code_for_token(&snapshot.client, http_client, params.clone()).await?;
-    log::debug!("Received OIDC token response with an ID token");
     let LoginFlowState {
         nonce,
         redirect_target,
@@ -854,18 +853,46 @@ async fn process_oidc_callback(
     let redirect_target =
         validate_redirect_url(redirect_target.to_string(), &oidc_state.config.redirect_uri);
 
-    log::info!("Redirecting to {redirect_target} after a successful login");
     let mut response = build_redirect_response(redirect_target);
     set_auth_cookie(&mut response, &id_token);
-    let claims = oidc_state
+    oidc_state
         .get_token_claims(id_token, &nonce)
         .context("The identity provider returned an invalid ID token")?;
-    log::debug!("{} successfully logged in", claims.subject().as_str());
     let nonce_cookie = create_final_nonce_cookie(&nonce);
     response.add_cookie(&nonce_cookie)?;
     tmp_login_flow_state_cookie.set_path("/"); // Required to clean up the cookie
     response.add_removal_cookie(&tmp_login_flow_state_cookie)?;
+    log::trace!("OIDC login callback verified the ID token and issued session cookies");
     Ok(response)
+}
+
+fn parse_login_callback(query: &str) -> anyhow::Result<OidcCallbackParams> {
+    Query::<OidcCallbackParams>::from_query(query)
+        .map(Query::into_inner)
+        .map_err(|_| {
+            let reason = form_urlencoded::parse(query.as_bytes())
+                .find(|(key, _)| key == "error")
+                .map_or("missing or invalid parameters", |(_, code)| {
+                    match code.as_ref() {
+                        "access_denied" => "provider denied access",
+                        "login_required"
+                        | "interaction_required"
+                        | "consent_required"
+                        | "account_selection_required" => "provider requires user interaction",
+                        "server_error" | "temporarily_unavailable" => {
+                            "provider reported a service failure"
+                        }
+                        "invalid_request"
+                        | "unauthorized_client"
+                        | "invalid_scope"
+                        | "unsupported_response_type" => {
+                            "provider rejected the authorization request"
+                        }
+                        _ => "provider returned an unrecognized authorization error",
+                    }
+                });
+            anyhow!("Invalid OIDC login callback: {reason}")
+        })
 }
 
 async fn exchange_code_for_token(
@@ -881,32 +908,40 @@ async fn exchange_code_for_token(
     let token_response = oidc_client
         .exchange_code(openidconnect::AuthorizationCode::new(
             oidc_callback_params.code,
-        ))?
+        ))
+        .context("OIDC provider metadata does not specify a token endpoint")?
         .request_async(&AwcHttpClient::from_client(http_client))
         .instrument(span)
         .await
-        .context("Failed to exchange code for token")?;
-    let access_token = token_response.access_token();
-    log::trace!(
-        "Received OIDC access token with length {}",
-        access_token.secret().len()
-    );
+        .map_err(|error| safe_token_exchange_error(&error))?;
     let id_token = token_response
         .id_token()
         .context("No ID token found in the token response. You may have specified an oauth2 provider that does not support OIDC.")?;
     Ok(id_token.clone())
 }
 
+// Never report provider error descriptions, extension codes, or token response bodies.
+fn safe_token_exchange_error(
+    error: &RequestTokenError<AwcWrapperError, StandardErrorResponse<CoreErrorResponseType>>,
+) -> anyhow::Error {
+    let reason = match error {
+        RequestTokenError::ServerResponse(response) => match response.error() {
+            CoreErrorResponseType::Extension(_) => "provider returned an unrecognized OAuth error",
+            code => code.as_ref(),
+        },
+        RequestTokenError::Request(_) => "token endpoint HTTP request failed",
+        RequestTokenError::Parse(..) => "token endpoint response could not be parsed",
+        RequestTokenError::Other(_) => "unexpected token endpoint response",
+    };
+    anyhow!("OIDC authorization code exchange failed: {reason}")
+}
+
 fn set_auth_cookie(response: &mut HttpResponse, id_token: &OidcToken) {
     let id_token_str = id_token.to_string();
-    let id_token_size_kb = id_token_str.len() / 1024;
-    log::trace!(
-        "Setting auth cookie {SQLPAGE_AUTH_COOKIE_NAME} with value length {} bytes",
-        id_token_str.len()
-    );
-    if id_token_size_kb > 4 {
+    let id_token_size_kib = id_token_str.len() / 1024;
+    if id_token_size_kib > 4 {
         log::warn!(
-            "The ID token cookie from the OIDC provider is {id_token_size_kb}kb. \
+            "The OIDC ID token is {id_token_size_kib} KiB. \
              Large cookies can cause performance issues and may be rejected by browsers or by reverse proxies."
         );
     }
@@ -991,18 +1026,11 @@ fn get_authenticated_user_info(
     let Some(cookie) = request.cookie(SQLPAGE_AUTH_COOKIE_NAME) else {
         return Ok(None);
     };
-    let cookie_value = cookie.value().to_string();
-    let id_token = OidcToken::from_str(&cookie_value)
-        .with_context(|| format!("Invalid SQLPage auth cookie: {cookie_value:?}"))?;
+    let id_token = OidcToken::from_str(cookie.value())
+        .map_err(|_| anyhow!("Invalid ID token format in SQLPage auth cookie"))?;
 
     let nonce = get_final_nonce_from_cookie(request)?;
-    log::debug!(
-        "Verifying ID token from auth cookie with length {} bytes",
-        cookie_value.len()
-    );
-    let claims = oidc_state.get_token_claims(id_token, &nonce)?;
-    log::debug!("Authenticated user subject: {}", claims.subject().as_str());
-    Ok(Some(claims))
+    oidc_state.get_token_claims(id_token, &nonce).map(Some)
 }
 
 pub struct AwcHttpClient<'c> {
@@ -1029,10 +1057,16 @@ impl<'c> AsyncHttpClient<'c> for AwcHttpClient<'c> {
                     .to_str()
                     .map_err(|error| AwcWrapperError(error.into()))?;
             }
-            send_http_request(self.client, request, Some(OIDC_HTTP_BODY_TIMEOUT))
+            let started = Instant::now();
+            let response = send_http_request(self.client, request, Some(OIDC_HTTP_BODY_TIMEOUT))
                 .await
-                .map(|response| response.map(|body| body.to_vec()))
-                .map_err(AwcWrapperError)
+                .map_err(AwcWrapperError)?;
+            log::trace!(
+                "OIDC provider HTTP response: status={}, elapsed_ms={}",
+                response.status().as_u16(),
+                started.elapsed().as_millis()
+            );
+            Ok(response.map(|body| body.to_vec()))
         })
     }
 }
@@ -1108,11 +1142,9 @@ fn make_oidc_client(
         None => false,
     };
     if needs_http {
-        log::debug!("App host seems to be local, changing redirect URL to HTTP");
         redirect_url =
             RedirectUrl::new(format!("http://{}{}", config.app_host, config.redirect_uri))?;
     }
-    log::info!("OIDC redirect URL for {}: {redirect_url}", config.client_id);
     let client =
         OidcClient::from_provider_metadata(provider_metadata, client_id, Some(client_secret))
             .set_redirect_uri(redirect_url);
@@ -1180,8 +1212,8 @@ fn nonce_argon2_params() -> argon2::Params {
 fn validate_nonce_hash_profile(
     hash: &argon2::password_hash::phc::PasswordHash,
 ) -> Result<argon2::Params, String> {
-    let params = argon2::Params::try_from(hash)
-        .map_err(|e| format!("Invalid nonce hash parameters: {e}"))?;
+    let params =
+        argon2::Params::try_from(hash).map_err(|_| "Invalid nonce hash parameters".to_string())?;
     if hash.algorithm.as_str() != "argon2id"
         || hash.version != Some(u32::from(argon2::Version::V0x13))
         || params != nonce_argon2_params()
@@ -1207,17 +1239,15 @@ fn nonce_matches(id_token_nonce: &Nonce, state_nonce: &Nonce) -> Result<(), Stri
     }
     let decoded_hash = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(id_token_nonce.secret())
-        .map_err(|e| format!("Failed to decode nonce hash: {e}"))?;
+        .map_err(|_| "Nonce hash is not valid base64url".to_string())?;
     let decoded_hash = std::str::from_utf8(&decoded_hash)
-        .map_err(|e| format!("Nonce hash is not valid UTF-8: {e}"))?;
+        .map_err(|_| "Nonce hash is not valid UTF-8".to_string())?;
     let hash = argon2::password_hash::phc::PasswordHash::new(decoded_hash)
-        .map_err(|e| format!("Failed to parse nonce hash: {e}"))?;
+        .map_err(|_| "Failed to parse nonce hash".to_string())?;
     let params = validate_nonce_hash_profile(&hash)?;
     argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
         .verify_password(state_nonce.secret().as_bytes(), &hash)
-        .map_err(|e| format!("Failed to verify nonce: {e}"))?;
-    log::debug!("Nonce successfully verified");
-    Ok(())
+        .map_err(|_| "Failed to verify nonce: value does not match".to_string())
 }
 
 fn create_final_nonce_cookie(nonce: &Nonce) -> Cookie<'_> {
@@ -1264,7 +1294,7 @@ fn get_tmp_login_flow_state_cookie(
     let cookie_name = SQLPAGE_TMP_LOGIN_STATE_COOKIE_PREFIX.to_owned() + csrf_token.secret();
     request
         .cookie(&cookie_name)
-        .with_context(|| format!("No {cookie_name} cookie found"))
+        .context("No OIDC login state cookie matches the callback")
 }
 
 fn get_tmp_login_flow_state_cookies_to_evict<'a>(
@@ -1285,8 +1315,7 @@ struct LoginFlowState<'a> {
 }
 
 fn parse_login_flow_state<'a>(cookie: &'a Cookie<'_>) -> anyhow::Result<LoginFlowState<'a>> {
-    serde_json::from_str(cookie.value())
-        .with_context(|| format!("Invalid login flow state cookie: {}", cookie.value()))
+    serde_json::from_str(cookie.value()).map_err(|_| anyhow!("Invalid OIDC login state cookie"))
 }
 
 /// Given an audience, verify if it is trusted. The `client_id` is always trusted, independently of this function.
@@ -1347,7 +1376,7 @@ fn validate_redirect_url(url: String, redirect_uri: &str) -> String {
     if is_safe_relative_redirect(&url) && !url.starts_with(redirect_uri) {
         return url;
     }
-    log::warn!("Refusing to redirect to {url}");
+    log::warn!("OIDC login redirect rejected; redirecting to the site root instead");
     '/'.to_string()
 }
 
@@ -1445,6 +1474,52 @@ mod tests {
         let error = check_nonce(Some(&provider_nonce), &cookie_nonce).unwrap_err();
         assert!(error.starts_with("Failed to verify nonce:"));
         assert!(!error.contains(cookie_nonce.secret()));
+    }
+
+    #[test]
+    fn oidc_callback_error_reports_reason_without_provider_description() {
+        let error = parse_login_callback(
+            "error=access_denied&error_description=private-detail&state=private-state",
+        )
+        .unwrap_err();
+        assert_eq!(
+            format!("{error:#}"),
+            "Invalid OIDC login callback: provider denied access"
+        );
+    }
+
+    #[test]
+    fn oidc_token_exchange_error_reports_only_a_known_provider_code() {
+        for (code, expected) in [
+            (CoreErrorResponseType::InvalidClient, "invalid_client"),
+            (
+                CoreErrorResponseType::Extension("private-provider-code".into()),
+                "provider returned an unrecognized OAuth error",
+            ),
+        ] {
+            let response =
+                StandardErrorResponse::new(code, Some("private description".into()), None);
+            let error = safe_token_exchange_error(&RequestTokenError::ServerResponse(response));
+            assert_eq!(
+                format!("{error:#}"),
+                format!("OIDC authorization code exchange failed: {expected}")
+            );
+        }
+    }
+
+    #[test]
+    fn oidc_login_state_errors_do_not_report_cookie_names_or_values() {
+        let request = TestRequest::default().to_srv_request();
+        let state = CsrfToken::new("private-state".into());
+        let error = get_tmp_login_flow_state_cookie(&request, &state).unwrap_err();
+        assert_eq!(
+            format!("{error:#}"),
+            "No OIDC login state cookie matches the callback"
+        );
+
+        let cookie = Cookie::new("sqlpage_oidc_state", r#""private-cookie-value""#);
+        let error = parse_login_flow_state(&cookie).unwrap_err();
+        assert_eq!(format!("{error:#}"), "Invalid OIDC login state cookie");
     }
 
     #[test]
