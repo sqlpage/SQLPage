@@ -364,6 +364,13 @@ impl RootSpanBuilder for SqlPageRootSpanBuilder {
         let otel_name = request_span_name(request);
         let connection_info = request.connection_info();
         let request_id = tracing_actix_web::root_span_macro::private::get_request_id(request);
+        let query = request.query_string();
+        let query = request
+            .app_data::<web::Data<AppState>>()
+            .and_then(|state| state.oidc_state.as_ref())
+            .map_or(Some(query), |oidc| {
+                oidc.config.query_for_telemetry(request.path(), query)
+            });
 
         let span = tracing::span!(
             tracing::Level::INFO,
@@ -377,7 +384,7 @@ impl RootSpanBuilder for SqlPageRootSpanBuilder {
             { otel::CLIENT_ADDRESS } = %request.connection_info().realip_remote_addr().unwrap_or(""),
             { otel::USER_AGENT_ORIGINAL } = %user_agent,
             { otel::URL_PATH } = %request.path(),
-            { otel::URL_QUERY } = %request.query_string(),
+            { otel::URL_QUERY } = query,
             { otel::HTTP_RESPONSE_STATUS_CODE } = tracing::field::Empty,
             "otel.name" = %otel_name,
             "otel.kind" = "server",
