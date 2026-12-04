@@ -4,7 +4,7 @@ The SQLPage website is of course built with SQLPage !
 
 Things that you may be interested to look at:
  - The [custom component we use for our stylish home page](./sqlpage/templates/landing-page.handlebars)
- - The [migrations](./sqlpage/migrations) that populate the database with the documentation for all components
+ - How to [document a component and add examples](#component-reference)
  - The [advanced multistep form example](./examples/multistep-form/)
 
 It is hosted as a simple Docker container on [sql-page.com](https://sql-page.com).
@@ -28,44 +28,37 @@ live examples using SQLPage's stock theme. For example, visit
 
 ## Component reference
 
-For components with an `@doc` block, add or change a parameter in its
-`sqlpage/templates/<component>.handlebars` file:
+Document a component's attributes at the start of its `sqlpage/templates/<component>.handlebars` file. Declare a section once for the component's first row (`top`) and once for subsequent rows (`row`). Omit empty sections.
 
 ```handlebars
 {{!-- @doc
-top id TEXT optional: HTML identifier of the container.
-row contents TEXT required: A block of source code.
+top
+id
+class
+
+row
+contents TEXT required: A block of source code.
+language TEXT optional: Language used for syntax highlighting.
 --}}
 ```
 
-`top` describes the first row; `row` describes the following rows. The site
-preparation reads this Handlebars comment. It does not add component runtime
-logic. Component overviews and components without an `@doc` block still use the
-existing documentation migrations.
+A bare `id` or `class` uses the shared HTML attribute description. Write a full entry when the component uses it differently. Indent continuation lines by four spaces for multiline Markdown. Components rendered in Rust use the same sections in `component-attributes/<component>.md`. The component's overview and catalog entry live in `sqlpage/migrations/82_reference_catalog.sql`.
 
-To add a runnable example, put a file such as `doc-examples/code.02.sql` in
-this directory. The first line of the opening SQL comment is its title; the
-rest is the optional Markdown explanation.
+Each file in `doc-examples/` contributes one numbered example. Keep the number when editing so links such as `#example-2` continue to work.
+
+- **`code.02.sql`** runs inline and has an **Open demo** link. Start with a block comment containing a title and optional Markdown. The SQL after the comment supplies the copyable source, the preview and the standalone page.
+- **`shell.01.standalone.sql`** runs only when the reader opens the demo. Use this form when the example controls the page shell or the HTTP response.
+- **`cookie.01.md`** displays a walkthrough. Start with a `# Title` and use fenced code blocks for SQL that needs an application database, changes state, or spans multiple files.
 
 ```sql
 /*
 Show HTML source
-
-The tags are displayed as text, not rendered as markup.
 */
 select 'code' as component;
 select 'html' as language, '<h1>Hello</h1>' as contents;
 ```
 
-The number gives the stable link `#example-2`; keep existing numbers when
-adding or removing files. The site lists the file automatically the next
-time you run `npm run site`. No registry entry, YAML or SQL rewrite is needed.
-The reference reads the original file for copying and includes it with
-`run_sql`; the same file is also a standalone demo. Keep examples with
-response-wide effects (such as redirects or headers) separate from inline
-reference examples.
-
-Run `npm run site:test` to validate the prepared reference.
+Run `npm run site:test` to build and check the reference, or `npm run site` to preview it.
 
 ## Landing page
 

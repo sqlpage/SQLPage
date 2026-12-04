@@ -1,11 +1,14 @@
 {{!-- @doc
-top class TEXT optional: class attribute added to the container in HTML. It can be used to apply custom styling to this item through css. Added in v0.18.0.
-top id TEXT optional: id attribute added to the container in HTML. It can be used to target this item through css or for scrolling to this item through links (use "#id" in link url).
-row contents TEXT required: A block of code.
-row description TEXT optional: Description of the snipet of code.
-row description_md TEXT optional: Rich text in the markdown format. Among others, this allows you to write bold text using `**bold**`, italics using `*italics*`, and links using `[text](https://example.com)`.
-row language TEXT optional: Set the programming language name.
-row title TEXT optional: Set the heading level (default level is 1)
+top
+class
+id
+
+row
+contents TEXT required: A block of code.
+description TEXT optional: Description of the code snippet.
+description_md TEXT optional: Rich text in the markdown format. Among others, this allows you to write bold text using `**bold**`, italics using `*italics*`, and links using `[text](https://example.com)`.
+language TEXT optional: Set the programming language name.
+title TEXT optional: Heading displayed above the code snippet.
 --}}<div class="code-component my-1 {{class}}" {{#if id}}id="{{id}}"{{/if}}>
     {{#each_row}}
         {{#if title}}<h2>{{title}}</h2>{{/if}}

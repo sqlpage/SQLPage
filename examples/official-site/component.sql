@@ -11,35 +11,16 @@ select 'dynamic' as component, sqlpage.run_sql('sqlpage/docs-reference.sql', jso
 )) as properties;
 
 select 'title' as component, 2 as level, 'Examples' as contents, 'examples' as id
-where exists (select 1 from example where component = $component)
-   or exists (select 1 from native_example where component = $component);
+where exists (select 1 from example where component = $component);
 
-with examples as (
-    -- HTTP headers and shells can only run at the start of a response.
-    select *,
-        case when component not in ('shell', 'http_header') then properties end as result,
-        case when length(trim(description)) <= 120
-            and glob('*[^a-zA-Z0-9 ,.''()-]*', trim(description)) = 0
-            then trim(description) end as short_title
-    from example_with_source where component = $component
-)
 select 'dynamic' as component, json_array(
     json_object(
-        'component', 'docs-example', 'number', example_number,
-        'title', short_title, 'description_md', case when short_title is null then description end,
-        'source', source,
-        'preview', result is not null
+        'component', 'docs-example', 'number', number, 'title', title,
+        'description_md', description, 'source', source, 'demo_link', path,
+        'preview', preview
     ),
-    json(coalesce(result, '[]')),
-    -- Keep every native component of the example inside the same result panel.
-    case when result is not null then json_object('component', 'docs-example', 'end_result', true)
+    coalesce(sqlpage.run_sql(case when preview then path end), '[]'),
+    case when preview then json_object('component', 'docs-example', 'end_result', true)
         else json_array() end
 ) as properties
-from examples order by example_id;
-
-
--- Paths come from the trusted catalog, never from a request parameter.
-select 'dynamic' as component, sqlpage.run_sql('sqlpage/docs-native-example.sql',
-    json_object('entry', component, 'number', cast(number as text))) as properties
-from native_example where component = $component
-order by number;
+from example where component = $component order by number;

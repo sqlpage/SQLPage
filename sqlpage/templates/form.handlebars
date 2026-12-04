@@ -1,3 +1,78 @@
+{{!-- @doc
+top
+action TEXT optional: An optional link to a target page that will handle the results of the form. By default the target page is the current page with the id of the form (if passed) used as hash - this will bring us back to the location of the form after submission. Setting it to the name of a different sql file will load that file when the user submits the form.
+auto_submit BOOLEAN optional: Automatically submit the form when the user changes any of its fields, and remove the validation button.
+class
+enctype TEXT optional:
+    Encoding used for POST submissions. Use `multipart/form-data` for file uploads.
+id TEXT optional: A unique identifier for the form, which can then be used to validate the form from a button outside of the form.
+method TEXT optional: The default is `POST`: read a field named `x` as `:x` on the target page. Use `GET` for bookmarkable searches and filters; the field appears in the URL as `?x=value` and can be read as `$x`.
+narrow BOOLEAN optional: Whether to trim the horizontal padding between the icon and the label of the validation and reset buttons.
+reset TEXT optional: The text to display in the button at the bottom of the form that resets the form to its original state. Omit this property not to show a reset button at all.
+reset_color COLOR optional: The color of the button at the bottom of the form that resets the form to its original state. Omit this property to use the default color.
+reset_icon ICON optional: Name of an icon to be displayed on the left side of the reset button.
+reset_outline COLOR optional: A color to outline the reset button.
+reset_shape TEXT optional: The shape of the reset button (e.g., pill, square).
+reset_size TEXT optional: The size of the reset button (e.g., sm, lg).
+title TEXT optional: A name to display at the top of the form. It will be displayed in a larger font size at the top of the form.
+validate TEXT optional: The text to display in the button at the bottom of the form that submits the values. Omit this property to let the browser display the default form validation text, or set it to the empty string to remove the button completely.
+validate_color COLOR optional: The color of the button at the bottom of the form that submits the values. Omit this property to use the default color.
+validate_icon ICON optional: Name of an icon to be displayed on the left side of the submit button.
+validate_outline COLOR optional: A color to outline the validation button.
+validate_shape TEXT optional: The shape of the validation button (e.g., pill, square).
+validate_size TEXT optional: The size of the validation button (e.g., sm, lg).
+
+row
+name TEXT required: The name of the input field, that you can use in the target page to get the value the user entered for the field.
+accept TEXT optional: Used only for inputs of type "file". A comma-separated list of the file types the user can pick, given as extensions (".pdf,.png") or as MIME types ("image/*").
+autocomplete BOOLEAN optional: Whether the browser should suggest previously entered values for this field.
+autofocus BOOLEAN optional: Automatically focus the field when the page is loaded
+checked BOOLEAN optional: Used only for checkboxes and radio buttons. Indicates whether the checkbox should appear as already checked.
+class TEXT optional: A CSS class to apply to the form element.
+create_new BOOLEAN optional: In a select with a dropdown (`searchable`, `dropdown` or `options_source`), this option allows the user to enter new values, that are not in the list of options. Works for single selects and for multiselects.
+create_new_text TEXT optional: Text shown before the typed value in the dropdown row that creates a new value, when `create_new` is set. Replaces the default "Add", for instance to translate it.
+description TEXT optional: A helper text to display near the input field.
+description_md TEXT optional: A helper text to display near the input field - formatted using markdown.
+disabled BOOLEAN optional: Makes the field non-editable, non-focusable, and not submitted with the form. Use readonly instead for simple non-editable fields.
+dropdown BOOLEAN optional: An alias for "searchable".
+empty_option TEXT optional: Only for inputs of type `select`. Adds an empty option with the given label before the ones defined in `options`. Useful when generating other options from a database table.
+formaction TEXT optional: When type is "submit", this specifies the URL of the file that will handle the form submission. Useful when you need multiple submit buttons.
+formenctype TEXT optional:
+    When ``type`` is ``submit`` or ``image``, this specifies how the form-data
+    should be encoded when submitting it to the server.
+
+    Takes precedence over any ``enctype`` set on the ``form`` element.
+
+    NOTE: when a ``file`` type input is present, then ``formenctype="multipart/form-data"``
+    is automatically applied to the default validate button.
+formmethod TEXT optional: When type is "submit", the HTTP method to submit the form with. Takes precedence over the form's own "method".
+formnovalidate BOOLEAN optional: When type is "submit", skips the browser's validation of the other fields when this button submits the form.
+formtarget TEXT optional: When type is "submit", where to display the response. Takes the same values as a link target: "_blank" to open a new tab, "_self" to stay in the same one.
+id TEXT optional: A unique identifier for the input, which can then be used to select and manage the field with Javascript code. Usefull for advanced using as setting client side event listeners, interactive control of input field (disabled, visibility, read only, e.g.) and AJAX requests.
+label TEXT optional: A friendly name for the text field to show to the user.
+list TEXT optional: The id of a datalist element holding the suggestions to show for this field. The datalist itself has to be rendered by the "html" component.
+max REAL optional: The maximum value to accept for an input of type number
+maxlength INTEGER optional: Maximum length of text allowed in the field.
+min REAL optional: The minimum value to accept for an input of type number
+minlength INTEGER optional: Minimum length of text allowed in the field.
+multiple BOOLEAN optional: For select elements, indicates that multiple elements can be selected simultaneously. When using multiple, you should add square brackets after the variable name: 'my_variable[]' as name. For file inputs, lets the user select several files at once: save them all with [sqlpage.persist_uploaded_files](functions.sql?function=persist_uploaded_files).
+no_results_text TEXT optional: Text shown in a select with a dropdown when the search matches no option. Replaces the default "No results found", for instance to translate it.
+options JSON optional: A json array of objects containing the label and value of initial options of a select field. Used only when type=select. JSON objects in the array can contain the properties "label", "value" and "selected".
+options_source URL optional: Only for inputs of type `select`. URL of a SQL file that returns JSON search results for the dropdown. The SQL file receives the search text as `$search` and must return an array of objects with exactly `label` and `value`. Use `options` for options that should be available before the user searches.
+pattern TEXT optional: A regular expression that the value must match. For instance, [0-9]{3} will only accept 3 digits.
+placeholder TEXT optional: A placeholder text that will be shown in the field when is is empty.
+prefix TEXT optional: Text to display on the left side of the input field, on the same line.
+prefix_icon ICON optional: Icon to display on the left side of the input field, on the same line.
+readonly BOOLEAN optional: Set to true to prevent the user from modifying the value of the input field.
+required BOOLEAN optional: Set this to true to prevent the form contents from being sent if this field is left empty by the user.
+rows INTEGER optional: Number of rows to display for a textarea. Defaults to 3.
+searchable BOOLEAN optional: For select and multiple-select elements, displays them with a nice dropdown that allows searching for options.
+step REAL optional: The increment of values in an input of type number. Set to 1 to allow only integers.
+suffix TEXT optional: Short text to display after th input, on the same line. Useful to add units or a currency symbol to an input.
+type TEXT optional: Declares input control behavior and expected format. All HTML input types are supported (text, number, date, file, checkbox, radio, hidden, ...). SQLPage adds some custom types: textarea, switch, header. text by default. See https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/input#input_types
+value TEXT optional: A default value that will already be present in the field when the user loads the page.
+width INTEGER optional: Width of the form field, between 1 and 12.
+--}}
 <form 
     {{#if id}}id="{{id}}"{{/if}}
     class="mt-3 mb-1 {{class}}"

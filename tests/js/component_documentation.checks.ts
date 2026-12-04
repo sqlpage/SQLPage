@@ -291,8 +291,7 @@ test("every property read by a template is documented", () => {
   assert.deepEqual(
     undocumented.sort(),
     [],
-    `These properties are read by a template but not documented. Add a row to ` +
-      `the component's migration in examples/official-site/sqlpage/migrations/.`,
+    "Document these properties in the template’s @doc block under top or row.",
   );
 });
 
@@ -318,37 +317,46 @@ test("every documented property is read by its template", () => {
   assert.deepEqual(
     unimplemented.sort(),
     [],
-    `Remove the documentation, or fix its top_level, in ` +
-      `examples/official-site/sqlpage/migrations/.`,
+    "Remove the unused attribute or correct its section in the template’s @doc block.",
   );
 });
 
-test("native examples retain their file, source, reference anchor and search entry", () => {
+test("component examples publish their SQL and index each reference anchor", () => {
   const db = open_documentation();
-  const examples = db
-    .prepare("select component, number, path, source from native_example")
-    .all();
-  assert.ok(examples.length > 0);
-  for (const { component, number, path: file, source } of examples) {
-    assert.ok(typeof file === "string");
-    assert.ok(typeof source === "string");
+  const files = fs
+    .readdirSync(path.join(REPO_ROOT, "examples/official-site/doc-examples"))
+    .sort();
+  const deployed = path.join(REPO_ROOT, "target/official-site/doc-examples");
+  assert.deepEqual(
+    fs.readdirSync(deployed).sort(),
+    files.filter((file) => file.endsWith(".sql")),
+  );
+  assert.equal(
+    db.prepare("select count(*) as count from example").get()?.count,
+    files.length,
+  );
+
+  const lookup =
+    db.prepare(`select e.path, e.source, e.preview from example as e
+    join documentation_fts as f on f.page = '/component.sql?component=' || e.component
+      and f.fragment = 'example-' || e.number and f.title = e.title
+      and f.description = e.description and f.example_source is e.source
+    where e.component = ? and e.number = ?`);
+  for (const file of files) {
+    const [component, digits] = file.split(".");
+    assert.ok(component && digits);
+    const example = lookup.get(component, Number(digits));
+    assert.ok(example, `Missing reference or search entry for ${file}`);
+    const runnable = file.endsWith(".sql");
+    assert.equal(example.path, runnable ? `doc-examples/${file}` : null);
     assert.equal(
-      fs.readFileSync(
-        path.join(REPO_ROOT, "target/official-site", file),
-        "utf8",
-      ),
-      source,
+      example.source,
+      runnable ? fs.readFileSync(path.join(deployed, file), "utf8") : null,
     );
-    assert.ok(
-      db
-        .prepare(`select 1 from documentation_fts
-                  where page = ? and fragment = ? and example_source = ?`)
-        .get(
-          `/component.sql?component=${component}`,
-          `example-${number}`,
-          source,
-        ),
-      `missing search entry for ${file}`,
+    assert.equal(
+      example.preview,
+      Number(runnable && !file.endsWith(".standalone.sql")),
     );
   }
+  db.close();
 });

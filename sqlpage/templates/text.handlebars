@@ -1,3 +1,27 @@
+{{!-- @doc
+top
+article BOOLEAN optional: Makes long texts more readable by increasing the line height, adding margins, using a serif font, and decorating the initial letter.
+center BOOLEAN optional: Whether to center the title.
+contents TEXT optional: A top-level paragraph of text to display, without any formatting, without having to make additional queries.
+contents_md TEXT optional: Rich text in the markdown format. Among others, this allows you to write bold text using `**bold**`, italics using `*italics*`, and links using `[text](https://example.com)`.
+html TEXT optional: Raw html code to include on the page. Don't use that if you are not sure what you are doing, it may have security implications.
+id
+title TEXT optional: Text header before the paragraph.
+unsafe_contents_md TEXT optional: Markdown format with html blocks. Use this only with trusted content. See the html-blocks section of the Commonmark spec for additional info.
+
+row
+contents TEXT required: A span of text to display
+bold BOOLEAN optional: Whether the span of text should be displayed as bold.
+break BOOLEAN optional: Indicates that the current span of text starts a new paragraph.
+code BOOLEAN optional: Use a monospace font. Useful to display the text as code.
+color COLOR optional: The name of a color for this span of text.
+contents_md TEXT optional: Rich text in the markdown format. Among others, this allows you to write bold text using `**bold**`, italics using `*italics*`, and links using `[text](https://example.com)`.
+italics BOOLEAN optional: Whether the span of text should be displayed as italics.
+link URL optional: An URL to which the user should be taken when they click on this span of text.
+size INTEGER optional: A number between 1 and 6 indicating the font size.
+underline BOOLEAN optional: Whether the span of text should be underlined.
+unsafe_contents_md TEXT optional: Markdown format with html blocks. Use this only with trusted content. See the html-blocks section of the Commonmark spec for additional info.
+--}}
 {{{~html~}}}
 {{~#if title~}}
     <h1 id="{{id}}" class="mt-3 {{#if center}}text-center{{/if}}">{{title}}</h1>

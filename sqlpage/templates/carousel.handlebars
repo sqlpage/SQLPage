@@ -1,3 +1,26 @@
+{{!-- @doc
+top
+auto BOOLEAN optional: Whether to automatically cycle through the carousel items. Default is false.
+center BOOLEAN optional: Whether to center the carousel.
+class
+controls BOOLEAN optional: Whether to show the control links to go previous or next item.
+delay INTEGER optional: Specify the delay, in milliseconds, between two images.
+fade BOOLEAN optional: Whether to apply the fading effect.
+id
+indicators TEXT optional: Style of image indicators (square or dot).
+title TEXT optional: A name to display at the top of the carousel.
+vertical BOOLEAN optional: Whether to use the vertical image indicators.
+width INTEGER optional: Width of the component, between 1 and 12. Default is 12.
+
+row
+image URL required: The URL (absolute or relative) of an image to display in the carousel.
+description TEXT optional: A short paragraph.
+description_md TEXT optional: A short paragraph formatted using markdown.
+height INTEGER optional: The height of the image, in pixels.
+image_alt TEXT optional: Alternative text describing the slide image. Leave empty if the image is decorative or its caption already describes it.
+title TEXT optional: Add caption to the slide.
+width INTEGER optional: The width of the image, in pixels.
+--}}
 <div class="card my-2 col-md-{{default width 12}}{{#if center}} mx-auto{{/if}} {{class}}" {{#if id}}id="{{id}}"{{/if}}>
     <div class="card-body">
         {{#if title}}

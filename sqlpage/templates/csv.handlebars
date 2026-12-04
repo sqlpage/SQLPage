@@ -1,3 +1,15 @@
+{{!-- @doc
+top
+title TEXT required: The text displayed on the download button.
+bom BOOLEAN optional: Whether to include a Byte Order Mark (a special character indicating the character encoding) at the beginning of the file. This is useful for Excel compatibility.
+class
+color COLOR optional: Color of the button. Ignored when used as a header component.
+filename TEXT optional: The name of the file that should be downloaded (without the extension).
+icon ICON optional: Name of the icon (from tabler-icons.io) to display in the button. Ignored when used as a header component.
+id
+separator TEXT optional: How individual values should be separated in the CSV. "," by default, set it to "\t" for tab-separated values.
+size TEXT optional: The size of the button (e.g., sm, lg). Ignored when used as a header component.
+--}}
 <div class="my-2 {{class}}" {{#if id}}id="{{id}}"{{/if}}>
     <a href="data:text/csv;charset=UTF-8,
     {{~#if bom~}}

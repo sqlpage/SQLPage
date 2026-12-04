@@ -1,3 +1,18 @@
+{{!-- @doc
+top
+color COLOR optional: Color of the bars displayed between steps.
+counter TEXT optional: Display the number of the step on top of its name.
+description TEXT optional: Description of the section.
+id TEXT optional: id attribute injected as an anchor in HTML. It can be used for scrolling to this item through links (use "#id" in link url). Added in v0.18.0.
+title TEXT optional: Title of the section.
+
+row
+active BOOLEAN optional: Whether this item in the grid is considered "active". Active items are displayed more prominently.
+description TEXT optional: Tooltip to display when the user passes their mouse over the step's name.
+icon ICON optional: An icon name (from tabler-icons.io) to display on the left side of the step name.
+link URL optional: A target URL to which the user should be taken when they click on the step.
+title TEXT optional: Name of the step.
+--}}
 {{#if id}}<a id="{{id}}" />{{/if}} 
 {{#if title}}
     <h2 class="mt-3 mb-0">{{title}}</h2>

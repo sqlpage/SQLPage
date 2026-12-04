@@ -1,3 +1,25 @@
+{{!-- @doc
+top
+class
+description TEXT optional: A short paragraph displayed below the title.
+description_md TEXT optional: A short paragraph displayed below the title - formatted using markdown.
+icon ICON optional: Name of an icon to display on the left side of the title.
+id
+image_url URL optional: URL of an image to display on the left side of the title.
+title TEXT optional: Text header at the top of the data grid.
+
+row
+title TEXT required: Name of the piece of information.
+active BOOLEAN optional: Whether this item in the grid is considered "active". Active items are displayed more prominently.
+color COLOR optional: If set to a color name, the value will be displayed in a pill of that color.
+description TEXT optional: Value to display below the name.
+footer TEXT optional: Muted text to display below the value.
+icon ICON optional: An icon name (from tabler-icons.io) to display on the left side of the value.
+id
+image_url URL optional: URL of a small image (such as an avatar) to display on the left side of the value.
+link URL optional: A target URL to which the user should be taken when they click on the value.
+tooltip TEXT optional: A tooltip to display when the user passes their mouse over the value.
+--}}
 <div class="card my-2 {{class}}" {{#if id}}id="{{id}}"{{/if}}>
     {{#if title}}
         <div class="card-header">

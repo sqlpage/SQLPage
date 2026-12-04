@@ -1,19 +1,22 @@
 {{!-- @doc
-top class TEXT optional: class attribute added to the container in HTML. It can be used to apply custom styling to this item through css. Added in v0.18.0.
-top close_label TEXT optional: Accessible name of the close button of a dismissible alert, which screen readers announce. The default is "Close".
-top color COLOR optional: The color theme for the alert message. The default is `info`.
-top description TEXT optional: Detailed description or content of the alert message.
-top description_md TEXT optional: Detailed description or content of the alert message, in Markdown format, allowing you to use rich text formatting, including `**bold**` and `*italic*` text.
-top dismissible BOOLEAN optional: Whether the user can close the alert message.
-top icon TEXT optional: Icon name (from tabler-icons.io) to display next to the alert message.
-top id TEXT optional: id attribute added to the container in HTML. It can be used to target this item through css or for scrolling to this item through links (use "#id" in link url).
-top important BOOLEAN optional: Set this to TRUE to make the alert message more prominent.
-top link URL optional: A URL to link to from the alert message.
-top link_text TEXT optional: Customize the text of the link in the alert message. The default is "Ok".
-top title TEXT required: Title of the alert message.
-row color COLOR optional: Customize the color of the link.
-row link URL optional: A URL to link to from the alert message.
-row title TEXT optional: Customize the text of the link in the alert message. The default is "Ok".
+top
+title TEXT required: Title of the alert message.
+class
+close_label TEXT optional: Accessible name of the close button of a dismissible alert, which screen readers announce. The default is "Close".
+color COLOR optional: The color theme for the alert message. The default is `info`.
+description TEXT optional: Detailed description or content of the alert message.
+description_md TEXT optional: Detailed description or content of the alert message, in Markdown format, allowing you to use rich text formatting, including `**bold**` and `*italic*` text.
+dismissible BOOLEAN optional: Whether the user can close the alert message.
+icon TEXT optional: Icon name (from tabler-icons.io) to display next to the alert message.
+id
+important BOOLEAN optional: Set this to TRUE to make the alert message more prominent.
+link URL optional: A URL to link to from the alert message.
+link_text TEXT optional: Customize the text of the link in the alert message. The default is "Ok".
+
+row
+color COLOR optional: Customize the color of the link.
+link URL optional: A URL to link to from the alert message.
+title TEXT optional: Customize the text of the link in the alert message. The default is "Ok".
 --}}<div {{~#if id}} id="{{id}}" {{/if}} class="alert alert-{{default color "info"}} {{class}} {{~#if dismissible}}
   alert-dismissible{{/if~}} {{~#if important}} alert-important{{/if~}} " role="alert">
 

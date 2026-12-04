@@ -1,3 +1,20 @@
+{{!-- @doc
+top
+title TEXT required: Title of the tracking component.
+center BOOLEAN optional: Whether to center the component.
+class
+description TEXT optional: A short paragraph.
+description_md TEXT optional: A short paragraph formatted using markdown.
+id
+information TEXT optional: A short text displayed below the title.
+placement TEXT optional: Position of the tooltip (e.g. top, bottom, right, left)
+width INTEGER optional: Width of the component, between 1 and 12.
+
+row
+title TEXT required: Description of the state.
+color TEXT optional: Color of the tracked item (e.g. success, warning, danger)
+link URL optional: A URL to open when the user clicks on the tracked item.
+--}}
 <div class="card my-2 col-md-{{default width 12}}{{#if center}} mx-auto{{/if}} {{class}}" {{#if id}}id="{{id}}"{{/if}}>
 	<div class="card-body">
 		<div class="d-flex align-items-center">

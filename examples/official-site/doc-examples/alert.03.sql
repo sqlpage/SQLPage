@@ -10,10 +10,10 @@ select
     'Your public web dashboard was successfully created.' as "description";
 
 select
-    'dashboard.sql' as "link",
+    '/examples/chart.sql' as "link",
     'View your dashboard' as "title";
 
 select
-    'index.sql' as "link",
+    '/' as "link",
     'Back to home' as "title",
     'secondary' as "color";

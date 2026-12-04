@@ -1,11 +1,10 @@
 set theme = coalesce($theme, 'custom');
 
-select 'dynamic' as component, json_patch(json_extract(properties, '$[0]'), json_object(
+select 'dynamic' as component, json_patch(sqlpage.run_sql('doc-examples/shell.01.standalone.sql')->0, json_object(
     'title', $theme || ' SQLPage Colors',
     'css', case $theme when 'custom' then '/assets/highlightjs-and-tabler-theme.css' end,
     'theme', case $theme when 'default' then 'light' else 'dark' end
-)) as properties
-FROM example WHERE component = 'shell' LIMIT 1;
+)) as properties;
 
 select 'tab' as component;
 select 'Default theme' as title, '?theme=default' as link, 'Default theme' as description, case $theme when 'default' then 'primary' end as color, $theme = 'default' as disabled;

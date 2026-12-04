@@ -1,3 +1,45 @@
+{{!-- @doc
+top
+align_center TEXT optional: Name of a column the contents of which should be center-aligned. This argument can be repeated multiple times to align multiple columns to the center.
+align_right TEXT optional: Name of a column the contents of which should be right-aligned. This argument can be repeated multiple times to align multiple columns to the right. Introduced in v0.15.0.
+border BOOLEAN optional: Whether to draw borders on all sides of the table and cells.
+class
+currency TEXT optional: The ISO 4217 currency code (e.g., USD, EUR, GBP, etc.) to use when formatting monetary values.
+custom_actions JSON optional: If set, a column of custom action buttons will be added to each row. The value of this property should be a JSON array of objects, each object defining a button with the following properties: `name` (the text to display on the button), `icon` (the tabler icon name or image link to display on the button), `link` (the URL to navigate to when the button is clicked, possibly containing the `{id}` placeholder that will be replaced by the value of the `_sqlpage_id` property for that row), and `tooltip` (optional text to display when hovering over the button). Added in v0.39.0
+delete_url TEXT optional: If set, a delete button will be added to each row. The value of this property should be a URL, possibly containing the `{id}` placeholder that will be replaced by the value of the `_sqlpage_id` property for that row. Clicking the delete button will take the user to that URL. Added in v0.39.0
+description TEXT optional: Description of the table contents. Helps users with screen readers to find a table and understand what it’s about.
+edit_url TEXT optional: If set, an edit button will be added to each row. The value of this property should be a URL, possibly containing the `{id}` placeholder that will be replaced by the value of the `_sqlpage_id` property for that row. Clicking the edit button will take the user to that URL. Added in v0.39.0
+embed TEXT optional: Name of a column whose values are URLs to HTML fragments, such as other SQLPage pages. Repeat this property to select multiple columns. The browser fetches each nonempty URL with `_sqlpage_embed=1`, which skips the SQLPage shell, and initializes any components inside the cell. Use only URLs whose HTML you trust. There is one request per populated cell. Sorting uses the original URL, and search skips embedded cells.
+empty_description TEXT optional: Text to display if the table does not contain any row. Defaults to "no data".
+freeze_columns BOOLEAN optional: Whether to freeze the leftmost column of the table.
+freeze_footers BOOLEAN optional: Whether to freeze the footer (bottom row) of the table, only works if that row has the `_sqlpage_footer` property applied to it.
+freeze_headers BOOLEAN optional: Whether to freeze the top row of the table.
+hover BOOLEAN optional: Whether to enable a hover state on table rows.
+icon TEXT optional: Set this to the name of a column whose content should be interpreted as a tabler icon name. Used to display icons in the table. This argument can be repeated multiple times to intepret multiple columns as icons. Introduced in v0.8.0.
+id
+initial_search_value TEXT optional: Pre-fills the search bar used to filter the table. The user will still be able to edit the value to display table rows that will initially be filtered out.
+markdown TEXT optional: Set this to the name of a column whose content should be interpreted as markdown . Used to display rich text with links in the table. This argument can be repeated multiple times to intepret multiple columns as markdown.
+money TEXT optional: Name of a numeric column whose values should be displayed as currency amounts, in the currency defined by the `currency` property. This argument can be repeated multiple times.
+monospace TEXT optional: Name of a column the contents of which should be displayed in monospace. This argument can be repeated multiple times to display multiple columns in monospace. Introduced in v0.32.1.
+number_format_digits INTEGER optional: Maximum number of decimal digits to display for numeric values.
+number_format_locale TEXT optional: A BCP 47 language tag (e.g. "de-DE", "en-IN") deciding how numbers and monetary values are formatted. Defaults to the locale of the visitor's browser.
+overflow BOOLEAN optional: Whether to to let "wide" tables overflow across the right border and enable browser-based horizontal scrolling.
+raw_numbers TEXT optional: Name of a column whose values are numeric, but should be displayed as raw numbers without any formatting (no thousands separators, decimal separator is always a dot). This argument can be repeated multiple times.
+search BOOLEAN optional: Add a search bar at the top of the table, letting users easily filter table rows by value.
+search_placeholder TEXT optional: Customizes the placeholder text shown in the search input field. Replaces the default "Search..." with text that better describes what users should search for.
+small BOOLEAN optional: Whether to use compact table.
+sort BOOLEAN optional: Make the columns clickable to let the user sort by the value contained in the column.
+striped_columns BOOLEAN optional: Whether to add zebra-striping to any table column.
+striped_rows BOOLEAN optional: Whether to add zebra-striping to any table row.
+title TEXT optional: A title displayed above the table.
+
+row
+_sqlpage_actions JSON optional: Sets custom action buttons for this specific row in addition to any defined at the table level, The value of this property should be a JSON array of objects, each object defining a button with the following properties: `name` (the text to display on the button), `icon` (the tabler icon name or image link to display on the button), `link` (the URL to navigate to when the button is clicked, possibly containing the `{id}` placeholder that will be replaced by the value of the `_sqlpage_id` property for that row), and `tooltip` (optional text to display when hovering over the button). Added in v0.39.0
+_sqlpage_color COLOR optional: Sets the background color of the row. Added in v0.8.0.
+_sqlpage_css_class TEXT optional: For advanced users. Sets a css class on the table row. Added in v0.8.0.
+_sqlpage_footer BOOLEAN optional: Sets this row as the table footer. It is recommended that this parameter is applied to the last row. Added in v0.34.0.
+_sqlpage_id TEXT optional: Sets the id of the html tabler row element. Allows you to make links targeting a specific row in a table.
+--}}
 <div class="card my-2 {{class}}" {{#if overflow}}style="width: fit-content;"{{/if}} {{#if id}}id="{{id}}"{{/if}}>
     {{#if title}}
         <div class="card-header">

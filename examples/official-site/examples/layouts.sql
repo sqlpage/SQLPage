@@ -4,14 +4,13 @@ set layout = coalesce($layout, 'boxed');
 set sidebar = coalesce($sidebar, 0);
 
 select 'dynamic' as component, 
-    json_patch(properties->0, 
+    json_patch(sqlpage.run_sql('doc-examples/shell.01.standalone.sql')->0,
         json_object(
             'title', 'Shell layouts | SQLPage',
             'layout', $layout,
             'sidebar', $sidebar = 1
         )
-    ) as properties
-FROM example WHERE component = 'shell' LIMIT 1;
+    ) as properties;
 
 select 'text' as component, '
 # Layouts
