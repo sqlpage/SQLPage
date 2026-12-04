@@ -16,6 +16,7 @@
 
 use std::path::Path;
 
+use anyhow::Context as _;
 use async_trait::async_trait;
 use sqlparser::ast::helpers::attached_token::AttachedToken;
 use sqlparser::ast::{
@@ -23,9 +24,9 @@ use sqlparser::ast::{
     Statement, Value,
 };
 use sqlparser::dialect::Dialect;
-use sqlparser::parser::{Parser, ParserError};
+use sqlparser::parser::Parser;
 use sqlparser::tokenizer::Token::{self, EOF, SemiColon};
-use sqlparser::tokenizer::{Location, TokenWithSpan, Tokenizer};
+use sqlparser::tokenizer::{TokenWithSpan, Tokenizer};
 
 #[cfg(test)]
 use super::SupportedDatabase;
@@ -114,10 +115,18 @@ fn parse_sql(
         })?;
     let mut parser = Parser::new(dialect).with_tokens_with_locations(tokens);
     let mut statements = Vec::new();
-    while parser.peek_token() != EOF {
-        let statement = parser
-            .parse_statement()
-            .map_err(|error| syntax_error(error, sql))?;
+    loop {
+        let first = parser.peek_token_ref();
+        if first.token == EOF {
+            break;
+        }
+        let start = first.span.start;
+        let statement = parser.parse_statement().with_context(|| {
+            format!(
+                "While parsing the statement starting here:\n{}",
+                quote_source_with_highlight(sql, start.line, start.column)
+            )
+        })?;
         let mut semicolon = false;
         while parser.consume_token(&SemiColon) {
             semicolon = true;
@@ -181,25 +190,6 @@ fn extract_set_variable(statement: &mut Statement, database: &DbInfo) -> Option<
             Err(error) => FileStatement::Error(error),
         },
     )
-}
-
-fn syntax_error(error: ParserError, sql: &str) -> anyhow::Error {
-    let Some(location) = parser_error_location(&error) else {
-        return error.into();
-    };
-    let excerpt = quote_source_with_highlight(sql, location.line, location.column);
-    anyhow::Error::new(error).context(excerpt)
-}
-
-// sqlparser includes the offending token's location only in its error message.
-// The parser cursor may already be past that token when parsing fails.
-fn parser_error_location(error: &ParserError) -> Option<Location> {
-    let ParserError::ParserError(message) = error else {
-        return None;
-    };
-    let (_, position) = message.rsplit_once(" at Line: ")?;
-    let (line, column) = position.split_once(", Column: ")?;
-    Some(Location::new(line.parse().ok()?, column.parse().ok()?))
 }
 
 fn expression_to_query(expression: Expr) -> Statement {
