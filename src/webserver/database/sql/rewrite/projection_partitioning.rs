@@ -222,6 +222,59 @@ fn is_json_expression(expression: &SqlExpr) -> bool {
             )
         }
         SqlExpr::Cast { data_type, .. } => matches!(data_type, DataType::JSON | DataType::JSONB),
+        SqlExpr::Nested(inner) => is_json_expression(inner),
+        SqlExpr::Case {
+            conditions,
+            else_result,
+            ..
+        } => {
+            // `CASE WHEN ... THEN json_object(...) ELSE NULL END` yields JSON text or NULL.
+            let results = conditions
+                .iter()
+                .map(|when| &when.result)
+                .chain(else_result.as_deref());
+            let mut has_json = false;
+            for result in results {
+                if is_json_expression(result) {
+                    has_json = true;
+                } else if !is_null_literal(result) {
+                    return false;
+                }
+            }
+            has_json
+        }
         _ => false,
+    }
+}
+
+fn is_null_literal(expression: &SqlExpr) -> bool {
+    match expression {
+        SqlExpr::Value(value) => matches!(value.value, sqlparser::ast::Value::Null),
+        SqlExpr::Nested(inner) => is_null_literal(inner),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlparser::dialect::SQLiteDialect;
+    use sqlparser::parser::Parser;
+
+    fn json_columns(sql: &str) -> Vec<String> {
+        let statement = Parser::parse_sql(&SQLiteDialect {}, sql).unwrap().remove(0);
+        detect_public_json_columns(&statement, SupportedDatabase::Sqlite).into_vec()
+    }
+
+    #[test]
+    fn json_object_inside_case_is_a_json_column() {
+        let cols = json_columns(
+            "SELECT CASE WHEN a != '' THEN json_object('icon', 'clock') ELSE NULL END AS item, \
+             (CASE WHEN a != '' THEN json_array(1) END) AS other, \
+             CASE WHEN a THEN 'text' ELSE NULL END AS plain, \
+             CASE WHEN a THEN json_object('x', 1) ELSE 'text' END AS mixed \
+             FROM t",
+        );
+        assert_eq!(cols, ["item", "other"]);
     }
 }
