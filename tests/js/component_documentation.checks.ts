@@ -329,25 +329,26 @@ test("native examples retain their file, source, reference anchor and search ent
     .prepare("select component, number, path, source from native_example")
     .all();
   assert.ok(examples.length > 0);
-  for (const example of examples) {
-    assert.equal(typeof example.path, "string");
+  for (const { component, number, path: file, source } of examples) {
+    assert.ok(typeof file === "string");
+    assert.ok(typeof source === "string");
     assert.equal(
       fs.readFileSync(
-        path.join(REPO_ROOT, "target/official-site", example.path),
+        path.join(REPO_ROOT, "target/official-site", file),
         "utf8",
       ),
-      example.source,
+      source,
     );
     assert.ok(
       db
         .prepare(`select 1 from documentation_fts
                   where page = ? and fragment = ? and example_source = ?`)
         .get(
-          `/component.sql?component=${example.component}`,
-          `example-${example.number}`,
-          example.source,
+          `/component.sql?component=${component}`,
+          `example-${number}`,
+          source,
         ),
-      `missing search entry for ${example.path}`,
+      `missing search entry for ${file}`,
     );
   }
 });
