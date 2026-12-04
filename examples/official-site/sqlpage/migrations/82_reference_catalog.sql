@@ -146,7 +146,8 @@ WITH entries AS (
     SELECT 'component' AS kind, name, icon, catalog_category, catalog_summary,
         description AS description_md, introduced_in_version, NULL AS return_type,
         '/component.sql?component=' || name AS link,
-        (SELECT count(*) FROM example WHERE example.component = component.name) AS example_count,
+        (SELECT count(*) FROM example WHERE example.component = component.name)
+        + (SELECT count(*) FROM native_example WHERE native_example.component = component.name) AS example_count,
         NULL AS arguments
     FROM component
     UNION ALL

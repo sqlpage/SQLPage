@@ -11,7 +11,8 @@ select 'dynamic' as component, sqlpage.run_sql('sqlpage/docs-reference.sql', jso
 )) as properties;
 
 select 'title' as component, 2 as level, 'Examples' as contents, 'examples' as id
-where exists (select 1 from example where component = $component);
+where exists (select 1 from example where component = $component)
+   or exists (select 1 from native_example where component = $component);
 
 with examples as (
     -- HTTP headers and shells can only run at the start of a response.
@@ -35,3 +36,10 @@ select 'dynamic' as component, json_array(
         else json_array() end
 ) as properties
 from examples order by example_id;
+
+
+-- Paths come from the trusted catalog, never from a request parameter.
+select 'dynamic' as component, sqlpage.run_sql('sqlpage/docs-native-example.sql',
+    json_object('entry', component, 'number', cast(number as text))) as properties
+from native_example where component = $component
+order by number;

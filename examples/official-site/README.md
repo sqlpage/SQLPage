@@ -26,6 +26,47 @@ Add `theme=light` or `theme=dark` to a component reference URL to preview its
 live examples using SQLPage's stock theme. For example, visit
 `/component.sql?component=form&theme=light`.
 
+## Component reference
+
+For components with an `@doc` block, add or change a parameter in its
+`sqlpage/templates/<component>.handlebars` file:
+
+```handlebars
+{{!-- @doc
+top id TEXT optional: HTML identifier of the container.
+row contents TEXT required: A block of source code.
+--}}
+```
+
+`top` describes the first row; `row` describes the following rows. The site
+preparation reads this Handlebars comment. It does not add component runtime
+logic. Component overviews and components without an `@doc` block still use the
+existing documentation migrations.
+
+To add a runnable example, put a file such as `doc-examples/code.02.sql` in
+this directory. The first line of the opening SQL comment is its title; the
+rest is the optional Markdown explanation.
+
+```sql
+/*
+Show HTML source
+
+The tags are displayed as text, not rendered as markup.
+*/
+select 'code' as component;
+select 'html' as language, '<h1>Hello</h1>' as contents;
+```
+
+The number gives the stable link `#example-2`; keep existing numbers when
+adding or removing files. The site lists the file automatically the next
+time you run `npm run site`. No registry entry, YAML or SQL rewrite is needed.
+The reference reads the original file for copying and includes it with
+`run_sql`; the same file is also a standalone demo. Keep examples with
+response-wide effects (such as redirects or headers) separate from inline
+reference examples.
+
+Run `npm run site:test` to validate the prepared reference.
+
 ## Landing page
 
 The home page is rendered by `index.sql` and the `landing-page` custom template.

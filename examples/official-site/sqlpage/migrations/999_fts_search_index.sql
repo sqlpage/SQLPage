@@ -21,5 +21,10 @@ SELECT component || ' component example', description, properties, e.link, 'exam
 FROM example_with_source AS x
 JOIN reference_entry AS e ON e.kind = 'component' AND e.name = x.component;
 
+INSERT INTO documentation_fts(title, description, example_source, page, fragment)
+SELECT x.title, x.description, x.source, e.link, 'example-' || x.number
+FROM native_example AS x
+JOIN reference_entry AS e ON e.kind = 'component' AND e.name = x.component;
+
 INSERT INTO documentation_fts(title, description, page, parameters)
 SELECT title, description, '/blog.sql', json_object('post', title) FROM blog_posts;

@@ -1,4 +1,13 @@
-<div class="accordion mb-4 {{class}}" {{#if id}}id="{{id}}"{{/if}}>
+{{!-- @doc
+top class TEXT optional: CSS class(es) to add to the foldable container. When set at the top level, applies to the entire foldable component.
+top id TEXT optional: ID attribute added to the container in HTML. Used for targeting through CSS or for scrolling via links. When set at the top level, applies to the entire foldable component.
+row class TEXT optional: CSS class(es) to add to individual foldable items.
+row description TEXT optional: Plain text description of the item, displayed when expanded.
+row description_md TEXT optional: Markdown description of the item, displayed when expanded.
+row expanded BOOLEAN optional: If set to TRUE, the foldable item starts in an expanded state. Defaults FALSE
+row id TEXT optional: ID attribute added to individual foldable items. Used for targeting through CSS or for scrolling via links.
+row title TEXT optional: Title of the foldable item, displayed on the button.
+--}}<div class="accordion mb-4 {{class}}" {{#if id}}id="{{id}}"{{/if}}>
     {{#each_row}}
     <div class="accordion-item {{class}}" {{#if id}}id="{{id}}"{{/if}}>
         <h2 class="accordion-header" id="heading-{{@component_index}}-{{@row_index}}">

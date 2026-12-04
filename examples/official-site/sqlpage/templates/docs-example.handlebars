@@ -20,7 +20,9 @@
     {{/if}}
     {{#if preview}}
         <div class="docs-example-result bg-surface">
-            <h4 class="docs-code-toolbar">{{icon_img "player-play" 16}} Result</h4>
+            <h4 class="docs-code-toolbar">{{icon_img "player-play" 16}} Result
+                {{#if demo_link}} · <a href="/{{demo_link}}">Open demo</a>{{/if}}
+            </h4>
             <div class="docs-example-output">
     {{else}}
 </section>

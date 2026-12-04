@@ -8,6 +8,7 @@ import {
   rmSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { writeExampleCatalog } from "./site-doc-examples.mjs";
 
 const repository = resolve(import.meta.dirname, "..");
 const siteDirectory = join(repository, "target", "official-site");
@@ -36,6 +37,7 @@ function buildSite() {
       join(repository, "configuration.md"),
       join(next, "configuration.md"),
     );
+    writeExampleCatalog(next, join(repository, "sqlpage/templates"));
     // Stage the complete site before exchanging the previous preview.
     try {
       renameSync(siteDirectory, previous);

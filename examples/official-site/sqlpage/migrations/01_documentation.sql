@@ -29,6 +29,16 @@ CREATE TABLE example(
     FOREIGN KEY (component) REFERENCES component(name) ON DELETE CASCADE
 );
 
+CREATE TABLE native_example(
+    component TEXT NOT NULL REFERENCES component(name),
+    number INTEGER NOT NULL CHECK (number > 0),
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    path TEXT NOT NULL UNIQUE,
+    source TEXT NOT NULL,
+    PRIMARY KEY (component, number)
+);
+
 -- The reference shows the SQL and renders the same stored component rows.
 -- Arrays with several items become repeated column aliases, as in handwritten SQLPage files.
 CREATE VIEW example_with_source AS

@@ -1,4 +1,14 @@
-{{#if contents}}
+{{!-- @doc
+top bold BOOLEAN optional: Whether the text is bold.
+top class TEXT optional: class attribute added to the container in HTML. It can be used to apply custom styling to this item through css. Added in v0.18.0.
+top color COLOR optional: The name of a color for this span of text.
+top contents TEXT optional: A text in the divider.
+top italics BOOLEAN optional: Whether the text is italicized.
+top link URL optional: URL of the link for the divider text. Available only when contents is present.
+top position TEXT optional: Position of the text (e.g. left, right).
+top size INTEGER optional: The size of the divider text, from 1 to 6.
+top underline BOOLEAN optional: Whether the text is underlined.
+--}}{{#if contents}}
     <div class="
         hr-text 
         {{~#if position}} hr-text-{{position}}{{/if}}

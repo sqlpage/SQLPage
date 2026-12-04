@@ -225,7 +225,7 @@ function read_templates(): Map<string, TemplateProperties> {
   return templates;
 }
 
-function read_documentation(): Map<string, TemplateProperties> {
+function open_documentation(): DatabaseSync {
   const migrations = fs
     .readdirSync(MIGRATIONS_DIR)
     .filter((file) => file.endsWith(".sql") && !file.endsWith(".down.sql"))
@@ -240,6 +240,11 @@ function read_documentation(): Map<string, TemplateProperties> {
     db.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), "utf8"));
   }
 
+  return db;
+}
+
+function read_documentation(): Map<string, TemplateProperties> {
+  const db = open_documentation();
   const documented = new Map<string, TemplateProperties>();
   for (const { name } of db.prepare("select name from component").all()) {
     assert.ok(typeof name === "string");
@@ -316,4 +321,33 @@ test("every documented property is read by its template", () => {
     `Remove the documentation, or fix its top_level, in ` +
       `examples/official-site/sqlpage/migrations/.`,
   );
+});
+
+test("native examples retain their file, source, reference anchor and search entry", () => {
+  const db = open_documentation();
+  const examples = db
+    .prepare("select component, number, path, source from native_example")
+    .all();
+  assert.ok(examples.length > 0);
+  for (const example of examples) {
+    assert.equal(typeof example.path, "string");
+    assert.equal(
+      fs.readFileSync(
+        path.join(REPO_ROOT, "target/official-site", example.path),
+        "utf8",
+      ),
+      example.source,
+    );
+    assert.ok(
+      db
+        .prepare(`select 1 from documentation_fts
+                  where page = ? and fragment = ? and example_source = ?`)
+        .get(
+          `/component.sql?component=${example.component}`,
+          `example-${example.number}`,
+          example.source,
+        ),
+      `missing search entry for ${example.path}`,
+    );
+  }
 });
