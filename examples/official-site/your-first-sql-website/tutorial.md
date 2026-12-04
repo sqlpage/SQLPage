@@ -10,7 +10,7 @@ In the root folder of your SQLPage website, create a new SQL file called `index.
 Open it in a text editor that supports SQL syntax highlighting (I recommend [VSCode](https://code.visualstudio.com/)).
 
 The `index.sql` file will be executed every time a visitor opens your website's home page, and the results will be displayed to the visitor
-using the components you specify in the file.
+using the components you specify in the file. If SQLPage finds a syntax error, it reports the error before running any statement in that file.
 
 Let's start with a simple `index.sql` that displays a list of popular websites:
 

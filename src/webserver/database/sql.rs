@@ -3,10 +3,9 @@
 //! A routed `.sql` file reaches this module before request-specific values are
 //! available. It selects the connected DBMS's parser dialect, tokenizes and
 //! parses statements with source locations, and classifies each statement as a
-//! query, `SQLPage` `SET` assignment, CSV import, or error. Parse and rewrite
-//! errors are retained as statements so they can flow through `SQLPage`'s normal
-//! execution and rendering error path, while the resulting [`SqlFile`] remains
-//! request-independent and safe to reuse from the file cache.
+//! query, `SQLPage` `SET` assignment, CSV import, or error. A syntax error
+//! replaces the entire execution plan. Rewrite errors are recorded at the
+//! statement that failed. The [`SqlFile`] is safe to reuse from the file cache.
 //!
 //! Ordinary statements and `SET` value queries are delegated to [`rewrite`],
 //! which lowers the parsed AST into database SQL plus SQLPage-owned expressions.
@@ -15,7 +14,6 @@
 //! `SQLPage` expressions. This module therefore owns parsing and statement
 //! classification, but not query execution or database-row decoding.
 
-use std::fmt::Write as _;
 use std::path::Path;
 
 use async_trait::async_trait;
@@ -27,7 +25,7 @@ use sqlparser::ast::{
 use sqlparser::dialect::Dialect;
 use sqlparser::parser::{Parser, ParserError};
 use sqlparser::tokenizer::Token::{self, EOF, SemiColon};
-use sqlparser::tokenizer::{Location, Span, TokenWithSpan, Tokenizer};
+use sqlparser::tokenizer::{Location, TokenWithSpan, Tokenizer};
 
 #[cfg(test)]
 use super::SupportedDatabase;
@@ -64,7 +62,7 @@ impl SqlFile {
             dialect
         );
         let statements = match parse_sql(database, dialect.as_ref(), sql) {
-            Ok(statements) => statements.collect::<Vec<_>>().into_boxed_slice(),
+            Ok(statements) => statements.into_boxed_slice(),
             Err(error) => {
                 return Self::from_error(error, source_path);
             }
@@ -99,11 +97,11 @@ impl AsyncFromStrWithState for SqlFile {
     }
 }
 
-fn parse_sql<'a>(
-    database: &'a DbInfo,
-    dialect: &'a dyn Dialect,
-    sql: &'a str,
-) -> anyhow::Result<impl Iterator<Item = FileStatement> + 'a> {
+fn parse_sql(
+    database: &DbInfo,
+    dialect: &dyn Dialect,
+    sql: &str,
+) -> anyhow::Result<Vec<FileStatement>> {
     log::trace!("Parsing {} SQL: {sql}", database.dbms_name);
     let tokens = Tokenizer::new(dialect, sql)
         .tokenize_with_location()
@@ -115,49 +113,41 @@ fn parse_sql<'a>(
             ))
         })?;
     let mut parser = Parser::new(dialect).with_tokens_with_locations(tokens);
-    let mut has_error = false;
-    Ok(std::iter::from_fn(move || {
-        if has_error {
-            return None;
+    let mut statements = Vec::new();
+    while parser.peek_token() != EOF {
+        let statement = parser
+            .parse_statement()
+            .map_err(|error| syntax_error(error, sql))?;
+        let mut semicolon = false;
+        while parser.consume_token(&SemiColon) {
+            semicolon = true;
         }
-        let statement = parse_single_statement(&mut parser, database, sql);
-        if matches!(statement, Some(FileStatement::Error(_))) {
-            has_error = true;
+        let statement = rewrite_statement(statement, database, semicolon);
+        let failed = matches!(statement, FileStatement::Error(_));
+        statements.push(statement);
+        if failed {
+            break;
         }
-        statement
-    }))
+    }
+    Ok(statements)
 }
 
-fn parse_single_statement(
-    parser: &mut Parser<'_>,
+fn rewrite_statement(
+    mut statement: Statement,
     database: &DbInfo,
-    source_sql: &str,
-) -> Option<FileStatement> {
-    if parser.peek_token() == EOF {
-        return None;
-    }
-    let mut statement = match parser.parse_statement() {
-        Ok(statement) => statement,
-        Err(error) => return Some(syntax_error(error, parser, source_sql)),
-    };
-    let mut semicolon = false;
-    while parser.consume_token(&SemiColon) {
-        semicolon = true;
-    }
-
+    semicolon: bool,
+) -> FileStatement {
     if let Some(statement) = extract_set_variable(&mut statement, database) {
-        return Some(statement);
+        return statement;
     }
     if let Some(csv_import) = extract_csv_copy_statement(&mut statement) {
-        return Some(FileStatement::CsvImport(csv_import));
+        return FileStatement::CsvImport(csv_import);
     }
 
-    Some(
-        match rewrite::rewrite_query(statement, database, semicolon) {
-            Ok(query) => FileStatement::Query(query),
-            Err(error) => FileStatement::Error(error),
-        },
-    )
+    match rewrite::rewrite_query(statement, database, semicolon) {
+        Ok(query) => FileStatement::Query(query),
+        Err(error) => FileStatement::Error(error),
+    }
 }
 
 fn extract_set_variable(statement: &mut Statement, database: &DbInfo) -> Option<FileStatement> {
@@ -193,29 +183,23 @@ fn extract_set_variable(statement: &mut Statement, database: &DbInfo) -> Option<
     )
 }
 
-fn syntax_error(error: ParserError, parser: &Parser<'_>, sql: &str) -> FileStatement {
-    let Span {
-        start: Location {
-            line: start_line,
-            column: start_column,
-        },
-        end: Location { line: end_line, .. },
-    } = parser.peek_token_no_skip().span;
-    let mut message = String::from(
-        "Parsing failed: SQLPage couldn't understand the SQL file. Please check for syntax errors on ",
-    );
-    if start_line == end_line {
-        write!(&mut message, "line {start_line}:").unwrap();
-    } else {
-        write!(&mut message, "lines {start_line} to {end_line}:").unwrap();
-    }
-    write!(
-        &mut message,
-        "\n{}",
-        quote_source_with_highlight(sql, start_line, start_column)
-    )
-    .unwrap();
-    FileStatement::Error(anyhow::Error::from(error).context(message))
+fn syntax_error(error: ParserError, sql: &str) -> anyhow::Error {
+    let Some(location) = parser_error_location(&error) else {
+        return error.into();
+    };
+    let excerpt = quote_source_with_highlight(sql, location.line, location.column);
+    anyhow::Error::new(error).context(excerpt)
+}
+
+// sqlparser includes the offending token's location only in its error message.
+// The parser cursor may already be past that token when parsing fails.
+fn parser_error_location(error: &ParserError) -> Option<Location> {
+    let ParserError::ParserError(message) = error else {
+        return None;
+    };
+    let (_, position) = message.rsplit_once(" at Line: ")?;
+    let (line, column) = position.split_once(", Column: ")?;
+    Some(Location::new(line.parse().ok()?, column.parse().ok()?))
 }
 
 fn expression_to_query(expression: Expr) -> Statement {
@@ -292,24 +276,24 @@ mod tests {
         }
     }
 
+    fn parse_one(database: &DbInfo, dialect: &dyn Dialect, sql: &str) -> FileStatement {
+        let mut statements = parse_sql(database, dialect, sql).unwrap();
+        assert_eq!(statements.len(), 1);
+        statements.pop().unwrap()
+    }
+
     fn one(sql: &str) -> FileStatement {
         one_for(SupportedDatabase::Postgres, sql)
     }
 
     fn one_for(database_type: SupportedDatabase, sql: &str) -> FileStatement {
         let database = database(database_type);
-        parse_sql(&database, &PostgreSqlDialect {}, sql)
-            .unwrap()
-            .next()
-            .unwrap()
+        parse_one(&database, &PostgreSqlDialect {}, sql)
     }
 
     fn one_mssql(sql: &str) -> FileStatement {
         let database = database(SupportedDatabase::Mssql);
-        parse_sql(&database, &MsSqlDialect {}, sql)
-            .unwrap()
-            .next()
-            .unwrap()
+        parse_one(&database, &MsSqlDialect {}, sql)
     }
 
     fn rewrite_database(sql: &str) -> DatabaseQuery {
@@ -486,16 +470,15 @@ mod tests {
     #[test]
     fn positional_bindings_follow_source_order() {
         let database = database(SupportedDatabase::MySql);
-        let mut statements = parse_sql(
+        let statement = parse_one(
             &database,
             &MySqlDialect {},
             "select $a, upper(sqlpage.url_encode($b))",
-        )
-        .unwrap();
+        );
         let FileStatement::Query(Query {
             body: QueryBody::Database(query),
             ..
-        }) = statements.next().unwrap()
+        }) = statement
         else {
             panic!("expected database query");
         };
@@ -513,14 +496,11 @@ mod tests {
     #[test]
     fn positional_bindings_follow_cte_rendering_order() {
         let database = database(SupportedDatabase::MySql);
-        let statement = parse_sql(
+        let statement = parse_one(
             &database,
             &MySqlDialect {},
             "with c as (select $a as x) select $b as y from c",
-        )
-        .unwrap()
-        .next()
-        .unwrap();
+        );
         let FileStatement::Query(Query {
             body: QueryBody::Database(query),
             ..
@@ -535,14 +515,11 @@ mod tests {
     #[test]
     fn positional_bindings_follow_rendered_projection_order() {
         let database = database(SupportedDatabase::MySql);
-        let statement = parse_sql(
+        let statement = parse_one(
             &database,
             &MySqlDialect {},
             "select $a as a, sqlpage.url_encode(upper(col || sqlpage.url_encode($b))) as b, $c as c from t",
-        )
-        .unwrap()
-        .next()
-        .unwrap();
+        );
         let FileStatement::Query(Query {
             body: QueryBody::Database(query),
             ..
@@ -662,14 +639,11 @@ mod tests {
     #[test]
     fn placeholder_like_literal_is_not_rewritten() {
         let database = database(SupportedDatabase::MySql);
-        let statement = parse_sql(
+        let statement = parse_one(
             &database,
             &MySqlDialect {},
             "select '@SQLPAGE_TEMP1' where id = $id",
-        )
-        .unwrap()
-        .next()
-        .unwrap();
+        );
         let FileStatement::Query(Query {
             body: QueryBody::Database(query),
             ..
@@ -719,10 +693,7 @@ mod tests {
             let FileStatement::Query(Query {
                 body: QueryBody::Database(query),
                 ..
-            }) = parse_sql(&info, dialect.as_ref(), "select $b, $a, $b from t")
-                .unwrap()
-                .next()
-                .unwrap()
+            }) = parse_one(&info, dialect.as_ref(), "select $b, $a, $b from t")
             else {
                 panic!("expected database query for {db:?} via {kind:?}");
             };
@@ -1083,11 +1054,11 @@ mod tests {
     }
 
     fn sql_for_dbinfo(info: &DbInfo, sql: &str) -> String {
-        match parse_sql(info, &PostgreSqlDialect {}, sql).unwrap().next() {
-            Some(FileStatement::Query(Query {
+        match parse_one(info, &PostgreSqlDialect {}, sql) {
+            FileStatement::Query(Query {
                 body: QueryBody::Database(q),
                 ..
-            })) => q.sql,
+            }) => q.sql,
             other => panic!("Expected database query for `{sql}`\nGot: {other:?}"),
         }
     }

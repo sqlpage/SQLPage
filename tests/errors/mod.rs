@@ -4,6 +4,18 @@ use crate::common::{make_app_data_from_config, response_with, response_with_data
 mod basic_auth;
 mod invalid_header;
 
+#[actix_web::test]
+async fn syntax_error_precedes_redirect() {
+    let resp = crate::common::response_for("/tests/errors/syntax_error.sql").await;
+    let body = crate::common::read_body_string(resp).await;
+    assert!(
+        body.contains("found: INTO at Line: 2, Column: 21"),
+        "{body}"
+    );
+    assert!(body.contains("\n                    ⬆️"), "{body}");
+    assert!(body.contains("syntax_error.sql"), "{body}");
+}
+
 /// Regression test for a cache privilege-escalation bug.
 ///
 /// `sqlpage.run_sql(...)` loads include files with privilege, so it is allowed to
