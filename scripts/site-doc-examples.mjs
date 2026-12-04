@@ -80,7 +80,7 @@ export function writeExampleCatalog(site, templates) {
     );
   }
   writeFileSync(
-    join(site, "sqlpage/migrations/100_native_doc_examples.sql"),
+    join(site, "sqlpage/migrations/105_native_doc_examples.sql"),
     `${sql.join("\n")}\n`,
   );
 }
