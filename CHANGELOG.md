@@ -6,6 +6,7 @@
 - Standard alert descriptions have higher text contrast.
 - An `alert` without `color` uses the info color again, and its `role` attribute no longer starts with a space. ([#1697](https://github.com/sqlpage/SQLPage/issues/1697))
 - New `create_new_text` and `no_results_text` properties on `select` fields translate the dropdown texts "Add …" and "No results found". The row that creates a new value is now announced by screen readers when it is the active option. ([#1699](https://github.com/sqlpage/SQLPage/issues/1699))
+- A `CASE` expression that returns `json_object(...)` or `json_array(...)` (or `NULL`) is now parsed as JSON, so it can be used for component properties such as `item` in `columns`. ([#1703](https://github.com/sqlpage/SQLPage/issues/1703))
 - The `table` component can fetch and display HTML fragments in selected columns using `embed`.
 - New `navbar_toggle_label` property on the `shell` and `close_label` property on the `alert` component, to translate the accessible names of the menu toggle button and of the alert close button. ([#1632](https://github.com/sqlpage/SQLPage/issues/1632))
 - Charts with `time` enabled now show both occurrences of the repeated local hour when daylight saving time ends.
