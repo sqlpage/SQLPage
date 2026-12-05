@@ -1,5 +1,7 @@
 /*
 A table with some presentation options
+
+The initial search for NCC- hides USS Defiant, whose registry starts with IX-. Clear the search to see all six ships.
 */
 select
     'table' as "component",

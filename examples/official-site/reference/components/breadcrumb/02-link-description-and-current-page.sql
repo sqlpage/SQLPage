@@ -1,19 +1,18 @@
 /*
 Description of a link and selection of the current page
+
+Follow a link to move through the library. The row whose position matches the selected section sets `active` to true and marks the current page.
 */
-select 'breadcrumb' as "component";
+set current = min(3, max(1, coalesce(cast($section as integer), 3)));
+select 'breadcrumb' as component;
+with pages(position, name) as (values (1, 'Library'), (2, 'Articles'), (3, 'JSON in SQL'))
+select name as title, position = cast($current as integer) as active,
+    'Open ' || name as description,
+    '/reference/components/breadcrumb/02-link-description-and-current-page.sql?section=' || position as link
+from pages where position <= cast($current as integer) order by position;
 
-select
-    'Home' as "title",
-    '/' as "link",
-    TRUE as "active";
-
-select
-    'Articles' as "title",
-    '/blog.sql' as "link",
-    'Stay informed with the latest news' as "description";
-
-select
-    'JSON in SQL' as "title",
-    '/blog.sql?post=JSON%20in%20SQL%3A%20A%20Comprehensive%20Guide' as "link",
-    'Learn advanced json functions for MySQL, SQLite, PostgreSQL, and SQL Server' as "description";
+select 'text' as component, 'Current section: ' || case cast($current as integer)
+    when 1 then 'Library'
+    when 2 then 'Articles'
+    when 3 then 'JSON in SQL' end as contents;
+select 'Go deeper in the library' as contents, '/reference/components/breadcrumb/02-link-description-and-current-page.sql?section=' || ($current + 1) as link where cast($current as integer) < 3;

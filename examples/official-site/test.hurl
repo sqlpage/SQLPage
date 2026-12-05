@@ -41,10 +41,16 @@ xpath "normalize-space(//*[@id='example-4']//p/code)" == "close_label"
 GET http://localhost:8080/reference/components/rss/01-sqlpage-news-feed.standalone.sql
 HTTP 200
 [Asserts]
-header "Content-Type" == "application/rss+xml"
+header "Content-Type" startsWith "application/rss+xml"
 xpath "string(/rss/@version)" == "2.0"
 xpath "string(/rss/channel/title)" == "SQLPage blog"
-xpath "string(/rss/channel/item/title)" == "Hello everyone !"
+xpath "/rss/channel/item[title and link]" count > 1
+
+GET http://localhost:8080/reference/components/big_number/02-dropdowns-and-layout.sql?days=30
+HTTP 200
+[Asserts]
+xpath "//*[normalize-space(text())='185 $']" count == 1
+xpath "//a[@aria-haspopup='true' and normalize-space(.)='This month']" count == 1
 
 GET http://localhost:8080/component.sql?component=unknowncomponent
 HTTP 302

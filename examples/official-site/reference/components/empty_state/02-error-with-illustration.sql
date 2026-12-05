@@ -10,6 +10,6 @@ select
     'SQLPage can do a lot of things, but this is not one of them.
 
 Please restart your browser and **cross your fingers**.' as "description_md",
-    'Close and restart' as "link_text",
+    'Back to components' as "link_text",
     'rotate-clockwise' as "link_icon",
-    '#' as "link";
+    '/components.sql' as "link";

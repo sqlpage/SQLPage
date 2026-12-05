@@ -4,7 +4,7 @@ Marking events
 `xline` is the counterpart of `yline`: it marks a position on the x axis instead
 of a value on the y axis. On its own it marks a moment, like a deployment.
 With `xline_end`, it covers everything in between, like an incident or a
-maintenance window. A single query can draw a whole log of them:
+maintenance window. [Show events since noon](/reference/components/chart/14-x-axis-event-markers.sql?since=2024-05-01T12%3A00%3A00Z) to see the earlier annotations disappear. A single query can draw a whole log of events:
 
 ```sql
 select started_at as xline, ended_at as xline_end, summary as label,
@@ -24,22 +24,10 @@ select
     'blue-lt' as "color",
     3 as "marker";
 
-select
-    '2024-05-01T10:00:00Z' as "xline",
-    'deploy' as "label",
-    'green' as "color";
-
-select
-    '2024-05-01T11:30:00Z' as "xline",
-    '2024-05-01T13:00:00Z' as "xline_end",
-    'incident' as "label",
-    'red' as "color";
-
-select '2024-05-01T08:00:00Z' as "x", 120 as "y"
-union all select '2024-05-01T09:00:00Z', 134
-union all select '2024-05-01T10:00:00Z', 128
-union all select '2024-05-01T11:00:00Z', 141
-union all select '2024-05-01T12:00:00Z', 512
-union all select '2024-05-01T13:00:00Z', 470
-union all select '2024-05-01T14:00:00Z', 156
-union all select '2024-05-01T15:00:00Z', 133;
+with events(started, ended, summary, severity) as (values
+    ('2024-05-01T10:00:00Z', null, 'deploy', 'info'),
+    ('2024-05-01T11:30:00Z', '2024-05-01T13:00:00Z', 'incident', 'outage'))
+select started as xline, ended as xline_end, summary as label,
+    case severity when 'outage' then 'red' else 'green' end as color
+from events where started >= coalesce($since, '2024-05-01') order by started;
+select measured_at as x, latency_ms as y from demo_readings order by measured_at;

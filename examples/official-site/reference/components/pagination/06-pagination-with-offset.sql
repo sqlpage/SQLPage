@@ -1,29 +1,26 @@
 /*
 Pagination with an offset
 
-If you have a large number of pages to display, you can use an offset to represent a group of pages.
+Choose a page to see its component names. The query orders the catalog by name before taking a page.
 */
-select
-    'pagination' as "component",
-    '/component.sql?component=pagination&page=1#example-6' as "first_link",
-    '/component.sql?component=pagination&page=3#example-6' as "previous_link",
-    '/component.sql?component=pagination&page=5#example-6' as "next_link",
-    '/component.sql?component=pagination&page=99#example-6' as "last_link";
+set example_url = '/reference/components/pagination/06-pagination-with-offset.sql';
+set page_size = 1;
+set last_page = (select (count(*) + $page_size - 1) / $page_size from component);
+set page = min(cast($last_page as integer), max(1, coalesce(cast($page as integer), 1)));
 
-select 1 as "contents", '/component.sql?component=pagination&page=1' as "link"
-union all select 2, '/component.sql?component=pagination&page=2'
-union all select 3, '/component.sql?component=pagination&page=3';
+select 'pagination' as component,
+    $example_url || '?page=1' as first_link, cast($page as integer) = 1 as first_disabled,
+    $example_url || '?page=' || max(1, $page - 1) as previous_link, cast($page as integer) = 1 as previous_disabled,
+    $example_url || '?page=' || min(cast($last_page as integer), $page + 1) as next_link, $page = $last_page as next_disabled,
+    $example_url || '?page=' || $last_page as last_link, $page = $last_page as last_disabled;
+with recursive pages(n) as (
+    select 1 union all select n + 1 from pages where n < cast($last_page as integer)
+)
+select n as contents, $example_url || '?page=' || n as link, n = cast($page as integer) as active,
+    n > 1 and n < cast($last_page as integer) and abs(n - $page) = 2 as offset
+from pages
+where n in (1, cast($last_page as integer)) or abs(n - $page) <= 2 order by n;
 
-select
-    4 as "contents",
-    '/component.sql?component=pagination&page=4' as "link",
-    TRUE as "active";
-
-select 5 as "contents", '/component.sql?component=pagination&page=5' as "link"
-union all select 6, '/component.sql?component=pagination&page=6';
-
-select TRUE as "offset";
-
-select
-    99 as "contents",
-    '/component.sql?component=pagination&page=99' as "link";
+select 'table' as component;
+select name as Component from component order by name
+limit cast($page_size as integer) offset (($page - 1) * $page_size);

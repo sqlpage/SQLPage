@@ -31,21 +31,6 @@ select
     'azure' as "color",
     4 as "marker";
 
-select
-    70 as "yline",
-    'target' as "label",
-    'green' as "color";
-
-select
-    90 as "yline",
-    100 as "yline_end",
-    'throttling' as "label",
-    'red' as "color";
-
-select '2024-05-01T08:00:00Z' as "x", 52 as "y"
-union all select '2024-05-01T09:00:00Z', 58
-union all select '2024-05-01T10:00:00Z', 71
-union all select '2024-05-01T11:00:00Z', 83
-union all select '2024-05-01T12:00:00Z', 94
-union all select '2024-05-01T13:00:00Z', 76
-union all select '2024-05-01T14:00:00Z', 63;
+with thresholds(name, low, high, color) as (values ('target', 70, null, 'green'), ('throttling', 90, 100, 'red'))
+select low as yline, high as yline_end, name as label, color from thresholds;
+select measured_at as x, temperature as y from demo_readings order by measured_at;

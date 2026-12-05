@@ -174,9 +174,11 @@ Advanced users can apply custom styles to table columns using a CSS class with t
 
                             {{#each (to_array _sqlpage_actions)}}
                             <td class="align-middle _col_{{this.name}} text-center">
+                                {{#if this.link}}
                                 <a href="{{replace this.link '{id}' ../_sqlpage_id}}" class="align-middle link-secondary _col_{{this.name}}" data-action="{{this.name}}" title="{{default this.tooltip this.name}}">
                                     {{~icon_img this.icon~}}
                                 </a>
+                                {{/if}}
                             </td>
                             {{/each}}
                     </tr>

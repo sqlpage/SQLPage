@@ -4,7 +4,7 @@ Example of modal video content
 select
     'modal' as "component",
     'my_embed_video_modal' as "id",
-    'Embeded video content' as "title",
+    'Embedded video content' as "title",
     'Close' as "close",
     'https://www.youtube.com/embed/mXdgmSdaXkg' as "embed",
     'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share' as "allow",
