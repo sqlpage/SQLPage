@@ -85,6 +85,11 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn builds_official_site() -> Result<()> {
+    main()
+}
+
 async fn stage_site(source: &Path, output: &Path, db: &mut SqliteConnection) -> Result<usize> {
     let mut example_count = 0;
     let excluded = [
