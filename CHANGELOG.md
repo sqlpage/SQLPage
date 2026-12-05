@@ -2,7 +2,6 @@
 
 ## unreleased
 
-- SQL blocks in side-by-side documentation examples use the full height of the result panel and expand for longer examples.
 - SQLPage reports syntax errors before running any statements in the affected SQL file. ([#1706](https://github.com/sqlpage/SQLPage/discussions/1706))
 - OIDC logs focus on configuration and failures. SQLPage omits tokens, cookie values, user claims, and callback and logout query strings from OIDC diagnostics.
 - Standard alert descriptions have higher text contrast.
