@@ -55,6 +55,17 @@ async fn main() -> Result<()> {
         }
     }
     let example_count = stage_site(&site, &output, &mut tx).await?;
+    // Publish the exact sample schema and rows used by the copyable reference queries.
+    let migrations = site.join("sqlpage/migrations");
+    let sample_data = [
+        read(&migrations.join("78_landing_demos.sql"))?,
+        read(&migrations.join("84_component_examples.sql"))?,
+    ]
+    .join("\n");
+    fs::write(
+        output.join("examples/reference/sample-data.sql.txt"),
+        sample_data,
+    )?;
     let missing: Option<String> =
         query_scalar("SELECT group_concat(name, ', ') FROM component WHERE description = ''")
             .fetch_one(&mut *tx)

@@ -1,23 +1,16 @@
 /*
-This example shows a more sophisticated set of tabs. The tabs are centered, the active tab has a different color, and all the tabs have a custom link and icon
+Centered navigation tabs with icons
+
+Choose a tab. Its URL selects both the active tab and the query that supplies the table.
 */
-select
-    'tab' as "component",
-    TRUE as "center";
+set tab = case when $tab = 'Tasks' then 'Tasks' else 'Projects' end;
 
-select
-    'Hero' as "title",
-    '/component.sql?component=hero#component' as "link",
-    'home' as "icon",
-    'The hero component is a full-width banner with a title and an image.' as "description";
+select 'tab' as component, true as center;
+with tabs(name, icon, description) as (values ('Projects', 'folder', 'Projects in the sample workspace'), ('Tasks', 'checklist', 'Tasks in the sample workspace'))
+select name as title, name = $tab as active,
+    sqlpage.link('/reference/components/tab/02-centered-tabs-with-icons.sql', json_object('tab', name)) as link, icon, description, case when name = $tab then 'body' end as color
+from tabs;
 
-select
-    'Tab' as "title",
-    '/component.sql?component=tab#component' as "link",
-    'user' as "icon",
-    'purple' as "color";
-
-select
-    'Card' as "title",
-    '/component.sql?component=card#component' as "link",
-    'credit-card' as "icon";
+select 'table' as component;
+select name as Project from demo_projects where $tab = 'Projects' order by id;
+select task as Task from demo_tasks where $tab = 'Tasks' order by id;

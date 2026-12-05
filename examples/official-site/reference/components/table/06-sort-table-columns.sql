@@ -1,5 +1,5 @@
 /*
-Sort table columns
+Sort numbers, stock quantities and currency
 
 A table with column sorting. Sorting sorts numbers in numeric order, and strings in alphabetical order.
 

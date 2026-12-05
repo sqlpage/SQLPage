@@ -3,6 +3,7 @@ A basic example of carousel
 */
 select
     'carousel' as "component",
+    true as controls,
     'cats1' as "name",
     'Famous Database Animals' as "title";
 

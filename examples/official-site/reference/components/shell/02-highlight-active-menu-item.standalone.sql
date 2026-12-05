@@ -1,14 +1,12 @@
 /*
-Highlight an active menu item
+Highlight the current menu item
 
-This example shows how to set menu items as active in the navigation, so that they are highlighted in the nav bar.
-
-In this example you can see that two menu items are created, "Home" and "About" and the "Home" tab is marked as active.
+Choose About or Home to move the highlight.
 */
-select
-    'shell' as "component",
-    'SQLPage: SQL websites' as "title",
-    'database' as "icon",
-    '/' as "link",
-    JSON('{"title":"Home","active":true}') as "menu_item",
-    JSON('{"title":"About"}') as "menu_item";
+set page = case when $page = 'About' then 'About' else 'Home' end;
+select 'shell' as component, 'Navigation example' as title,
+    json_object('title', 'Home', 'link', '/reference/components/shell/02-highlight-active-menu-item.standalone.sql?page=Home',
+        'active', json(iif($page = 'Home', 'true', 'false'))) as menu_item,
+    json_object('title', 'About', 'link', '/reference/components/shell/02-highlight-active-menu-item.standalone.sql?page=About',
+        'active', json(iif($page = 'About', 'true', 'false'))) as menu_item;
+select 'title' as component, $page as contents;

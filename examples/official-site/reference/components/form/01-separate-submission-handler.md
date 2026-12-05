@@ -1,5 +1,7 @@
 # Handle a form submission in a separate file
 
+[Try the form and see your saved entry](/examples/reference/entries.sql). The live demo keeps one entry per browser. The two-file example below shows how to apply the same submit-and-redirect pattern to a users table.
+
 The best way to manage forms in SQLPage is to create at least two separate files:
 
  - one that will contain the form itself, and will be loaded when the user visits the page,

@@ -1,5 +1,7 @@
 # HTTP basic authentication and sessions
 
+[Try signing in and out with the sample accounts](/examples/authentication/).
+
 ### Usage with HTTP basic authentication
 
 The most basic usage of the authentication component is with the

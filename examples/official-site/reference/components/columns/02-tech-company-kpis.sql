@@ -1,38 +1,10 @@
 /*
 Tech Company KPIs Display
 */
-select
-    'columns' as "component";
-
-select
-    'Monthly Active Users' as "title",
-    '10k' as "value",
-    'blue' as "value_color",
-    4 as "size",
-    'Total active users this month, showcasing user engagement.' as "description",
-    JSON('[{"icon":"target","description":"Target: 12,000"}]') as "item",
-    '#' as "link",
-    'User Activity Overview' as "button_text",
-    'info' as "button_color";
-
-select
-    'Revenue' as "title",
-    '$49k' as "value",
-    'blue' as "value_color",
-    4 as "size",
-    'Total revenue generated this month, indicating financial performance.' as "description",
-    JSON('[{"icon":"trending-down","color":"red","description":"down from $51k last month"}]') as "item",
-    '#' as "link",
-    'Financial Dashboard' as "button_text",
-    'info' as "button_color";
-
-select
-    'Customer Satisfaction' as "title",
-    '94%' as "value",
-    'blue' as "value_color",
-    4 as "size",
-    'Percentage of satisfied customers, reflecting service quality.' as "description",
-    JSON('[{"icon":"trending-up","color":"green","description":"+ 2% this month"}]') as "item",
-    '#' as "link",
-    'Open Google Ratings' as "button_text",
-    'info' as "button_color";
+select 'columns' as component;
+select 'Active customers' as title, count(*) as value, 4 as size,
+    'Customers on an active plan' as description from customers where status = 'Active';
+select 'Revenue' as title, '$' || sum(amount) as value, 4 as size,
+    'Total sample order revenue' as description from demo_orders;
+select 'Customer satisfaction' as title, round(100.0 * avg(satisfied)) || '%' as value, 4 as size,
+    'Share of positive responses' as description from customer_feedback;

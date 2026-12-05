@@ -9,11 +9,10 @@ For smaller files, this is easier and faster to use than creating a separate SQL
 select
     'csv' as "component",
     'Download my data' as "title",
-    'people' as "filename",
+    'customers' as "filename",
     'file-download' as "icon",
     'green' as "color",
     ';' as "separator",
     TRUE as "bom";
 
-select 'Ophir' as "Forename", 'Lojkine' as "Surname", 'lovasoa' as "Pseudonym"
-union all select 'Linus', 'Torvalds', 'torvalds';
+select name as Customer, plan as Plan, seats as Seats from customers order by name;

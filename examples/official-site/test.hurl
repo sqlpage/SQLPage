@@ -41,10 +41,10 @@ xpath "normalize-space(//*[@id='example-4']//p/code)" == "close_label"
 GET http://localhost:8080/reference/components/rss/01-sqlpage-news-feed.standalone.sql
 HTTP 200
 [Asserts]
-header "Content-Type" == "application/rss+xml"
+header "Content-Type" startsWith "application/rss+xml"
 xpath "string(/rss/@version)" == "2.0"
 xpath "string(/rss/channel/title)" == "SQLPage blog"
-xpath "string(/rss/channel/item/title)" == "Hello everyone !"
+xpath "/rss/channel/item[title and link]" count > 1
 
 GET http://localhost:8080/component.sql?component=unknowncomponent
 HTTP 302

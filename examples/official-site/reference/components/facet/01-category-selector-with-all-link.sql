@@ -1,26 +1,14 @@
 /*
-A category selector with an All link
+Choose a ship class
 
-A category selector with an All link. In an application, use the selected `class` URL parameter to filter the displayed data.
+Select Galaxy to see only Galaxy-class ships. All ships clears the filter.
 */
-select 'table' as "component";
+select 'facet' as component, 'Ship class' as description,
+    '/reference/components/facet/01-category-selector-with-all-link.sql' as all_link, 'All ships' as all_title, $class is null as all_active;
 
-select 'USS Enterprise (NCC-1701)' as "name", 'Constitution' as "class"
-union all select 'USS Exeter (NCC-1672)', 'Galaxy'
-union all select 'USS Exeter (NCC-1672)', 'Constitution';
+select class as title, sqlpage.link('/reference/components/facet/01-category-selector-with-all-link.sql', json_object('class', class)) as link,
+    class = $class as active
+from (select distinct class from demo_ships) as classes order by class;
 
-select
-    'facet' as "component",
-    'Classes' as "description",
-    '/component.sql?component=facet' as "all_link",
-    'All' as "all_title",
-    FALSE as "all_active";
-
-select
-    'Constitution' as "title",
-    '/component.sql?component=facet&class=Constitution' as "link",
-    TRUE as "active";
-
-select
-    'Galaxy' as "title",
-    '/component.sql?component=facet&class=Galaxy' as "link";
+select 'table' as component;
+select name, class from demo_ships where $class is null or class = $class order by name;
