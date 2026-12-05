@@ -31,41 +31,22 @@ Each button is defined by the following properties:
 
 ### Example using all of the above
 */
-select
-    'table' as "component",
-    '/examples/show_variables.sql?action=edit&update_id={id}' as "edit_url",
-    '/examples/show_variables.sql?action=delete&delete_id={id}' as "delete_url",
-    JSON('{"name":"history","tooltip":"View Standard History","link":"/examples/show_variables.sql?action=history&standard_id={id}","icon":"history"}') as "custom_actions";
-
-select
-    'CalStd' as "name",
-    'PharmaCo' as "vendor",
-    'P1234' as "Product",
-    'T23523' as "lot number",
-    'Available' as "status",
-    '2026-10-13' as "expires on",
-    32 as "_sqlpage_id",
-    JSON('{"name":"View PDF","tooltip":"View Presentation","link":"https://sql-page.com/pgconf/2024-sqlpage-badass.pdf","icon":"file-type-pdf"}') as "_sqlpage_actions",
-    JSON('{"name":"Action","tooltip":"Set In Use","link":"/examples/show_variables.sql?action=set_in_use&standard_id=32","icon":"caret-right"}') as "_sqlpage_actions";
-
-select
-    'CalStd' as "name",
-    'PharmaCo' as "vendor",
-    'P1234' as "Product",
-    'T2352' as "lot number",
-    'In Use' as "status",
-    '2026-10-14' as "expires on",
-    33 as "_sqlpage_id",
-    JSON('{"name":"View PDF","tooltip":"View Presentation","link":"https://sql-page.com/pgconf/2024-sqlpage-badass.pdf","icon":"file-type-pdf"}') as "_sqlpage_actions",
-    JSON('{"name":"Action","tooltip":"Retire Standard","link":"/examples/show_variables.sql?action=retire&standard_id=33","icon":"test-pipe-off"}') as "_sqlpage_actions";
-
-select
-    'CalStd' as "name",
-    'PharmaCo' as "vendor",
-    'P1234' as "Product",
-    'A123' as "lot number",
-    'Discarded' as "status",
-    '2026-09-30' as "expires on",
-    31 as "_sqlpage_id",
-    JSON('{"name":"View PDF","tooltip":"View Presentation","link":"https://sql-page.com/pgconf/2024-sqlpage-badass.pdf","icon":"file-type-pdf"}') as "_sqlpage_actions",
-    JSON('{"name":"Action"}') as "_sqlpage_actions";
+set states = case when json_valid(sqlpage.cookie('docs_projects')) then sqlpage.cookie('docs_projects') else '{}' end;
+select 'table' as component,
+    '/examples/reference/record.sql?action=edit&id={id}' as edit_url,
+    '/examples/reference/record.sql?action=delete&id={id}' as delete_url,
+    json_object('name', 'Details', 'icon', 'info-circle', 'link', '/examples/reference/record.sql?id={id}') as custom_actions;
+with projects as (
+    select id, name, coalesce(json_extract($states, '$."' || id || '"'), initial_status) as status from demo_projects
+)
+select id as _sqlpage_id, name, status,
+    json_object('name', 'Reference', 'tooltip', 'View presentation', 'icon', 'file-type-pdf',
+        'link', '/pgconf/2024-sqlpage-badass.pdf') as _sqlpage_actions,
+    case status when 'Removed' then json_object('name', 'Action')
+        else json_object('name', 'Action',
+            'tooltip', case status when 'Available' then 'Start using' else 'Retire' end,
+            'icon', case status when 'Available' then 'player-play' else 'archive' end,
+            'link', '/examples/reference/record.sql?id=' || id ||
+                case status when 'Available' then '&action=use' else '&action=delete' end)
+    end as _sqlpage_actions
+from projects order by id;

@@ -20,11 +20,13 @@ select
     'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png' as "tile_source",
     '' as "attribution";
 
+with places(place, longitude, latitude) as (values ('Mvezo, Birth Place of Nelson Mandela', 28.49, -31.96))
 select
     'peace' as "icon",
     20 as "size",
     'https://en.wikipedia.org/wiki/Nelson_Mandela' as "link",
-    '{"type":"Feature", "properties": { "title":"Mvezo, Birth Place of Nelson Mandela" }, "geometry": { "type":"Point", "coordinates": [28.49, -31.96] }}' as "geojson";
+    json_object('type', 'Feature', 'properties', json_object('title', place),
+        'geometry', json_object('type', 'Point', 'coordinates', json_array(longitude, latitude))) as "geojson" from places;
 
 select
     'text' as "component",

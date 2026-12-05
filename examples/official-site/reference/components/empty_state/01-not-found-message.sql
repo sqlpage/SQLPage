@@ -1,17 +1,16 @@
 /*
-Show a not-found message
+Search the component catalog
 
-This example shows how to create a 404-style "Not Found" empty state with
- - a prominent header displaying "404",
- - a helpful description suggesting to adjust search parameters, and
- - a "Search again" button with a search icon that links back to the search page.
+Try “chart” for a match or “spaceship” for an empty result.
 */
-select
-    'empty_state' as "component",
-    'No results found' as "title",
-    '404' as "header",
-    'Try adjusting your search or filter to find what you''re looking for.' as "description",
-    'Search again' as "link_text",
-    'search' as "link_icon",
-    '#not-found' as "link",
-    'not-found' as "id";
+set search = coalesce($search, 'spaceship');
+
+select 'form' as component, 'GET' as method, '/reference/components/empty_state/01-not-found-message.sql' as action, 'Search' as validate;
+select 'search' as name, 'Component name' as label, $search as value;
+
+select 'empty_state' as component, 'No results found' as title,
+    'Try searching for chart or form.' as description, 'Search again' as link_text,
+    '/reference/components/empty_state/01-not-found-message.sql?search=' as link, 'search' as link_icon
+where not exists (select 1 from component where instr(name, lower($search)) > 0);
+select 'list' as component, 'Matching components' as title where exists (select 1 from component where instr(name, lower($search)) > 0);
+select name as title, '/component.sql?component=' || name as link from component where instr(name, lower($search)) > 0 order by name;

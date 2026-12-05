@@ -27,6 +27,8 @@ select
     TRUE as "labels",
     FALSE as "show_legend";
 
-select '30 days' as "label", 100 as "value", 'red' as "color"
-union all select '60 days', 200, 'orange'
-union all select '90 days', 300, 'green';
+with accounts(days_remaining) as (values (7), (15), (22), (45), (88)),
+windows as (select ((days_remaining + 29) / 30) * 30 as days from accounts)
+select days || ' days' as label, count(*) as value,
+    case days when 30 then 'red' when 60 then 'orange' else 'green' end as color
+from windows group by days order by days;

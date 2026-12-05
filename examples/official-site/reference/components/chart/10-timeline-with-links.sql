@@ -19,7 +19,7 @@ select
     'Operations' as "label",
     '2021-12-29' as "value",
     '2022-01-02' as "value",
-    '/examples/chart.sql?phase=1' as "link";
+    '/reference/components/chart/10-timeline-with-links.sql?phase=1' as "link";
 
 select
     'Phase 2' as "series",
@@ -32,3 +32,6 @@ select
     'Maintenance' as "label",
     '2022-01-01' as "value",
     '2022-01-03' as "value";
+
+select 'text' as component, 'Phase 1: Operations' as title,
+    'Prepare the release and verify the backup before Phase 2 starts.' as contents where $phase = '1';

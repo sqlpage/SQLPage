@@ -1,36 +1,11 @@
 /*
 A progress indicator with custom color, auto-generated step numbers, icons, and description tooltips
+
+Follow a link to see how the current location changes.
 */
-select
-    'steps' as "component",
-    TRUE as "counter",
-    'purple' as "color";
-
-select
-    'Registration form' as "title",
-    'forms' as "icon",
-    'https://github.com/sqlpage/SQLPage' as "link",
-    'Initial account data creation.' as "description";
-
-select
-    'Email confirmation' as "title",
-    'mail' as "icon",
-    'https://sql-page.com' as "link",
-    'Confirm your email by clicking on a link in a validation email.' as "description";
-
-select
-    'ID verification' as "title",
-    'Checking personal information' as "description",
-    'user' as "icon",
-    '#' as "link";
-
-select
-    'Final account approval' as "title",
-    'ophir.dev' as "description",
-    'https://ophir.dev/' as "link",
-    'eye-check' as "icon",
-    TRUE as "active";
-
-select
-    'Account creation' as "title",
-    'check' as "icon";
+set current = min(5, max(1, coalesce(cast($step as integer), 4)));
+select 'steps' as component, true as counter, 'purple' as color;
+with pages(position, name) as (values (1, 'Registration'), (2, 'Confirm email'), (3, 'Verify ID'), (4, 'Approval'), (5, 'Create account'))
+select name as title, position = cast($current as integer) as active,
+    '/reference/components/steps/02-numbered-progress-with-icons.sql?step=' || position as link, case position when 1 then 'forms' when 2 then 'mail' when 3 then 'user' when 4 then 'eye-check' else 'check' end as icon, 'Go to ' || name as description
+from pages order by position;

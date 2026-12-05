@@ -1,5 +1,7 @@
 # Sharing the shell between multiple pages
 
+[Open a page that shares its navigation with the SQL include example](/examples/reference/second-page.sql).
+
 It is common to want to share the same shell between multiple pages.
 
 #### Static menu

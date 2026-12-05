@@ -1,29 +1,15 @@
 /*
-A compact facet selector
+Choose a ship class from a dropdown
 
-Compact mode displays the facet choices in a dropdown.
+Select Galaxy to see only Galaxy-class ships. All ships clears the filter.
 */
-select 'table' as "component";
+select 'facet' as component, 'Ship class' as description,
+    '/reference/components/facet/02-compact-facet-dropdown.sql' as all_link, 'All ships' as all_title, $class is null as all_active,
+    true as compact, 'Ship class' as dropdown_title, coalesce($class, 'All ships') as selected_facet;
 
-select 'USS Enterprise (NCC-1701)' as "name", 'Constitution' as "class"
-union all select 'USS Defiant (NCC-1764)', 'Constitution'
-union all select 'USS Exeter (NCC-1672)', 'Constitution';
+select class as title, sqlpage.link('/reference/components/facet/02-compact-facet-dropdown.sql', json_object('class', class)) as link,
+    class = $class as active
+from (select distinct class from demo_ships) as classes order by class;
 
-select
-    'facet' as "component",
-    'Classes' as "description",
-    '/component.sql?component=facet' as "all_link",
-    'All' as "all_title",
-    FALSE as "all_active",
-    TRUE as "compact",
-    'Select a spaceship class' as "dropdown_title",
-    'Constitution' as "selected_facet";
-
-select
-    'Constitution' as "title",
-    '/component.sql?component=facet&class=Constitution' as "link",
-    TRUE as "active";
-
-select
-    'Galaxy' as "title",
-    '/component.sql?component=facet&class=Galaxy' as "link";
+select 'table' as component;
+select name, class from demo_ships where $class is null or class = $class order by name;

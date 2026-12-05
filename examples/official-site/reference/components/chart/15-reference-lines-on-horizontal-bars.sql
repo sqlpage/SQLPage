@@ -26,17 +26,8 @@ select
     'azure' as "color",
     TRUE as "labels";
 
-select
-    90 as "yline",
-    'full' as "label",
-    'red' as "color";
-
-select
-    'db-1' as "xline",
-    'watched' as "label",
-    'purple' as "color";
-
-select 'backup-1' as "x", 41 as "y"
-union all select 'web-2', 63
-union all select 'db-1', 88
-union all select 'web-1', 96;
+select 90 as yline, 'full' as label, 'red' as color;
+select 'db-1' as xline, 'watched' as label, 'purple' as color;
+with disks(host, used_gb, capacity_gb) as (values ('backup-1', 82, 200), ('web-2', 63, 100),
+    ('db-1', 440, 500), ('web-1', 48, 50))
+select host as x, round(100.0 * used_gb / capacity_gb) as y from disks order by y;
