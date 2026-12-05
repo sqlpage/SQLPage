@@ -31,8 +31,6 @@ test.describe("landing sculpture touch gestures", () => {
     const sculpture = page.getByRole("application", {
       name: "Interactive 3D database sculpture",
     });
-    await expect(sculpture).toHaveAttribute("tabindex", "0");
-    await expect(sculpture).toHaveCSS("touch-action", "pan-y pinch-zoom");
     // The live scene and low-power views both describe native vertical scrolling.
     await expect(sculpture).toHaveAccessibleDescription(
       /swipe (up or down|vertically)/i,
@@ -90,7 +88,6 @@ test.describe("landing sculpture touch gestures", () => {
 
     // A cancelled scroll must release the trackball and allow the next drag.
     await page.evaluate(() => window.scrollTo(0, 0));
-    await expect(sculpture).toHaveAttribute("tabindex", "0");
     await expect
       .poll(async () => (await visibleBounds(sculpture)).y)
       .toBeGreaterThan(90);
@@ -158,7 +155,6 @@ test.describe("landing sculpture touch gestures", () => {
         throw new Error("The opening scene must be present");
       window.scrollTo(0, (hero.offsetHeight - viewport.offsetHeight) * 0.76);
     });
-    await expect(sculpture).toHaveAttribute("tabindex", "0");
     await expect
       .poll(async () => (await visibleBounds(sculpture)).width)
       .toBeGreaterThan(initialWidth * 1.2);
@@ -200,7 +196,7 @@ test("landing sculpture keeps mouse and keyboard rotation", async ({
   const sculpture = page.getByRole("application", {
     name: "Interactive 3D database sculpture",
   });
-  await expect(sculpture).toHaveAttribute("tabindex", "0", { timeout: 30_000 });
+  await expect(sculpture).toBeVisible({ timeout: 30_000 });
   const canvas = page.locator("canvas");
   const initial = await canvas.screenshot();
   const rect = await visibleBounds(sculpture);

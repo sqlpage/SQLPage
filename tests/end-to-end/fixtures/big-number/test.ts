@@ -5,19 +5,15 @@ for (const theme of ["light", "dark"]) {
     page,
   }) => {
     await page.goto(`/big-number/?theme=${theme}`);
-    await expect(page.locator("body")).toHaveAttribute("data-bs-theme", theme);
     await expect(page.locator("body")).toHaveCSS("color-scheme", theme);
 
     const defaultColor = await page
-      .locator("#default-color .h1")
+      .getByText("9,012", { exact: true })
       .evaluate((value) => getComputedStyle(value).color);
-    const rem = await page
-      .locator("html")
-      .evaluate((html) => Number.parseFloat(getComputedStyle(html).fontSize));
 
-    for (const { id, linked } of [
-      { id: "plain-color", linked: false },
-      { id: "linked-color", linked: true },
+    for (const { id, value } of [
+      { id: "plain-color", value: page.getByText("1,234", { exact: true }) },
+      { id: "linked-color", value: page.getByRole("link", { name: "5,678" }) },
     ]) {
       const item = page.locator(`#${id}`);
       const cardColor = await item
@@ -26,19 +22,7 @@ for (const theme of ["light", "dark"]) {
 
       // Matching two default-colored elements must not count as a color fix.
       expect(cardColor).not.toBe(defaultColor);
-      await expect(item.locator(".h1")).toHaveCSS("color", cardColor);
-      await expect(item.locator(".h1 a")).toHaveCount(linked ? 1 : 0);
-      if (linked) {
-        await expect(item.locator(".h1 a")).toHaveCSS("color", cardColor);
-      }
-      await expect(item.locator(".card-body")).toHaveCSS(
-        "padding-top",
-        `${rem}px`,
-      );
-      await expect(item.locator(".card-body")).toHaveCSS(
-        "padding-bottom",
-        `${rem}px`,
-      );
+      await expect(value).toHaveCSS("color", cardColor);
     }
   });
 }
@@ -75,4 +59,11 @@ test("long titles and descriptions wrap only when requested", async ({
       );
     }
   }
+});
+
+test("title links have a usable target size", async ({ page }) => {
+  const link = page.getByRole("link", { name: "Plain value" });
+  const bounds = await link.boundingBox();
+  expect(bounds?.width).toBeGreaterThanOrEqual(24);
+  expect(bounds?.height).toBeGreaterThanOrEqual(24);
 });

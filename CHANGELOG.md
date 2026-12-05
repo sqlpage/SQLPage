@@ -2,7 +2,39 @@
 
 ## unreleased
 
+- A table row action without a link leaves its cell empty. ([#1709](https://github.com/sqlpage/SQLPage/pull/1709))
+- SQLPage reports syntax errors before running any statements in the affected SQL file. ([#1706](https://github.com/sqlpage/SQLPage/discussions/1706))
+- OIDC logs focus on configuration and failures. SQLPage omits tokens, cookie values, user claims, and callback and logout query strings from OIDC diagnostics.
+- Standard alert descriptions have higher text contrast.
+- An `alert` without `color` uses the info color again, and its `role` attribute no longer starts with a space. ([#1697](https://github.com/sqlpage/SQLPage/issues/1697))
+- New `create_new_text` and `no_results_text` properties on `select` fields translate the dropdown texts "Add …" and "No results found". The row that creates a new value is now announced by screen readers when it is the active option. ([#1699](https://github.com/sqlpage/SQLPage/issues/1699))
+- The `table` component can fetch and display HTML fragments in selected columns using `embed`.
+- New `navbar_toggle_label` property on the `shell` and `close_label` property on the `alert` component, to translate the accessible names of the menu toggle button and of the alert close button. ([#1632](https://github.com/sqlpage/SQLPage/issues/1632))
+- Charts with `time` enabled now show both occurrences of the repeated local hour when daylight saving time ends.
+- Components can use 293 new icon names, including `chart-gantt`, `brain-ai`, and `home-pin`. If you use `align-justified`, change it to `align-left-justified`.
+- `sqlpage.send_mail` preserves quoted local parts in email addresses and handles SMTP replies and message bodies more safely, including when using STARTTLS.
+- The built-in web server rejects more malformed or ambiguous HTTP/1 requests. Check that custom clients and reverse proxies send a valid `Host` and at most one `Content-Type` header.
+- SQLPage's bundled TLS trust store no longer includes six roots, including DigiCert Trusted Root G4. This can affect outbound HTTPS, SMTP, and database connections that rely on those bundled roots. Services that still rely on a removed root need an updated certificate chain.
+- SQLite query results preserve the full 64-bit range of `INTEGER` values. ([#1636](https://github.com/sqlpage/SQLPage/issues/1636))
+- Big number title links have a larger target for touch and pointer users.
+- Carousel slide indicators and pagination arrows now have accessible names. Keyboard users can activate carousel arrows and enabled pagination links. Screen readers announce the current page.
+- The carousel's `delay` parameter controls the interval between automatically changing slides.
+- Button, card, carousel, and login images accept alternative text. Embedded card frames use their own title or the card title.
+- Inline links are underlined so they stand out without relying on color. The documentation search button has a clear accessible name separate from its shortcut hint.
+- Disabled buttons expose their state to assistive technology and cannot be activated.
+- Tracking blocks without links now expose their titles to screen readers.
+- The `shell` sidebar now uses `navbar_title` and preserves the colors of the supplied logo in dark mode.
+- Keyboard users no longer encounter empty home links in the `shell` navigation. Logo-only home links have an accessible name.
+- Chart export menus, tooltips, and series colors now follow the theme surrounding each chart, including in custom shells. Chart labels on colored marks have a contrasting outline that carries over to SVG downloads.
+- Map marker popups follow the surrounding theme so their titles and links stay readable. Map attribution links are underlined.
+- Each `login` component’s labels target its own fields. Set `false AS autofocus` to keep the username field from taking focus when the page opens.
+- JSON `shell` menu items with a link are now links in the accessibility tree instead of being announced as buttons; only submenu toggles keep `role="button"`.
+- The new [`status_bar` component](https://sql-page.com/component.sql?component=status_bar) displays short status messages and links along the bottom of the screen or inline with page content.
+- A file input with `multiple` now keeps every selected file, instead of only the last one. The new [`sqlpage.persist_uploaded_files`](https://sql-page.com/functions.sql?function=persist_uploaded_files) function saves them all and returns a JSON array with the `path`, original `name`, `mime_type` and `size` of each file.
 - Set `wrap` on a `big_number` component to show long titles and descriptions across multiple lines.
+- Inline icons now align with their labels in components such as tabs and steps.
+- Keyboard users can now Tab to a dismissible alert’s Close button and press Enter or Space to dismiss it. ([#1612](https://github.com/sqlpage/SQLPage/issues/1612))
+- The search field of the `shell` now uses `search_placeholder` as its accessible name, so screen readers announce the customized text instead of the fixed English "Search". ([#1628](https://github.com/sqlpage/SQLPage/issues/1628))
 
 - Modals can set a header `color`, and `visible` opens that dialog once when the page loads. The page address stays unchanged, and closing it does not open it again when later content loads.
 

@@ -16,6 +16,10 @@ include = [
     "/frontend/dist",
 ]
 
+[[example]]
+name = "build-site"
+path = "scripts/official-site/main.rs"
+
 [lints.rust]
 elided_lifetimes_in_paths = "deny"
 unreachable_pub = "deny"
@@ -37,7 +41,7 @@ panic = "abort"
 codegen-units = 2
 
 [dependencies]
-sqlx = { package = "sqlx-core-oldapi", version = "0.6.59", default-features = false, features = [
+sqlx = { package = "sqlx-core-oldapi", version = "0.6.60", default-features = false, features = [
     "any",
     "runtime-tokio-rustls",
     "migrate",
@@ -147,6 +151,7 @@ lambda-web = [
 ]
 
 [dev-dependencies]
+walkdir = "2"
 actix-http = "3"
 tempfile = "3"
 tokio = { version = "1", features = ["rt", "time", "test-util"] }

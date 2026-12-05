@@ -1,3 +1,43 @@
+{{!--
+Display a sign-in form for a username and password.
+
+Customize the input icons, password reset link, title, logo, and submit button. Add a remember-me checkbox if the application maintains the user's session with a cookie.
+
+Use the destination page to check the submitted credentials with [`authentication`](component.sql?component=authentication) and set a session cookie with [`cookie`](component.sql?component=cookie).
+
+A few things to know :
+- The form uses the POST method to transmit information to the destination page,
+- The user's username and password are entered into fields with the names `username` and `password`,
+- To obtain the values of username and password, you must use the variables `:username` and `:password`,
+- When you set the `remember_me_text` property, the variable `:remember` becomes available after form submission to check if the user checked the "remember me" checkbox.
+
+## Top-level parameters
+
+ - **password** (TEXT, required): Label and placeholder for the password field.
+ - **username** (TEXT, required): Label and placeholder for the user account identifier text field.
+ - **action** (TEXT): An optional link to a target page that will handle the results of the form.
+ - **autofocus** (BOOLEAN): Focus the username field when the page opens. Defaults to true. Set to false when the form is one part of a larger page.
+ - **class** (TEXT)
+ - **enctype** (TEXT): Form data encoding.
+ - **error_message** (TEXT): An error message to display above the form, typically shown after a failed login attempt.
+ - **error_message_md** (TEXT): A markdown error message to display above the form, typically shown after a failed login attempt.
+ - **footer** (TEXT): A text placed at the bottom of the authentication form. If both footer and footer_md are specified, footer takes precedence.
+ - **footer_md** (TEXT): A markdown text placed at the bottom of the authentication form. Useful for creating links to other pages (creating a new account, contacting technical support, etc.).
+ - **forgot_password_link** (TEXT): The link to the page allowing the user to reset their password.
+ - **forgot_password_text** (TEXT): A text for the link allowing the user to reset their password. If the text is empty, the link is not displayed.
+ - **id** (TEXT)
+ - **image** (URL): The URL of an centered image displayed before the title.
+ - **image_alt** (TEXT): Alternative text for an informative login image. Leave empty if decorative.
+ - **password_icon** (ICON): Icon to display on the left side of the input field, on the same line.
+ - **remember_me_text** (TEXT): A text for the option allowing the user to request the preservation of their identity. If the text is empty, the option is not displayed.
+ - **title** (TEXT): Title of the authentication form.
+ - **username_icon** (ICON): Icon to display on the left side of the input field, on the same line.
+ - **validate** (TEXT): The text to display in the button at the bottom of the form that submits the values.
+ - **validate_color** (COLOR): The color of the button at the bottom of the form that submits the values. Omit this property to use the default color.
+ - **validate_outline** (COLOR): A color to outline the validation button.
+ - **validate_shape** (TEXT): The shape of the validation button.
+ - **validate_size** (TEXT): The size of the validation button.
+--}}
 <div class="container" {{class}}>
     <div class="row d-flex justify-content-center">
         <div class="col-md-6">
@@ -14,7 +54,7 @@
             >
                 {{#if image}}
                     <div class="form-group d-flex justify-content-center align-items-center mb-2">
-                        <img src="{{image}}"/>
+                        <img src="{{image}}" alt="{{image_alt}}"/>
                     </div>
                 {{/if}}
                 {{#if title}}
@@ -31,23 +71,23 @@
                         </div>
                     </div>
                 {{/if}}
-                <label class="form-label" for="username">{{username}}</label>    
+                <label class="form-label" for="login-{{@component_index}}-username">{{username}}</label>
                 <div class="input-icon mb-3">
                     <span class="input-icon-addon">{{icon_img (default username_icon 'user-circle')}}</span>
-                    <input type="text" name="username" id="username" value="" class="form-control" placeholder="{{username}}" required="required" autofocus autocomplete="username"/>
+                    <input type="text" name="username" id="login-{{@component_index}}-username" value="" class="form-control" placeholder="{{username}}" required="required" {{#if (default autofocus true)}}autofocus{{/if}} autocomplete="username"/>
                 </div>
-                <label class="form-label" for="password">{{password}}
+                <label class="form-label" for="login-{{@component_index}}-password">{{password}}
                     {{#if forgot_password_text}}
                         <span class="form-label-description"><a href="{{forgot_password_link}}">{{forgot_password_text}}</a></span> 
                     {{/if}}
                 </label>
                 <div class="input-icon mb-3">
                     <span class="input-icon-addon">{{~icon_img (default password_icon 'key')~}}</span>
-                    <input type="password" name="password" id="password" value="" class="form-control" placeholder="{{password}}" required="required" autocomplete="current-password" />
+                    <input type="password" name="password" id="login-{{@component_index}}-password" value="" class="form-control" placeholder="{{password}}" required="required" autocomplete="current-password" />
                 </div>
                 {{#if remember_me_text}}
                     <label class="form-check">
-                        <input class="form-check-input" id="remember" name="remember" type="checkbox" />
+                        <input class="form-check-input" id="login-{{@component_index}}-remember" name="remember" type="checkbox" />
                         <span class="form-check-label">{{remember_me_text}}</span>
                     </label>   
                 {{/if}}

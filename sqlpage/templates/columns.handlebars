@@ -1,4 +1,25 @@
-<div class="row row-cards d-flex align-items-stretch justify-content-center my-3">
+{{!--
+Compare plans, features, or options in side-by-side cards.
+
+Use one row per plan, feature, or metric to compare them side by side. For a dashboard of values with trends and progress bars, see [`big_number`](?component=big_number).
+
+## Row-level parameters
+
+ - **button_color** (TEXT): Optional color for the button.
+ - **button_text** (TEXT): Text for the button.
+ - **description** (TEXT): A brief description of the item.
+ - **description_md** (TEXT): A brief description of the item, formatted using markdown.
+ - **icon** (ICON): Optional icon to display in a ribbon.
+ - **icon_color** (TEXT): Color for the icon in the ribbon.
+ - **item** (JSON): A list of bullet points associated with the columns, represented either as text, or as a json object with "icon", "color", and "description" or "description_md" fields.
+ - **link** (TEXT): A link associated with the item.
+ - **size** (INTEGER): Width on a 12-column grid on larger screens. For three equal columns, return three rows with `size` set to 4.
+ - **small_text** (TEXT): Optional small text to display after the value.
+ - **target** (TEXT): Optional target for the button. Set to "_blank" to open links in a new tab.
+ - **title** (TEXT): The title or label for the item.
+ - **value** (TEXT): The value associated with the item.
+ - **value_color** (TEXT): Color for the value text.
+--}}<div class="row row-cards d-flex align-items-stretch justify-content-center my-3">
     {{#each_row}}
   <div class="col-sm-6 col-lg-{{default size 3}} d-flex">
     <div class="card card-md flex-fill d-flex flex-column">

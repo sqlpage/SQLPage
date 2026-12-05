@@ -4,12 +4,71 @@ The SQLPage website is of course built with SQLPage !
 
 Things that you may be interested to look at:
  - The [custom component we use for our stylish home page](./sqlpage/templates/landing-page.handlebars)
- - The [migrations](./sqlpage/migrations) that populate the database with the documentation for all components
+ - How to [document a component and add examples](#component-reference)
  - The [advanced multistep form example](./examples/multistep-form/)
 
 It is hosted as a simple Docker container on [sql-page.com](https://sql-page.com).
 
 Feel free to [open a pull request](https://github.com/lovasoa/sqlpage/pulls) if you would like to add or change anything !
+
+## Preview and deployment
+
+Run `npm ci --ignore-scripts` from the repository root, then `npm run site`.
+The preview uses the same build as CI and deployment. Rerun the command after editing the site.
+
+After `npm run build`, run `npm run site:build` to prepare the site under
+`target/official-site/`.
+Run SQLPage from that directory, or run
+`docker compose -f examples/official-site/docker-compose.yml up --build` from
+the repository root. Demo login sessions survive a server restart and reset when the site is rebuilt.
+
+Add `theme=light` or `theme=dark` to a component reference URL to preview its
+live examples using SQLPage's stock theme. For example, visit
+`/component.sql?component=form&theme=light`.
+
+## Component reference
+
+Document Handlebars component parameters in the first comment of `sqlpage/templates/<component>.handlebars`. Start with a short summary paragraph, then give the complete overview, followed by `## Top-level parameters` and `## Row-level parameters`. Omit empty sections. For the nine components implemented in Rust, put the overview and parameter list in that component's `README.md` under `reference/components/` using the same structure.
+
+```handlebars
+{{!--
+Display source code with syntax highlighting.
+
+The code component renders text as escaped, highlighted source.
+
+## Top-level parameters
+
+ - **id** (TEXT)
+ - **class** (TEXT)
+
+## Row-level parameters
+
+ - **contents** (TEXT, required): A block of source code.
+ - **language** (TEXT): Language used for syntax highlighting.
+--}}
+```
+
+Parameters are optional by default. Add `, required` after the type for a required parameter. The standard `id` and `class` parameters inherit their HTML descriptions. Give them a description when their behavior differs.
+
+Put each component's examples in its directory under `reference/components/`. Set its icon, category, and the version that introduced it in `sqlpage/migrations/82_reference_catalog.sql`.
+
+Name each example with a zero-padded number and a short, hyphenated title. Keep its number when editing so links such as `#example-2` remain stable. A runnable example's file path is also its direct URL.
+
+- **[`code/01-display-html-source.sql`](reference/components/code/01-display-html-source.sql)** runs inline. Start with a block comment containing a title and optional Markdown. The SQL after the comment supplies the copyable source, preview, and direct URL.
+- **[`shell/01-dark-shell-with-navigation-menus.standalone.sql`](reference/components/shell/01-dark-shell-with-navigation-menus.standalone.sql)** runs only when its direct URL is opened. Use this form when the example controls the page shell or HTTP response.
+- **[`form/01-separate-submission-handler.md`](reference/components/form/01-separate-submission-handler.md)** displays a walkthrough. Start with a `# Title` and use fenced code blocks for SQL that needs an application database, changes state, or spans multiple files.
+
+```sql
+/*
+Show HTML source
+*/
+select 'code' as component;
+select 'html' as language, '<h1>Hello</h1>' as contents;
+```
+
+Run `npm run site:test` to build the site, check its search index and published SQL, and run the documentation parser tests. Run `npm run site` to preview the site.
+
+## Landing page
 
 The home page is rendered by `index.sql` and the `landing-page` custom template.
 Its styles, ES modules, model, lighting map, and static preview are under
@@ -49,7 +108,7 @@ then stays at each section's `data-scene-stop` page anchor while rotating. Later
 handoffs fade between anchors without interpolating position. Anchor measurements
 refresh after content and viewport changes, including iframe resizing.
 
-Scene modules use pinned Three.js 0.186.1 ES modules from jsDelivr. Keep their core
+Scene modules use pinned Three.js 0.187.0 ES modules from jsDelivr. Keep their core
 module URLs identical when upgrading. Shaders are ordinary `.glsl` files in
 `js/scene/shaders/`, fetched relative to `shader-sources.js`; successful loads are
 shared, while failed loads can be retried. The model, lighting map, and static

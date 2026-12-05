@@ -1,5 +1,28 @@
-<div {{~#if id}} id="{{id}}" {{/if}} class="alert alert-{{default color " info"}} {{class}} {{~#if dismissible}}
-  alert-dismissible{{/if~}} {{~#if important}} alert-important{{/if~}} " role=" alert">
+{{!--
+Draw attention to a message with a color and an icon.
+
+## Top-level parameters
+
+ - **title** (TEXT, required): Title of the alert message.
+ - **class** (TEXT)
+ - **close_label** (TEXT): Accessible name of the close button of a dismissible alert, which screen readers announce. The default is "Close".
+ - **color** (COLOR): The color theme for the alert message. The default is `info`.
+ - **description** (TEXT): Detailed description or content of the alert message.
+ - **description_md** (TEXT): Detailed description or content of the alert message, in Markdown format, allowing you to use rich text formatting, including `**bold**` and `*italic*` text.
+ - **dismissible** (BOOLEAN): Whether the user can close the alert message.
+ - **icon** (TEXT): Icon name (from tabler-icons.io) to display next to the alert message.
+ - **id** (TEXT)
+ - **important** (BOOLEAN): Set this to TRUE to make the alert message more prominent.
+ - **link** (URL): A URL to link to from the alert message.
+ - **link_text** (TEXT): Customize the text of the link in the alert message. The default is "Ok".
+
+## Row-level parameters
+
+ - **color** (COLOR): Customize the color of the link.
+ - **link** (URL): A URL to link to from the alert message.
+ - **title** (TEXT): Customize the text of the link in the alert message. The default is "Ok".
+--}}<div {{~#if id}} id="{{id}}" {{/if}} class="alert alert-{{default color "info"}} {{class}} {{~#if dismissible}}
+  alert-dismissible{{/if~}} {{~#if important}} alert-important{{/if~}} " role="alert">
 
   {{~#if icon~}}
   <div class="icon alert-icon">
@@ -36,6 +59,6 @@
   </div>
 
   {{~#if dismissible~}}
-  <a class="btn-close" data-bs-dismiss="alert" aria-label="close"></a>
+  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{default close_label 'Close'}}"></button>
   {{~/if~}}
 </div>

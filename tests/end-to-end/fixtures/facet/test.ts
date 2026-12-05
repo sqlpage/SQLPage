@@ -1,6 +1,6 @@
 import { expect, test } from "../../fixture.ts";
 
-test("fragment dropdown keeps one Bootstrap instance after repeated events", async ({
+test("fragment dropdown opens and closes once per click after repeated events", async ({
   page,
 }) => {
   await page
@@ -9,11 +9,10 @@ test("fragment dropdown keeps one Bootstrap instance after repeated events", asy
   await page.evaluate(() =>
     document.dispatchEvent(new CustomEvent("fragment-loaded")),
   );
-  const toggle = page
-    .locator('[data-bs-toggle="dropdown"]')
-    .filter({ hasText: "Constitution" });
+  const toggle = page.getByRole("button", { name: "Constitution" });
+  const choice = page.getByRole("link", { name: "One", exact: true });
   await toggle.click();
-  await expect(page.locator(".dropdown-menu.show")).toBeVisible();
+  await expect(choice).toBeVisible();
   await toggle.click();
-  await expect(page.locator(".dropdown-menu.show")).toHaveCount(0);
+  await expect(choice).toBeHidden();
 });

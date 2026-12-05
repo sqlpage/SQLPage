@@ -9,6 +9,13 @@ SQLPage templates are handlebars[^1] files that are used to render the results o
 SQLPage comes with a set of default[^2] components that you can use without having to write any code.
 These are documented on https://sql-page.com/components.sql
 
+Start each built-in template with a Handlebars comment. Its first paragraph is
+the component's summary in the reference catalog. Add usage notes below it,
+then list parameters under `## Top-level parameters` and `## Row-level parameters`.
+Omit sections for levels with no parameters.
+
+See the [component reference authoring guide](../../examples/official-site/README.md#component-reference) for parameter and example formats.
+
 ## Custom components
 
 You can [write your own component templates](https://sql-page.com/custom_components.sql)

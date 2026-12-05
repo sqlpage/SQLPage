@@ -156,7 +156,9 @@ When deploying to production:
 - **Provider Discovery**: If SQLPage fails to discover your provider's configuration, verify the `oidc_issuer_url` is correct and accessible by loading `{oidc_issuer_url}/.well-known/openid-configuration` in your browser.
 
 ### Debugging Tips
-- Check SQLPage's logs for detailed error messages. You can enable verbose logging with the `RUST_LOG=trace` environment variable.
+- On startup, SQLPage logs the callback URL to register and whether the provider advertises a logout endpoint.
+- Look for warnings when a login reaches the retry limit or when a provider metadata refresh fails and SQLPage keeps using cached signing keys.
+- To see individual attempts and provider response times, temporarily run SQLPage with `RUST_LOG=info,sqlpage::webserver::oidc=trace`. SQLPage's OIDC diagnostics omit tokens, session cookies, and user claims. SQLPage also omits callback and logout query strings from request traces. Check your reverse proxy's logs separately.
 - Verify your OIDC provider's logs for authentication attempts
 - In production, confirm your domain name matches exactly in both the OIDC provider settings and `sqlpage.json`
 - If [using a reverse proxy](/your-first-sql-website/nginx.sql), ensure it's properly configured to handle the OIDC callback path.

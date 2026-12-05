@@ -3,6 +3,10 @@
   --tblr-navbar-color: rgba(var(--tblr-body-color-rgb), 0.8);
 }
 
+.alert-description {
+  color: var(--tblr-body-color);
+}
+
 [data-bs-theme="dark"] .alert:not(.alert-important) {
   /* See https://github.com/tabler/tabler/issues/1607 */
   background-color: var(--tblr-bg-surface);
@@ -50,12 +54,6 @@ code {
   font-size: 100%;
 }
 
-.apexcharts-text,
-.apexcharts-datalabel {
-  fill: var(--tblr-body-color);
-  font-weight: var(--tblr-body-font-weight);
-}
-
 .apexcharts-tooltip .apexcharts-tooltip-title {
   color: inherit;
 }
@@ -65,19 +63,23 @@ code {
   text-decoration: underline;
 }
 
+.apexcharts-theme-dark .apexcharts-menu-item:focus-visible {
+  background-color: var(--apx-menu-hover);
+}
+
 .apexcharts-canvas:has(.apexcharts-tooltip.apexcharts-active a)
   .apexcharts-svg {
   cursor: pointer;
 }
 
 /** table **/
-.table-freeze-headers thead {
+.table-freeze-headers > table > thead {
   position: sticky;
   top: 0;
   z-index: 2;
 }
 
-.table-freeze-footers tfoot {
+.table-freeze-footers > table > tfoot {
   position: sticky;
   bottom: 0;
   z-index: 2;
@@ -91,13 +93,13 @@ code {
   max-height: 50vh;
 }
 
-.table-freeze-columns th:first-child {
+.table-freeze-columns > table > thead > tr > th:first-child {
   position: sticky;
   left: 0;
   z-index: 2;
 }
 
-.table-freeze-columns td:first-child {
+.table-freeze-columns > table > :is(tbody, tfoot) > tr > td:first-child {
   position: sticky;
   left: 0;
   background: var(--tblr-bg-surface-secondary);
@@ -105,7 +107,7 @@ code {
 }
 
 /* Prevent the fixed headers from hiding the selected target row */
-.table-freeze-headers tr[id] {
+.table-freeze-headers > table > :is(tbody, tfoot) > tr[id] {
   scroll-margin-top: 2.1rem;
 }
 
@@ -130,6 +132,31 @@ li p {
 .leaflet-container {
   /* biome-ignore lint/complexity/noImportantStyles: leaflet's stylesheet is injected after this one, at the same specificity */
   background: var(--tblr-active-bg) !important;
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  text-decoration: underline;
+}
+
+.leaflet-container :is(.leaflet-popup-content-wrapper, .leaflet-popup-tip) {
+  background: var(--tblr-bg-surface);
+  color: var(--tblr-body-color);
+}
+
+.leaflet-container .leaflet-popup-content a {
+  color: var(--tblr-link-color);
+}
+
+.leaflet-container .leaflet-popup-content a:hover {
+  color: var(--tblr-link-hover-color);
+}
+
+.leaflet-container .leaflet-popup a.leaflet-popup-close-button {
+  color: var(--tblr-secondary-color);
+}
+
+.leaflet-container .leaflet-popup a.leaflet-popup-close-button:hover {
+  color: var(--tblr-body-color);
 }
 
 /*
@@ -206,5 +233,12 @@ See https://github.com/tabler/tabler/issues/2404
 
 .toast-colored .toast-description a {
   color: inherit;
+  text-decoration: underline;
+}
+
+/* Keep inline prose links identifiable without relying on color. */
+:is(p, .markdown li, .remove-bottom-margin li) > a:not([class]),
+.form-hint a,
+.form-label-description a {
   text-decoration: underline;
 }

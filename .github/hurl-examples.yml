@@ -63,6 +63,14 @@ all_examples:
   - 'src/app_config.rs'
   - 'src/webserver/database/connect.rs'
 
+# Follow a monthly CSV report from a SQLPage table into ODBC detail rows.
+'examples/duckdb-reporting':
+  - 'src/app_config.rs'
+  - 'src/webserver/http_request_info.rs'
+  - 'src/webserver/request_variables.rs'
+  - 'src/webserver/database/**'
+  - 'sqlpage/templates/table.handlebars'
+
 # Create a PostgreSQL-backed page, request it, and render dynamic rows in a table.
 'examples/SQLPage developer user interface':
   - 'src/filesystem.rs'
@@ -80,6 +88,13 @@ all_examples:
   - 'src/webserver/database/sql/**'
   - 'src/webserver/database/execute_queries.rs'
   - 'src/webserver/database/sql_to_json.rs'
+  - 'sqlpage/templates/form.handlebars'
+
+# Round-trip SQL Server JSON multi-selects and recover after a failed write.
+'examples/microsoft sql server advanced forms':
+  - 'src/webserver/http_request_info.rs'
+  - 'src/webserver/request_variables.rs'
+  - 'src/webserver/database/**'
   - 'sqlpage/templates/form.handlebars'
 
 # A real cookie jar round-trips an encoded space and removes it from a subfolder.

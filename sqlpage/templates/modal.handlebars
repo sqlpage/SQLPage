@@ -1,3 +1,32 @@
+{{!--
+Open a dialog over the page for details, forms, or media.
+
+Modals are closed by default. Open one from a button or link targeting its ID.
+
+## Top-level parameters
+
+ - **id** (TEXT, required): ID attribute added to the container in HTML. It can be used to target this item through css or for displaying this item.
+ - **title** (TEXT, required): Description of the modal box.
+ - **allow** (TEXT): For embedded content, this attribute specifies the features or permissions that can be used.
+ - **class** (TEXT): Class attribute added to the container in HTML. It can be used to apply custom styling to this item through css.
+ - **close** (TEXT): The text to display in the Close button.
+ - **close_label** (TEXT): The same as `close`. Use it on databases where `close` is a reserved word, such as SQL Server.
+ - **color** (COLOR): Optional Tabler color for the modal header. The header uses that background and the same contrasting foreground as a colored toast, with white mapped to the light foreground. The body and footer stay as they are.
+ - **embed** (TEXT): Embed remote content in an iframe.
+ - **embed_mode** (TEXT): Use "iframe" to display embedded content within an iframe.
+ - **height** (INTEGER): Height of the modal content, in pixels. Overflow content scrolls.
+ - **large** (BOOLEAN): Indicates that the modal box has an increased width.
+ - **sandbox** (TEXT): For embedded content, this attribute specifies the security restrictions on the loaded content.
+ - **scrollable** (BOOLEAN): Create a scrollable modal that allows scroll the modal body.
+ - **small** (BOOLEAN): Indicates that the modal box has a reduced width.
+ - **style** (TEXT): Applies CSS styles to the embedded content.
+ - **visible** (BOOLEAN): Opens this modal once on load when true, without an inline script and without changing the URL hash. If several modals set this, only the last one opens. A URL hash that names a different modal takes precedence.
+
+## Row-level parameters
+
+ - **contents** (TEXT): A paragraph of text to display, without any formatting, without having to make additional queries.
+ - **contents_md** (TEXT): Rich text in the markdown format. Among others, this allows you to write bold text using `**bold**`, italics using `*italics*`, and links using `[text](https://example.com)`.
+--}}
 <div class="modal {{~#if class}} {{class}}{{/if~}}"
     id="{{id}}"
     tabindex="-1"
@@ -12,10 +41,10 @@
             <div class="modal-body">
                 <div class="card bg-transparent border-0{{#if height}} overflow-auto{{/if}}"
                     {{~#if height}} style="height: {{height}}px"{{/if~}}
-                    {{~#if (and embed (ne embed_mode "iframe"))}} data-pre-init="card" data-embed="{{embed}}"{{/if ~}}
+                    {{~#if (and embed (ne embed_mode "iframe"))}} data-pre-init="embed" data-embed="{{embed}}"{{/if ~}}
                 >
                     <div class="card-body p-0">
-                        <div class="card-content remove-bottom-margin"></div>
+                        <div class="card-content remove-bottom-margin"{{#if (and embed (ne embed_mode "iframe"))}} data-embed-content{{/if}}></div>
                         {{~#if embed ~}}
                             {{~#if (eq embed_mode "iframe")}}
                                 <iframe src="{{embed}}" 
@@ -27,7 +56,7 @@
                                 >
                                 </iframe>
                             {{~else~}}
-                                <div class="d-flex justify-content-center h-100 align-items-center card-loading-placeholder">
+                                <div class="d-flex justify-content-center h-100 align-items-center card-loading-placeholder" data-embed-loading>
                                     <div class="spinner-border" role="status" style="width: 3rem; height: 3rem;">
                                         <span class="visually-hidden">Loading...</span>
                                     </div>

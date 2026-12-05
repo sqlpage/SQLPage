@@ -1,0 +1,20 @@
+{
+  "healthchecks": {
+    "web": [
+      {
+        "type": "startup",
+        "name": "Homepage",
+        "port": 8080,
+        "path": "/",
+        "content": "/assets/landing/js/main.js"
+      },
+      {
+        "type": "startup",
+        "name": "Example projects",
+        "port": 8080,
+        "path": "/examples/",
+        "content": "Developer UI"
+      }
+    ]
+  }
+}

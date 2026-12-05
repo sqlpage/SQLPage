@@ -1,3 +1,54 @@
+{{!--
+Turn query results into a sortable, searchable table.
+
+Unlike most others, this component does not have a fixed set of item properties, any property that is used will be rendered directly as a column in the table.
+Tables can contain rich text, including images, links, and icons. Table rows can be styled with a background color, and the table can be made striped, hoverable, and bordered.
+
+Advanced users can apply custom styles to table columns using a CSS class with the same name as the column, and to table rows using the `_sqlpage_css_class` property.
+
+## Top-level parameters
+
+ - **align_center** (TEXT): Name of a column the contents of which should be center-aligned. This argument can be repeated multiple times to align multiple columns to the center.
+ - **align_right** (TEXT): Name of a column the contents of which should be right-aligned. This argument can be repeated multiple times to align multiple columns to the right. Introduced in v0.15.0.
+ - **border** (BOOLEAN): Whether to draw borders on all sides of the table and cells.
+ - **class** (TEXT)
+ - **currency** (TEXT): The ISO 4217 currency code (e.g., USD, EUR, GBP, etc.) to use when formatting monetary values.
+ - **custom_actions** (JSON): If set, a column of custom action buttons will be added to each row. The value of this property should be a JSON array of objects, each object defining a button with the following properties: `name` (the text to display on the button), `icon` (the tabler icon name or image link to display on the button), `link` (the URL to navigate to when the button is clicked, possibly containing the `{id}` placeholder that will be replaced by the value of the `_sqlpage_id` property for that row), and `tooltip` (optional text to display when hovering over the button). Added in v0.39.0
+ - **delete_url** (TEXT): If set, a delete button will be added to each row. The value of this property should be a URL, possibly containing the `{id}` placeholder that will be replaced by the value of the `_sqlpage_id` property for that row. Clicking the delete button will take the user to that URL. Added in v0.39.0
+ - **description** (TEXT): Description of the table contents. Helps users with screen readers to find a table and understand what it’s about.
+ - **edit_url** (TEXT): If set, an edit button will be added to each row. The value of this property should be a URL, possibly containing the `{id}` placeholder that will be replaced by the value of the `_sqlpage_id` property for that row. Clicking the edit button will take the user to that URL. Added in v0.39.0
+ - **embed** (TEXT): Name of a column whose values are URLs to HTML fragments, such as other SQLPage pages. Repeat this property to select multiple columns. The browser fetches each nonempty URL with `_sqlpage_embed=1`, which skips the SQLPage shell, and initializes any components inside the cell. Use only URLs whose HTML you trust. There is one request per populated cell. Sorting uses the original URL, and search skips embedded cells.
+ - **empty_description** (TEXT): Text to display if the table does not contain any row. Defaults to "no data".
+ - **freeze_columns** (BOOLEAN): Whether to freeze the leftmost column of the table.
+ - **freeze_footers** (BOOLEAN): Whether to freeze the footer (bottom row) of the table, only works if that row has the `_sqlpage_footer` property applied to it.
+ - **freeze_headers** (BOOLEAN): Whether to freeze the top row of the table.
+ - **hover** (BOOLEAN): Whether to enable a hover state on table rows.
+ - **icon** (TEXT): Set this to the name of a column whose content should be interpreted as a tabler icon name. Used to display icons in the table. This argument can be repeated multiple times to intepret multiple columns as icons. Introduced in v0.8.0.
+ - **id** (TEXT)
+ - **initial_search_value** (TEXT): Pre-fills the search bar used to filter the table. The user will still be able to edit the value to display table rows that will initially be filtered out.
+ - **markdown** (TEXT): Set this to the name of a column whose content should be interpreted as markdown . Used to display rich text with links in the table. This argument can be repeated multiple times to intepret multiple columns as markdown.
+ - **money** (TEXT): Name of a numeric column whose values should be displayed as currency amounts, in the currency defined by the `currency` property. This argument can be repeated multiple times.
+ - **monospace** (TEXT): Name of a column the contents of which should be displayed in monospace. This argument can be repeated multiple times to display multiple columns in monospace. Introduced in v0.32.1.
+ - **number_format_digits** (INTEGER): Maximum number of decimal digits to display for numeric values.
+ - **number_format_locale** (TEXT): A BCP 47 language tag (e.g. "de-DE", "en-IN") deciding how numbers and monetary values are formatted. Defaults to the locale of the visitor's browser.
+ - **overflow** (BOOLEAN): Whether to to let "wide" tables overflow across the right border and enable browser-based horizontal scrolling.
+ - **raw_numbers** (TEXT): Name of a column whose values are numeric, but should be displayed as raw numbers without any formatting (no thousands separators, decimal separator is always a dot). This argument can be repeated multiple times.
+ - **search** (BOOLEAN): Add a search bar at the top of the table, letting users easily filter table rows by value.
+ - **search_placeholder** (TEXT): Customizes the placeholder text shown in the search input field. Replaces the default "Search..." with text that better describes what users should search for.
+ - **small** (BOOLEAN): Whether to use compact table.
+ - **sort** (BOOLEAN): Make the columns clickable to let the user sort by the value contained in the column.
+ - **striped_columns** (BOOLEAN): Whether to add zebra-striping to any table column.
+ - **striped_rows** (BOOLEAN): Whether to add zebra-striping to any table row.
+ - **title** (TEXT): A title displayed above the table.
+
+## Row-level parameters
+
+ - **_sqlpage_actions** (JSON): Sets custom action buttons for this specific row in addition to any defined at the table level, The value of this property should be a JSON array of objects, each object defining a button with the following properties: `name` (the text to display on the button), `icon` (the tabler icon name or image link to display on the button), `link` (the URL to navigate to when the button is clicked, possibly containing the `{id}` placeholder that will be replaced by the value of the `_sqlpage_id` property for that row), and `tooltip` (optional text to display when hovering over the button). Added in v0.39.0
+ - **_sqlpage_color** (COLOR): Sets the background color of the row. Added in v0.8.0.
+ - **_sqlpage_css_class** (TEXT): For advanced users. Sets a css class on the table row. Added in v0.8.0.
+ - **_sqlpage_footer** (BOOLEAN): Sets this row as the table footer. It is recommended that this parameter is applied to the last row. Added in v0.34.0.
+ - **_sqlpage_id** (TEXT): Sets the id of the html tabler row element. Allows you to make links targeting a specific row in a table.
+--}}
 <div class="card my-2 {{class}}" {{#if overflow}}style="width: fit-content;"{{/if}} {{#if id}}id="{{id}}"{{/if}}>
     {{#if title}}
         <div class="card-header">
@@ -17,7 +68,7 @@
             >
         </div>
         {{/if}}
-        <div class="table-responsive
+        <div tabindex="0" class="table-responsive
             {{~#if freeze_columns}} table-freeze-columns text-nowrap {{/if~}}
             {{~#if freeze_headers}} table-freeze-headers text-nowrap {{/if~}}
             {{~#if freeze_footers}} table-freeze-footers text-nowrap {{/if~}}
@@ -46,7 +97,7 @@
                                     {{~#if (array_contains_case_insensitive ../../align_right @key)}} text-end {{/if~}}
                                     {{~#if (array_contains_case_insensitive ../../align_center @key)}} text-center {{/if~}}
                                 "
-                                    data-column_type="{{typeof this}}"
+                                    data-column_type="{{#if (array_contains_case_insensitive ../../embed @key)}}string{{else}}{{typeof this}}{{/if}}"
                                     {{~#if (array_contains_case_insensitive ../../raw_numbers @key)}} data-raw_number="1"{{/if~}}
                                     {{~#if (array_contains_case_insensitive ../../money @key)}} data-money="1"{{/if~}}
                                 >
@@ -80,15 +131,21 @@
                                 {{~#if (array_contains_case_insensitive ../../align_right @key)}} text-end {{/if~}}
                                 {{~#if (array_contains_case_insensitive ../../align_center @key)}} text-center {{/if~}}
                                 {{~#if (array_contains_case_insensitive ../../monospace @key)}} font-monospace {{/if~}}
-                            ">
-                                {{~#if (array_contains_case_insensitive ../../markdown @key)~}}
+                            "
+                                {{~#if (and this (array_contains_case_insensitive ../../embed @key))}} data-pre-init="embed" data-embed="{{this}}"{{/if~}}
+                            >
+                                {{~#if (array_contains_case_insensitive ../../embed @key)~}}
+                                    {{~#if this~}}
+                                        <div class="spinner-border spinner-border-sm" role="status" data-embed-loading>
+                                            <span class="visually-hidden">Loading...</span>
+                                        </div>
+                                    {{~/if~}}
+                                {{~else if (array_contains_case_insensitive ../../markdown @key)~}}
                                     {{{markdown this}}}
-                                {{~else~}}
-                                {{~#if (array_contains_case_insensitive ../../icon @key)~}}
+                                {{~else if (array_contains_case_insensitive ../../icon @key)~}}
                                     {{~icon_img this~}}
                                 {{~else~}}
                                     {{this}}
-                                {{~/if~}}
                                 {{~/if~}}
                             </td>
                             {{/if~}}
@@ -117,9 +174,11 @@
 
                             {{#each (to_array _sqlpage_actions)}}
                             <td class="align-middle _col_{{this.name}} text-center">
+                                {{#if this.link}}
                                 <a href="{{replace this.link '{id}' ../_sqlpage_id}}" class="align-middle link-secondary _col_{{this.name}}" data-action="{{this.name}}" title="{{default this.tooltip this.name}}">
                                     {{~icon_img this.icon~}}
                                 </a>
+                                {{/if}}
                             </td>
                             {{/each}}
                     </tr>

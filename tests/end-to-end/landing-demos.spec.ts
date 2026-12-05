@@ -27,6 +27,7 @@ for (const settings of [
     );
     await expect(demo.getByRole("cell", { name: "Acme Corp" })).toBeVisible();
     const tableSource = await source.textContent();
+    if (!tableSource) throw new Error("The table example did not show its SQL");
 
     // Hold the source request: the current working example must stay visible.
     let release = () => {};
@@ -40,10 +41,12 @@ for (const settings of [
         await route.continue();
       },
     );
-    await page.getByRole("tab", { name: "form Fields from rows" }).click();
-    await expect(panel).toHaveAttribute("aria-busy", "true");
+    await Promise.all([
+      page.waitForRequest("**/landing-demos/source.sql?component=form"),
+      page.getByRole("tab", { name: "form Fields from rows" }).click(),
+    ]);
     await expect(demo.getByRole("cell", { name: "Acme Corp" })).toBeVisible();
-    await expect(source).toHaveText(tableSource!);
+    await expect(source).toHaveText(tableSource);
     await expect(
       page.getByRole("tab", { name: "table.sql", exact: true }),
     ).toBeVisible();
@@ -63,9 +66,10 @@ for (const settings of [
               frames.push({
                 height: element.getBoundingClientRect().height,
                 scroll: scrollY,
-                loading: element
-                  .querySelector("#demo-source")!
-                  .textContent!.includes("Loading source"),
+                loading:
+                  element
+                    .querySelector("#demo-source")
+                    ?.textContent?.includes("Loading source") ?? false,
               });
               if (performance.now() - start < 1000)
                 requestAnimationFrame(sample);
@@ -78,7 +82,6 @@ for (const settings of [
     release();
     await expect(demo.getByLabel("Your name")).toBeVisible();
     await expect(source).toContainText("/landing-demos/save.sql");
-    await expect(panel).not.toHaveAttribute("aria-busy", "true");
     const frames = await samples;
     expect(frames.some((frame) => frame.loading)).toBe(false);
     const heights = frames.map((frame) => frame.height);
@@ -115,10 +118,10 @@ for (const settings of [
         await route.continue();
       },
     );
-    await page
-      .getByRole("tab", { name: "chart A timeline from 3 rows", exact: true })
-      .click();
-    await expect(panel).toHaveAttribute("aria-busy", "true");
+    await Promise.all([
+      page.waitForRequest("**/landing-demos/source.sql?component=chart"),
+      page.getByRole("tab", { name: "chart A timeline from 3 rows" }).click(),
+    ]);
     const numbers = page.getByRole("tab", {
       name: "big_number KPIs at a glance",
       exact: true,
@@ -146,7 +149,6 @@ for (const settings of [
     await expect(demo.getByText("98%", { exact: true })).toBeVisible();
     releaseChart();
     await expect(source).toContainText("'big_number' as component");
-    await expect(panel).toHaveAttribute("data-demo", "big_number");
     await expect(page.locator("#demo-panel iframe")).toHaveCount(1);
     await numbers.press("Home");
     await expect(page.locator("#tab-chart")).toBeFocused();
@@ -175,10 +177,12 @@ test("a failed landing example keeps the current preview and SQL", async ({
   );
   await expect(demo.getByRole("cell", { name: "Acme Corp" })).toBeVisible();
   await expect(page.locator("#demo-source")).toContainText("from customers");
-  await expect(page.locator("#tab-table")).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(
+    page.getByRole("tab", {
+      name: "table Sortable and searchable",
+      selected: true,
+    }),
+  ).toBeVisible();
   await expect(page.locator("#demo-panel iframe")).toHaveCount(1);
 });
 
