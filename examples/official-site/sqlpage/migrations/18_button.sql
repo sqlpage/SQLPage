@@ -2,7 +2,7 @@
 
 -- Component Definition
 INSERT INTO component(name, icon, description, introduced_in_version) VALUES
-    ('button', 'hand-click', 'A versatile button component do display one or multiple button links of different styles.', '0.14.0');
+    ('button', 'hand-click', 'Displays one or more buttons that follow links, download files, or submit a form.', '0.14.0');
 
 -- Inserting parameter information for the button component
 INSERT INTO parameter(component, name, description, type, top_level, optional) SELECT 'button', * FROM (VALUES
@@ -117,3 +117,6 @@ INSERT INTO example(component, description, properties) VALUES
             "image":"https://upload.wikimedia.org/wikipedia/commons/f/fa/Globe.svg"
         }]')
     );
+
+INSERT INTO parameter(component, name, description, type, top_level, optional) VALUES
+    ('button', 'image_alt', 'Alternative text for an informative button image. Leave empty if decorative or repeated by the button title.', 'TEXT', FALSE, TRUE);

@@ -11,7 +11,7 @@ VALUES
 
 To display a large number of records from a database, it is often practical to split these data into pages. The user can thus navigate from one page to another, as well as directly to the first or last page. With SQLPage, it is possible to perform these operations using the pagination component.
 
-This component offers many options, and I recommend consulting its documentation before proceeding with the rest of this tutorial.
+See the [pagination reference](/component.sql?component=pagination) for the available controls.
 
 Of course, this component only handles its display and does not implement any logic for data processing or state changes. In this tutorial, we will implement a complete example of using the pagination component with a SQLite database, but the code should work without modification (or with very little modification) with any relational database management system (RDBMS).
 
@@ -29,7 +29,7 @@ SET MAX_PAGES = 10;
 Now, we need to know the number of rows present in the table to be displayed. We can then calculate the number of pages required.
 
 ```
-SET records_count = (SELECT COUNT(*) FROM album);
+SET records_count = (SELECT COUNT(*) FROM users);
 SET pages_count = (CAST($records_count AS INTEGER) / CAST($MAX_RECORD_PER_PAGE AS INTEGER));
 ```
 
@@ -62,13 +62,14 @@ We can now read and display the data based on the active page. To do this, we si
 
 ```
 SELECT 
-    ''table'' as component
+    ''table'' as component;
 SELECT
     user_id AS id, 
     last_name AS "Last name",
     first_name AS "First name" 
 FROM
     users
+ORDER BY user_id
 LIMIT CAST($MAX_RECORD_PER_PAGE AS INTEGER)
 OFFSET (CAST($page AS INTEGER) - 1) * CAST($MAX_RECORD_PER_PAGE AS INTEGER);
 ```
@@ -146,10 +147,12 @@ The final step is to generate the page numbers based on the number of pages and 
 
 ```
 WITH RECURSIVE page_numbers AS (
-    SELECT $idx_page AS number
+    SELECT CAST($idx_page AS INTEGER) AS number
+    WHERE CAST($idx_page AS INTEGER) <= CAST($pages_count AS INTEGER)
     UNION ALL
     SELECT number + 1
     FROM page_numbers
+    WHERE number < CAST($pages_count AS INTEGER)
     LIMIT CAST($MAX_PAGES AS INTEGER)
 )
 SELECT 

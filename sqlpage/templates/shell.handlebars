@@ -101,7 +101,7 @@
                                     data-bs-auto-close="outside"
                                 {{/if~}}
                                 {{#if this.target}}target="{{this.target}}"{{/if}}
-                                role="button"
+                                {{#if this.submenu}}role="button"{{/if}}
                             >
                                 {{~#if this.image~}}
                                     <span {{~#if this.title}} class="me-1"{{/if}}>
@@ -158,7 +158,7 @@
     </ul>
     {{#if search_target}}
         <form class="d-flex" role="search" action="{{search_target}}">
-            <input class="form-control me-2" type="search" placeholder="{{default search_placeholder 'Search'}}" aria-label="Search" name="search" value="{{search_value}}">
+            <input class="form-control me-2" type="search" placeholder="{{default search_placeholder 'Search'}}" aria-label="{{default search_placeholder 'Search'}}" name="search" value="{{search_value}}">
             <button class="btn btn-outline-success" type="submit">{{default search_button 'Search'}}</button>
         </form>
     {{/if}}
@@ -166,25 +166,25 @@
 
 <body class="layout-{{#if sidebar}}fluid{{else}}{{default layout 'boxed'}}{{/if}}" {{#if theme}}data-bs-theme="{{theme}}" {{/if}}>
     <div class="page">
-        {{#if (or (or title (or icon image)) (or menu_item search_target))}}
+        {{#if (any title navbar_title icon image menu_item search_target)}}
         <header id="sqlpage_header">
         {{#if sidebar}}
         <aside class="navbar navbar-vertical navbar-expand-lg" {{#if sidebar_theme}}data-bs-theme="{{sidebar_theme}}" {{/if}}>
             <div class="container-fluid">
-                <button class="navbar-toggler collapsed" type="button" data-bs-target="#sidebar-menu" aria-controls="sidebar-menu" data-bs-toggle="collapse" aria-expanded="false" aria-label="Toggle navigation">
+                <button class="navbar-toggler collapsed" type="button" data-bs-target="#sidebar-menu" aria-controls="sidebar-menu" data-bs-toggle="collapse" aria-expanded="false" aria-label="{{default navbar_toggle_label 'Toggle navigation'}}">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <span class="navbar-brand navbar-brand-autodark d-inline ps-2 text-truncate">
-                    <a class="text-decoration-none text-body" href="{{#if link}}{{link}}{{else}}/{{/if}}">
-                        {{#if image}}
-                            <img src="{{image}}" alt="{{title}}" height="32" class="navbar-brand-image">
-                        {{/if}}
-                        {{#if icon}}
-                            {{~icon_img icon~}}
-                        {{/if}}
-                        <span class="pe-2 pe-lg-0 align-middle">{{title}}</span>
-                    </a>
-                </span>
+                {{#if (any image icon (default navbar_title title))}}
+                <a class="navbar-brand d-inline ps-2 text-truncate" href="{{#if link}}{{link}}{{else}}/{{/if}}"{{#unless (default navbar_title title)}} aria-label="{{#if title}}{{title}}{{else}}Home{{/if}}"{{/unless}}>
+                    {{#if image}}
+                        <img src="{{image}}" alt="" height="32" class="navbar-brand-image">
+                    {{/if}}
+                    {{#if icon}}
+                        {{~icon_img icon~}}
+                    {{/if}}
+                    <span class="pe-2 pe-lg-0 align-middle">{{default navbar_title title}}</span>
+                </a>
+                {{/if}}
                 <div class="navbar-collapse collapse" id="sidebar-menu">
                     {{> menu-items menu_item=menu_item}}
                 </div>
@@ -193,19 +193,23 @@
         {{else}}
         <nav class="navbar navbar-expand-md navbar-light{{#if fixed_top_menu}} fixed-top{{/if}}">
             <div class="container-fluid gap-2 justify-content-start" style="min-width:0">
-                <a class="navbar-brand" href="{{#if link}}{{link}}{{else}}/{{/if}}">
+                {{#if (any image icon)}}
+                <a class="navbar-brand" href="{{#if link}}{{link}}{{else}}/{{/if}}" aria-label="{{#if title}}{{title}}{{else}}Home{{/if}}">
                     {{#if image}}
-                        <img src="{{image}}" alt="{{title}}" width="32" height="32" class="navbar-brand-image">
+                        <img src="{{image}}" alt="" width="32" height="32" class="navbar-brand-image">
                     {{/if}}
                     {{#if icon}}
                         {{~icon_img icon~}}
                     {{/if}}
                 </a>
+                {{/if}}
                 <span class="mb-0 fs-2 text-truncate flex-grow-1" style="flex-basis:0">
+                    {{#if (default navbar_title title)}}
                     <a class="text-decoration-none text-body" href="{{#if link}}{{link}}{{else}}/{{/if}}">{{default navbar_title title}}</a>
+                    {{/if}}
                 </span>
                 {{#if (or menu_item search_target)}}
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar-menu" aria-controls="navbar-menu" aria-expanded="false" aria-label="Toggle navigation">
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar-menu" aria-controls="navbar-menu" aria-expanded="false" aria-label="{{default navbar_toggle_label 'Toggle navigation'}}">
                     <span class="navbar-toggler-icon"></span>
                 </button>
                 <div class="collapse navbar-collapse flex-grow-0" id="navbar-menu">

@@ -11,6 +11,23 @@ It is hosted as a simple Docker container on [sql-page.com](https://sql-page.com
 
 Feel free to [open a pull request](https://github.com/lovasoa/sqlpage/pulls) if you would like to add or change anything !
 
+## Preview and deployment
+
+Run `npm ci --ignore-scripts` from the repository root, then `npm run site`.
+The preview uses the same build as CI and deployment. Rerun the command after editing the site.
+
+After `npm run build`, run `npm run site:build` to prepare the site under
+`target/official-site/`.
+Run SQLPage from that directory, or run
+`docker compose -f examples/official-site/docker-compose.yml up --build` from
+the repository root.
+
+Add `theme=light` or `theme=dark` to a component reference URL to preview its
+live examples using SQLPage's stock theme. For example, visit
+`/component.sql?component=form&theme=light`.
+
+## Landing page
+
 The home page is rendered by `index.sql` and the `landing-page` custom template.
 Its styles, ES modules, model, lighting map, and static preview are under
 `assets/landing/`; no separate HTML entry point or frontend build is required.
@@ -49,7 +66,7 @@ then stays at each section's `data-scene-stop` page anchor while rotating. Later
 handoffs fade between anchors without interpolating position. Anchor measurements
 refresh after content and viewport changes, including iframe resizing.
 
-Scene modules use pinned Three.js 0.186.1 ES modules from jsDelivr. Keep their core
+Scene modules use pinned Three.js 0.187.0 ES modules from jsDelivr. Keep their core
 module URLs identical when upgrading. Shaders are ordinary `.glsl` files in
 `js/scene/shaders/`, fetched relative to `shader-sources.js`; successful loads are
 shared, while failed loads can be retried. The model, lighting map, and static

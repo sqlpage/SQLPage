@@ -32,14 +32,18 @@ reference material in the official documentation site. Do not duplicate it here.
 
 ## Changes and validation
 
-Keep changes scoped to the task, including formatting. Reuse existing tests and
-parameterize repeated setup without removing assertions or scenarios. Run the
-relevant tests and the formatting/lint checks in CONTRIBUTING.md before stopping.
+Keep edits and formatting scoped. Reuse test setup and preserve distinct scenarios.
+Test observable behavior through public interfaces. Avoid internal markup and state.
+Run the relevant tests and formatting/lint checks in CONTRIBUTING.md.
 Report unavailable checks and failures accurately; a test summary followed by a
 hung process is a failure.
 
-The official site in `examples/official-site/` is rebuilt from its SQL migrations
-on deployment. Update the existing page or documentation migration for changed
-behavior; add a migration only for new documentation content. Document user-visible
-changes there and in configuration.md when applicable. Add a concise CHANGELOG.md
-entry only for user-visible changes, and never edit an already tagged release.
+Update the existing page or documentation migration for changed behavior. Add a
+migration only for new documentation content.
+
+Build and preview the official site with the commands in its [README](./examples/official-site/README.md).
+Update `configuration.md` for configuration changes.
+
+Add a concise CHANGELOG.md entry only for user-visible changes to SQLPage itself,
+and never edit an already tagged release. Be careful: sometimes a tiny subdependency
+update does have a user visible impact that needs a changelog entry. 

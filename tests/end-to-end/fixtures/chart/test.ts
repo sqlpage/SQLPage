@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { text } from "node:stream/consumers";
 import { type ConsoleMessage, expect, type Page, test } from "../../fixture.ts";
+
+test.use({ timezoneId: "UTC" });
 
 const MARKS =
   ".apexcharts-bar-area, .apexcharts-rangebar-area, .apexcharts-treemap-rect, .apexcharts-pie-area, .apexcharts-heatmap-rect, .apexcharts-series .apexcharts-marker";
@@ -7,6 +10,7 @@ const MARKS =
 const RED = "#f03e3e";
 const ORANGE = "#f76707";
 const GREEN = "#37b24d";
+
 async function renderChart(page: Page, fixture: string) {
   const failures: string[] = [];
   const recordError = (message: ConsoleMessage) => {
@@ -22,24 +26,16 @@ async function renderChart(page: Page, fixture: string) {
     ({ failures, marks }) => {
       const container = document.getElementById("test-chart");
       if (!container) throw new Error("Chart fixture did not render");
-      const rendered = window.charts?.[0];
-      const series = (rendered?.w.config.series ?? [])
-        .filter((s) => typeof s !== "number")
-        .map((s) => ({
-          name: s.name,
-          points: s.data.map((p) => [
-            p.x instanceof Date ? p.x.toISOString() : p.x,
-            p.y,
-          ]),
-        }));
-      const drawnPerSeries = series.map(({ name }) => {
+      const drawnPerSeries = [
+        ...container.querySelectorAll(".apexcharts-series[seriesName]"),
+      ].map((series) => {
         const markers = [
-          ...container.querySelectorAll<SVGGraphicsElement>(
-            `.apexcharts-series[seriesName='${name}'] .apexcharts-series-markers > .apexcharts-marker`,
+          ...series.querySelectorAll<SVGGraphicsElement>(
+            ".apexcharts-series-markers > .apexcharts-marker",
           ),
         ].map((m) => m.getBBox());
         return {
-          name,
+          name: series.getAttribute("seriesName"),
           lefts: markers.map((b) => Math.round(b.x)),
           heights: markers.map((b) => Math.round(b.y)),
         };
@@ -94,22 +90,16 @@ async function renderChart(page: Page, fixture: string) {
 
       return {
         failures,
-        type: rendered?.w.config.chart.type ?? null,
-        stacked: rendered?.w.config.chart.stacked ?? null,
-        xaxis: {
-          type: rendered?.w.config.xaxis.type ?? null,
-          tickAmount: rendered?.w.config.xaxis.tickAmount ?? null,
-        },
-        generatedLabels: rendered?.w.globals.labels ?? [],
-        threeDimensional: rendered?.w.globals.isDataXYZ ?? null,
         axisLabels,
+        rowLabels: [
+          ...container.querySelectorAll(".apexcharts-yaxis-label tspan"),
+        ].map((label) => label.textContent),
         dataLabels: [
           ...container.querySelectorAll(
             ".apexcharts-datalabel, .apexcharts-pie-label",
           ),
         ].map((label) => label.textContent),
         barGroups,
-        series,
         drawnPerSeries,
         shapes,
         referenceLines,
@@ -215,8 +205,6 @@ test("positions complete numeric bar series on an explicit numeric axis (#733)",
   const xs = Array.from({ length: 12 }, (_, index) => index + 1);
 
   expect(chart.failures).toEqual([]);
-  expect(chart.xaxis).toEqual({ type: "numeric", tickAmount: null });
-  expect(chart.generatedLabels).toEqual(xs);
   expect(chart.axisLabels.map(({ text }) => Number(text))).toEqual(xs);
   expect(chart.dataLabels.map(Number)).toEqual([...xs, ...xs]);
   expect(chart.barGroups).toHaveLength(xs.length);
@@ -233,14 +221,11 @@ test("keeps irregular numeric x values proportionately spaced", async ({
   const chart = await renderChart(page, "numeric-axis-irregular");
 
   expect(chart.failures).toEqual([]);
-  expect(chart.xaxis.type).toBe("numeric");
-  expect(chart.generatedLabels).toEqual([0.25, 1.63, 3.01]);
   expect(chart.axisLabels.map(({ text }) => text)).toEqual([
     "0.3",
     "1.6",
     "3.0",
   ]);
-  expect(chart.axisLabels.map(({ text }) => text)).not.toContain("2");
   const [first, second, third] = chart.barGroups;
   assert.ok(first !== undefined && second !== undefined && third !== undefined);
   expect(third - second).toBeGreaterThan(5 * (second - first));
@@ -250,20 +235,38 @@ test("keeps an explicit x interval count", async ({ page }) => {
   const chart = await renderChart(page, "numeric-axis-xticks");
 
   expect(chart.failures).toEqual([]);
-  expect(chart.xaxis).toEqual({ type: "numeric", tickAmount: 2 });
+  expect(chart.axisLabels.map(({ text }) => text)).toEqual(["1", "7", "12"]);
 });
 
 test("keeps text x values as categories", async ({ page }) => {
   const chart = await renderChart(page, "index");
 
-  expect(chart.xaxis.type).toBe("category");
-  expect(chart.generatedLabels).toEqual(["Mon", "Tue", "Wed"]);
+  expect(chart.axisLabels.map(({ text }) => text)).toEqual([
+    "Mon",
+    "Tue",
+    "Wed",
+  ]);
 });
 
 test("keeps time series on a datetime axis", async ({ page }) => {
   const chart = await renderChart(page, "unstacked-time-series");
 
-  expect(chart.xaxis.type).toBe("datetime");
+  expect(chart.axisLabels.map(({ text }) => text)).toEqual(
+    expect.arrayContaining(["00:01:00", "00:02:00"]),
+  );
+  expect(chart.drawnPerSeries.map(({ lefts }) => lefts.length)).toEqual([4, 3]);
+});
+
+test.describe("time charts in Europe/Amsterdam", () => {
+  test.use({ timezoneId: "Europe/Amsterdam" });
+
+  test("labels both occurrences of the repeated hour", async ({ page }) => {
+    const chart = await renderChart(page, "dst-fall-back");
+
+    expect(
+      chart.axisLabels.filter(({ text }) => text === "02:00"),
+    ).toHaveLength(2);
+  });
 });
 
 test("keeps numeric horizontal bars on their category-oriented axis", async ({
@@ -271,7 +274,7 @@ test("keeps numeric horizontal bars on their category-oriented axis", async ({
 }) => {
   const chart = await renderChart(page, "numeric-horizontal-bar");
 
-  expect(chart.xaxis.type).toBeNull();
+  expect(chart.rowLabels).toEqual(["1", "4", "12"]);
   expect(chart.shapes).toHaveLength(3);
 });
 
@@ -280,8 +283,9 @@ test("keeps a rangeBar timeline on its datetime value axis", async ({
 }) => {
   const chart = await renderChart(page, "range-bar");
 
-  expect(chart.type).toBe("rangeBar");
-  expect(chart.xaxis.type).toBe("datetime");
+  expect(chart.axisLabels.map(({ text }) => text)).toEqual(
+    expect.arrayContaining(["01 Mar", "09 Mar"]),
+  );
   expect(chart.shapes).toHaveLength(2);
 });
 
@@ -290,31 +294,16 @@ test("draws a column chart as a vertical bar chart", async ({ page }) => {
 
   expect(chart.failures).toEqual([]);
   expect(chart.shapes).toHaveLength(3);
-  expect(chart.type).toBe("bar");
 
   expect(new Set(chart.shapes.map((s) => s.x)).size).toBe(3);
   expect(new Set(chart.shapes.map((s) => s.height)).size).toBe(3);
 });
 
-test("gives a stacked series a zero at every x it did not measure", async ({
-  page,
-}) => {
-  const chart = await renderChart(page, "stacked-time-series");
-
-  expect(chart.failures).toEqual([]);
-  expect(chart.series.map((s) => s.name)).toEqual(["CPU", "GPU"]);
-  expect(chart.series[1]?.points).toEqual([
-    ["2024-01-01T00:00:00.000Z", 0],
-    ["2024-01-01T00:01:00.000Z", 50],
-    ["2024-01-01T00:02:00.000Z", 50],
-    ["2024-01-01T00:03:00.000Z", 50],
-    ["2024-01-01T00:04:00.000Z", 0],
-  ]);
-});
-
 test("stacks a series above the one it shares an x with", async ({ page }) => {
   const chart = await renderChart(page, "stacked-time-series");
-  const [cpu, gpu] = chart.drawnPerSeries;
+  expect(chart.failures).toEqual([]);
+  const cpu = chart.drawnPerSeries.find(({ name }) => name === "CPU");
+  const gpu = chart.drawnPerSeries.find(({ name }) => name === "GPU");
   assert.ok(cpu && gpu, "Both series were drawn");
 
   expect(cpu.lefts).toHaveLength(5);
@@ -335,11 +324,11 @@ test("keeps a lone series in the order the query returned it (#930)", async ({
   const chart = await renderChart(page, "out-of-order");
 
   expect(chart.failures).toEqual([]);
-  expect(chart.series[0]?.points).toEqual([
-    ["Q3", 3],
-    ["Q1", 1],
-    ["Q2", 2],
-  ]);
+  expect(chart.axisLabels.map(({ text }) => text)).toEqual(["Q3", "Q1", "Q2"]);
+  const [first, second, third] = chart.shapes;
+  assert.ok(first && second && third);
+  expect(first.height).toBeGreaterThan(third.height);
+  expect(third.height).toBeGreaterThan(second.height);
 });
 
 test("orders by name the categories two bar series do not share (#951)", async ({
@@ -348,28 +337,14 @@ test("orders by name the categories two bar series do not share (#951)", async (
   const chart = await renderChart(page, "disjoint-categories");
 
   expect(chart.failures).toEqual([]);
-  expect(chart.series[0]?.points).toEqual([
-    ["X1", 0],
-    ["X2", 10],
-    ["X3", 30],
-  ]);
-  expect(chart.series[1]?.points).toEqual([
-    ["X1", 25],
-    ["X2", 20],
-    ["X3", 0],
-  ]);
-});
-
-test("leaves the points of a chart that does not stack alone", async ({
-  page,
-}) => {
-  const chart = await renderChart(page, "unstacked-time-series");
-
-  expect(chart.failures).toEqual([]);
-  expect(chart.series[1]?.points).toEqual([
-    ["2024-01-01T00:01:00.000Z", 50],
-    ["2024-01-01T00:02:00.000Z", 50],
-    ["2024-01-01T00:03:00.000Z", 50],
+  expect(chart.axisLabels.map(({ text }) => text)).toEqual(["X1", "X2", "X3"]);
+  expect(chart.shapes.map(({ height }) => height > 0)).toEqual([
+    false,
+    true,
+    true,
+    true,
+    true,
+    false,
   ]);
 });
 
@@ -377,24 +352,11 @@ test("stacks a bar series on the categories it skipped", async ({ page }) => {
   const chart = await renderChart(page, "stacked-categories");
 
   expect(chart.failures).toEqual([]);
-  expect(chart.series[1]?.points).toEqual([
-    ["Q1", 0],
-    ["Q2", 20],
-    ["Q3", 30],
-  ]);
-});
-
-test("lines an unstacked series up with the categories it skipped", async ({
-  page,
-}) => {
-  const chart = await renderChart(page, "line-categories");
-
-  expect(chart.failures).toEqual([]);
-  expect(chart.series[1]?.points).toEqual([
-    ["Q1", null],
-    ["Q2", 20],
-    ["Q3", 30],
-  ]);
+  const [a1, a2, a3, b1, b2, b3] = chart.shapes;
+  assert.ok(a1 && a2 && a3 && b1 && b2 && b3);
+  expect(b1.height).toBe(0);
+  expect(b2.y + b2.height).toBeCloseTo(a2.y);
+  expect(b3.y + b3.height).toBeCloseTo(a3.y);
 });
 
 test("draws nothing where an unstacked series has no value", async ({
@@ -413,11 +375,6 @@ test("keeps a measured zero apart from a missing value", async ({ page }) => {
   const [a, b] = chart.drawnPerSeries;
   assert.ok(a && b, "Both series were drawn");
 
-  expect(chart.series[1]?.points).toEqual([
-    ["Q1", null],
-    ["Q2", 0],
-    ["Q3", 30],
-  ]);
   expect(b.lefts).toEqual(a.lefts.slice(1));
 });
 
@@ -428,46 +385,80 @@ for (const type of ["area", "scatter", "heatmap"]) {
     const chart = await renderChart(page, `${type}-categories`);
 
     expect(chart.failures).toEqual([]);
-    expect(chart.series[1]?.points.map((p) => p[0])).toEqual([
+    expect(chart.axisLabels.map(({ text }) => text)).toEqual([
       "Q1",
       "Q2",
       "Q3",
     ]);
+    if (type === "heatmap") {
+      expect(chart.shapes.map(({ x }) => x).slice(0, 3)).toEqual(
+        chart.shapes.map(({ x }) => x).slice(3),
+      );
+    } else {
+      const [a, b] = chart.drawnPerSeries;
+      assert.ok(a && b);
+      expect(b.lefts).toEqual(a.lefts.slice(1));
+    }
   });
 }
-
-test("counts a third dimension only where the rows carried one", async ({
-  page,
-}) => {
-  const flat = await renderChart(page, "index");
-  const bubbles = await renderChart(page, "bubble-categories");
-
-  expect(flat.threeDimensional).toBe(false);
-  expect(bubbles.threeDimensional).toBe(true);
-});
 
 test("keeps the bubble size of the points it lined up", async ({ page }) => {
   const chart = await renderChart(page, "bubble-categories");
 
   expect(chart.failures).toEqual([]);
-  expect(chart.series[1]?.points).toEqual([
-    ["Q1", null],
-    ["Q2", 5],
-  ]);
+  const visible = chart.shapes.filter(({ width }) => width >= 1);
+  const [first, second, larger] = visible;
+  assert.ok(first && second && larger);
+  expect(visible).toHaveLength(3);
+  expect(larger.x + larger.width / 2).toBeCloseTo(second.x + second.width / 2);
+  expect(larger.width).toBeGreaterThan(second.width);
 });
 
-test("leaves a rangeBar chart on a category axis alone", async ({ page }) => {
-  const chart = await renderChart(page, "range-bar");
-
-  expect(chart.failures).toEqual([]);
-  expect(chart.shapes).toHaveLength(2);
-});
-
-test("leaves a treemap chart alone", async ({ page }) => {
+test("keeps treemap labels legible on a phone and in an SVG download", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const chart = await renderChart(page, "treemap");
 
   expect(chart.failures).toEqual([]);
   expect(chart.shapes).toHaveLength(4);
+  const labels = page.locator("#test-chart .apexcharts-datalabel");
+  await expect(labels).toHaveText([
+    "United States",
+    "Canada",
+    "France",
+    "Germany",
+  ]);
+  for (const label of await labels.all()) {
+    await expect(label).toHaveCSS("paint-order", /^stroke/);
+    await expect(label).not.toHaveCSS("stroke", "none");
+    const fontSize = await label.evaluate((el) =>
+      parseFloat(getComputedStyle(el).fontSize),
+    );
+    expect(fontSize).toBeGreaterThanOrEqual(12);
+  }
+  const colors = await labels.evaluateAll((elements) =>
+    elements.map((el) => {
+      const { fill, stroke } = getComputedStyle(el);
+      return { fill, stroke };
+    }),
+  );
+  await page.getByRole("button", { name: "Menu" }).click();
+  const downloadStarted = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Download SVG" }).click();
+  const download = await downloadStarted;
+  const contents = await text(await download.createReadStream());
+  const exported = await page.evaluate((contents) => {
+    const svg = new DOMParser().parseFromString(contents, "image/svg+xml");
+    return Array.from(
+      svg.querySelectorAll('text.apexcharts-datalabel[paint-order^="stroke"]'),
+      (el) => ({
+        fill: el.getAttribute("fill"),
+        stroke: el.getAttribute("stroke"),
+      }),
+    );
+  }, contents);
+  expect(exported).toEqual(colors);
 });
 
 test("draws a rangeBar chart that asks to be stacked", async ({ page }) => {
@@ -475,7 +466,6 @@ test("draws a rangeBar chart that asks to be stacked", async ({ page }) => {
 
   expect(chart.failures).toEqual([]);
   expect(chart.shapes).toHaveLength(2);
-  expect(chart.stacked).toBe(false);
 });
 
 test("gives the tooltip title the color of the tooltip around it", async ({
@@ -675,7 +665,10 @@ test("renders series named after built-in JavaScript properties", async ({
   const chart = await renderChart(page, "builtin-series-names");
 
   expect(chart.failures).toEqual([]);
-  expect(chart.series.map((s) => s.name)).toEqual(["toString", "constructor"]);
+  await expect(page.locator(".apexcharts-legend-text")).toHaveText([
+    "toString",
+    "constructor",
+  ]);
   expect(chart.shapes).toHaveLength(2);
 });
 
@@ -685,7 +678,11 @@ test("keeps numeric series names in the order their rows came back in", async ({
   const chart = await renderChart(page, "numeric-series-names");
 
   expect(chart.failures).toEqual([]);
-  expect(chart.series.map((s) => s.name)).toEqual([2024, 2023, "total"]);
+  await expect(page.locator(".apexcharts-legend-text")).toHaveText([
+    "2024",
+    "2023",
+    "total",
+  ]);
 });
 
 test("keeps coloring reference lines from their own row", async ({ page }) => {
@@ -699,26 +696,12 @@ test("labels each axis of a bubble tooltip with its own title", async ({
   page,
 }) => {
   await renderChart(page, "titled-bubble");
-
-  const rows = await page.evaluate(() => {
-    const chart = window.charts?.[0];
-    if (!chart) throw new Error("Chart fixture did not render");
-    const custom = chart.w.config.tooltip.custom;
-    if (!custom) throw new Error("A bubble chart needs the custom tooltip");
-    const holder = document.createElement("div");
-    holder.innerHTML = custom({ seriesIndex: 0, dataPointIndex: 1 });
-    const values = holder.querySelectorAll(".apexcharts-tooltip-text-y-value");
-    return [...holder.querySelectorAll(".apexcharts-tooltip-text-y-label")].map(
-      (label, i): [string, string] => [
-        label.textContent?.trim() ?? "",
-        values[i]?.textContent?.trim() ?? "",
-      ],
-    );
-  });
-
-  expect(rows).toEqual([
-    ["Weekday:", "Tue"],
-    ["Hours:", "4"],
-    ["Weight:", "30"],
-  ]);
+  await page
+    .locator(".apexcharts-series .apexcharts-marker:visible")
+    .nth(1)
+    .hover();
+  const tooltip = page.locator(".apexcharts-tooltip").filter({ visible: true });
+  await expect(tooltip).toHaveText(
+    /Weekday:\s*Tue\s*Hours:\s*4\s*Weight:\s*30/,
+  );
 });

@@ -56,6 +56,7 @@ Keep formatting scoped to changed files. `npm test` checks formatting, lint,
 types, and frontend unit tests. Dynamic frontend changes also need Playwright:
 
 ```bash
+npm run site:build
 cd tests/end-to-end
 npx playwright install --with-deps --only-shell chromium
 npm test
@@ -66,6 +67,16 @@ built executable. Component suites use `fixtures/<suite>/{index.sql,test.ts}` an
 import the shared `fixture.ts` harness; root-level `*.spec.ts` files cover the
 official site.
 
+For changes to component documentation, run `npm run site:test`. It rebuilds
+the site and checks the prepared reference against public components and their
+template properties.
+
+Run `npx playwright test --grep @accessibility` from `tests/end-to-end` to audit
+the official site's component documentation and its live examples in SQLPage's
+stock light and dark themes with axe-core. The normal Playwright suite also runs it.
+CI also audits each browser fixture's initial page once. Run that project locally
+with `AXE_FIXTURES=1 npx playwright test --project=fixture-accessibility`.
+
 To show that an issue exists before you fix it, put the reproduction in a fixture and run it against releases with one command, such as `nix run .#reproduce -- repro_721 postgres v0.35.0 v0.36.1 tree`. The second argument is `sqlite` or `postgres`, and `tree` is your working tree. It prints Playwright's output for each version, then a table you can paste into the issue or pull request. Releases run from their Docker images, from v0.29.0 onwards, and Postgres from `docker compose`. Without Nix, run `npm run reproduce --` in `tests/end-to-end` instead.
 
 To run a whole suite against a release instead, set `SQLPAGE_RELEASE` to its tag, such as `SQLPAGE_RELEASE=v0.47.0 npx playwright test fixtures/tracking`. Both servers then run that release's Docker image against the same fixtures, on ports 18080 and 18081, so the test fails on the release and passes on your working tree. Add `--ui` to watch the page in each step.
@@ -74,6 +85,7 @@ The fixtures run on in-memory SQLite. To reproduce an issue with another databas
 
 For examples with `test.hurl`, run
 `scripts/test-examples-hurl.sh '<example-path>'` from the repository root.
+For the official site, run `npm run site:build` first.
 
 Integration tests use the shared request helpers in [tests/common](./tests/common/mod.rs)
 to exercise production routes and middleware and drain request pools.
@@ -100,8 +112,10 @@ behavior and validation in the pull request. Keep changes and formatting focused
 Architectural constraints and documentation maintenance rules are in
 [AGENTS.md](./AGENTS.md).
 
-User documentation lives in [the official-site SQL pages and migrations](./examples/official-site/).
-Edit existing documentation in place: deployment recreates the site database.
-Use nearby entries as examples rather than copying schemas into this guide. Update
-[configuration.md](./configuration.md) for configuration changes and
+Edit existing documentation in the [official site](./examples/official-site/) in place.
+Deployment recreates the website's database from the site's SQL migrations.
+
+Run `npm run site` to preview changes using the same site build as deployment.
+
+Update [configuration.md](./configuration.md) for configuration changes and
 [CHANGELOG.md](./CHANGELOG.md) for user-visible changes in an unreleased version.

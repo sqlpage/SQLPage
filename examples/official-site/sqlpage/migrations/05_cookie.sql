@@ -65,7 +65,7 @@ VALUES (
     (
         'cookie',
         'http_only',
-        'Whether the cookie should only be accessible via HTTP and not via client-side scripts. If not specified, the cookie will be accessible via both HTTP and client-side scripts.',
+        'Whether the cookie should only be accessible via HTTP and not via client-side scripts. If explicitly set to false, the cookie will be accessible via both HTTP and client-side scripts.',
         'BOOLEAN',
         TRUE,
         TRUE
@@ -106,20 +106,20 @@ VALUES (
 INSERT INTO example (component, description)
 VALUES (
         'cookie',
-        'Create a cookie named `username` with the value `John Doe`...
+        'Set the cookie before producing any page content:
 
 ```sql
 SELECT ''cookie'' as component,
         ''username'' as name,
-        ''John Doe'' as value
+        ''John Doe'' as value,
         FALSE AS secure; -- You can remove this if the site is served over HTTPS.
 ```
 
-and then display the value of the cookie using the [`sqlpage.cookie`](functions.sql?function=cookie) function:
+On a later request, read the value the browser sent with [`sqlpage.cookie`](functions.sql?function=cookie). Setting a response cookie does not change the current request.
     
 ```sql
 SELECT ''text'' as component,
-         ''Your name is '' || COALESCE(sqlpage.cookie(''username''), ''not known to us'');
+         ''Your name is '' || COALESCE(sqlpage.cookie(''username''), ''not known to us'') as contents;
 ```
         '
     );

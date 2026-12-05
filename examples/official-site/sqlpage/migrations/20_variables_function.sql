@@ -30,7 +30,9 @@ For more information about SQLPage variables, see the [*SQL in SQLPage* guide](/
 - `sqlpage.variables(''post'')` - returns only POST form data
 - `sqlpage.variables(''set'')` - returns only user-defined variables created with `SET`
 
-When a SET variable has the same name as a GET or POST variable, the SET variable takes precedence in the combined result.
+For example, after `SET page = NULL` on a request to `?page=2`,
+`sqlpage.variables(''get'')` still contains `"page":"2"`.
+The combined `sqlpage.variables()` contains `"page":null`.
 
 ## Example: a form with a variable number of fields
 
@@ -114,6 +116,6 @@ VALUES (
     'variables',
     1,
     'method',
-    'Optional. Filter variables by source: ''get'' (URL parameters), ''post'' (form data), or ''set'' (user-defined variables). When not provided, all variables are returned with SET variables taking precedence over request parameters.',
+    'Filter by source: `get` for URL parameters, `post` for form fields, or `set` for page variables. With no argument, the result combines all three.',
     'TEXT'
 );

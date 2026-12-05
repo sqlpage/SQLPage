@@ -5,14 +5,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
-// Every built-in component is a Handlebars template in sqlpage/templates/, and
-// its properties are documented as rows of the `parameter` table of the
-// official site, built by the SQL migrations in examples/official-site/.
-// Nothing links the two, so they drift: properties get added to a template and
-// never documented, and documented properties outlive the code that read them.
-//
-// This test builds the official site's documentation database, reads the
-// property names out of the templates, and asserts that the two agree.
+// Check the documentation that the prepared site will actually serve.
 
 const require = createRequire(import.meta.url);
 const REPO_ROOT = path.resolve(
@@ -21,7 +14,7 @@ const REPO_ROOT = path.resolve(
 const TEMPLATES_DIR = path.join(REPO_ROOT, "sqlpage", "templates");
 const MIGRATIONS_DIR = path.join(
   REPO_ROOT,
-  "examples",
+  "target",
   "official-site",
   "sqlpage",
   "migrations",
@@ -235,7 +228,7 @@ function read_templates(): Map<string, TemplateProperties> {
 function read_documentation(): Map<string, TemplateProperties> {
   const migrations = fs
     .readdirSync(MIGRATIONS_DIR)
-    .filter((file) => file.endsWith(".sql"))
+    .filter((file) => file.endsWith(".sql") && !file.endsWith(".down.sql"))
     // SQLPage applies migrations in the order of their numeric prefix.
     .sort(
       (a, b) =>
@@ -248,17 +241,18 @@ function read_documentation(): Map<string, TemplateProperties> {
   }
 
   const documented = new Map<string, TemplateProperties>();
+  for (const { name } of db.prepare("select name from component").all()) {
+    assert.ok(typeof name === "string");
+    documented.set(name, { top: new Set(), row: new Set() });
+  }
   const rows = db
     .prepare("select component, name, top_level from parameter")
     .all();
   for (const { component, name, top_level } of rows) {
     assert.ok(typeof component === "string" && typeof name === "string");
     assert.equal(typeof top_level, "number");
-    let entry = documented.get(component);
-    if (!entry) {
-      entry = { top: new Set(), row: new Set() };
-      documented.set(component, entry);
-    }
+    const entry = documented.get(component);
+    assert.ok(entry, `No reference for ${component}`);
     (top_level ? entry.top : entry.row).add(name);
   }
   db.close();
@@ -268,17 +262,10 @@ function read_documentation(): Map<string, TemplateProperties> {
 const templates = read_templates();
 const documented = read_documentation();
 
-test("every component documented by the official site has a template", () => {
-  const missing = [...documented.keys()].filter(
-    (component) =>
-      !templates.has(component) &&
-      !COMPONENTS_WITHOUT_A_TEMPLATE.has(component),
-  );
+test("the official site documents every public component", () => {
   assert.deepEqual(
-    missing,
-    [],
-    `These components are documented but have no sqlpage/templates/*.handlebars file. ` +
-      `If they are rendered by src/render.rs, add them to COMPONENTS_WITHOUT_A_TEMPLATE.`,
+    [...documented.keys()].sort(),
+    [...templates.keys(), ...COMPONENTS_WITHOUT_A_TEMPLATE].sort(),
   );
 });
 

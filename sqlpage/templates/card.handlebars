@@ -33,12 +33,12 @@
                     {{/if}}
                 {{/if}}
                 "
-                {{#if (and embed (ne embed_mode "iframe"))}}data-pre-init="card" data-embed="{{embed}}"{{/if}}>
+                {{#if (and embed (ne embed_mode "iframe"))}}data-pre-init="embed" data-embed="{{embed}}"{{/if}}>
                 {{#if link}}
                     <a href="{{link}}"{{#if target}} target="{{target}}"{{/if}} style="text-decoration: inherit; color: inherit">
                 {{/if}}
                 {{#if top_image}}
-                    <img src="{{top_image}}" class="card-img-top"{{#if top_image_width}} width="{{top_image_width}}"{{/if}}{{#if top_image_height}} height="{{top_image_height}}"{{/if}}{{#if top_image_lazy}} loading="lazy"{{/if}}/>
+                    <img src="{{top_image}}" alt="{{top_image_alt}}" class="card-img-top"{{#if top_image_width}} width="{{top_image_width}}"{{/if}}{{#if top_image_height}} height="{{top_image_height}}"{{/if}}{{#if top_image_lazy}} loading="lazy"{{/if}}/>
                 {{/if}}
                 {{#if color}}
                     {{#if (not embed)}}
@@ -47,7 +47,7 @@
                 {{/if}}
                 <div class="card-body {{#if (all embed (not title) (not icon))}}p-0{{/if}}">
                     {{#if title}}<h2 class="card-title fs-3 me-3">{{title}}</h2>{{/if}}
-                    <div class="card-content remove-bottom-margin{{#if (and icon (not title))}} pe-4{{/if}}">
+                    <div class="card-content remove-bottom-margin{{#if (and icon (not title))}} pe-4{{/if}}"{{#if (and embed (ne embed_mode "iframe"))}} data-embed-content{{/if}}>
                         {{~description~}}
                         {{~#if description_md~}}
                             {{{markdown description_md}}}
@@ -55,7 +55,7 @@
                     </div>
                     {{~#if embed ~}}
                     {{~#if (eq embed_mode "iframe")}}
-                        <iframe src="{{embed}}" 
+                        <iframe src="{{embed}}" title="{{default embed_title (default title 'Embedded content')}}"
                             width="{{#if width}}{{width}}{{else}}100%{{/if}}"
                             {{~#if height}} height="{{height}}"{{/if~}}
                             {{~#if allow}} allow="{{allow}}"{{/if~}}
@@ -64,7 +64,7 @@
                         >
                         </iframe>
                     {{~else~}}
-                        <div class="d-flex justify-content-center h-100 align-items-center card-loading-placeholder">
+                        <div class="d-flex justify-content-center h-100 align-items-center card-loading-placeholder" data-embed-loading>
                             <div class="spinner-border" role="status" style="width: 3rem; height: 3rem;">
                                 <span class="visually-hidden">Loading...</span>
                             </div>

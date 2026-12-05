@@ -737,6 +737,49 @@ async fn test_oidc_with_site_prefix() {
 }
 
 #[actix_web::test]
+async fn oidc_protocol_query_strings_are_omitted_from_request_spans() {
+    use std::io::{Read as _, Seek as _};
+    use tracing::instrument::WithSubscriber as _;
+    use tracing_subscriber::fmt::format::FmtSpan;
+
+    let (app, _provider) = setup_oidc_test_with_prefix(|_| {}, "/my-app/").await;
+    let output = Arc::new(tempfile::tempfile().unwrap());
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(Arc::clone(&output))
+        .with_ansi(false)
+        .with_span_events(FmtSpan::NEW)
+        .finish();
+    async {
+        for uri in [
+            "/my-app/?filter=visible-control",
+            "/my-app/sqlpage/oidc_callback?code=private-authorization-code",
+            "/my-app/sqlpage/oidc_logout?signature=private-logout-signature",
+        ] {
+            let request = test::TestRequest::get().uri(uri).to_request();
+            test::call_service(&app, request).await;
+        }
+    }
+    .with_subscriber(subscriber)
+    .await;
+
+    let mut output = output.as_ref();
+    output.rewind().unwrap();
+    let mut logs = String::new();
+    output.read_to_string(&mut logs).unwrap();
+    assert!(logs.contains("filter=visible-control"), "{logs}");
+    for (path, secret) in [
+        ("oidc_callback", "private-authorization-code"),
+        ("oidc_logout", "private-logout-signature"),
+    ] {
+        assert!(
+            logs.contains(&format!("url.path=/my-app/sqlpage/{path}")),
+            "{logs}"
+        );
+        assert!(!logs.contains(secret));
+    }
+}
+
+#[actix_web::test]
 async fn test_oidc_logout_uses_correct_scheme() {
     crate::common::init_log();
     let provider = FakeOidcProvider::new();
@@ -870,7 +913,7 @@ async fn test_oidc_logout_is_session_bound() {
         .expect("victim should be authenticated")
         .value()
         .to_string();
-    assert!(!victim_auth.is_empty());
+    assert_ne!(victim_auth, "");
 
     // A logout URL bound to a DIFFERENT session must not clear the victim's
     // cookie when the victim's browser follows it.

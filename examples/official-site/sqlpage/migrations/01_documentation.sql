@@ -29,6 +29,32 @@ CREATE TABLE example(
     FOREIGN KEY (component) REFERENCES component(name) ON DELETE CASCADE
 );
 
+-- The reference shows the SQL and renders the same stored component rows.
+-- Arrays with several items become repeated column aliases, as in handwritten SQLPage files.
+CREATE VIEW example_with_source AS
+SELECT example.rowid AS example_id,
+    row_number() OVER (PARTITION BY component ORDER BY example.rowid) AS example_number,
+    example.*,
+    (SELECT group_concat('select' || char(10) || (
+        WITH fields AS (
+            SELECT field.key AS name, coalesce(item.type, field.type) AS type,
+                CASE WHEN item.key IS NULL THEN field.value ELSE item.value END AS value
+            FROM json_each(statement.value) AS field
+            LEFT JOIN json_each(
+                CASE WHEN field.type = 'array' AND json_array_length(field.value) > 1 THEN field.value END
+            ) AS item ON true
+        )
+        SELECT group_concat('    ' || CASE type
+                WHEN 'true' THEN 'TRUE'
+                WHEN 'false' THEN 'FALSE'
+                WHEN 'array' THEN 'JSON(' || quote(value) || ')'
+                WHEN 'object' THEN 'JSON(' || quote(value) || ')'
+                ELSE quote(value)
+            END || format(' as "%w"', name), ',' || char(10))
+        FROM fields
+    ) || ';', char(10) || char(10)) FROM json_each(example.properties) AS statement) AS source
+FROM example;
+
 INSERT INTO component(name, icon, description) VALUES
     ('list', 'list', 'A vertical list of items. Each item can be clickable and link to another page.');
 INSERT INTO parameter(component, name, description, type, top_level, optional) SELECT 'list', * FROM (VALUES
@@ -56,7 +82,7 @@ INSERT INTO parameter(component, name, description, type, top_level, optional) S
 
 INSERT INTO example(component, description, properties) VALUES
     ('list', 'A basic compact list', json('[{"component":"list", "compact": true, "title": "SQLPage lists are..."},{"title":"Beautiful"},{"title":"Useful"},{"title":"Versatile"}]')),
-    ('list', 'An empty list with a link to add an item', json('[{"component":"list", "empty_title": "No items yet", "empty_description": "This list is empty. Click here to create a new item !", "empty_link": "documentation.sql"}]')),
+    ('list', 'The empty state appears when the query after `select ''list'' as component` returns no rows. `empty_link` makes that state clickable.', json('[{"component":"list", "empty_title": "No items yet", "empty_description": "This list is empty. Click here to create a new item !", "empty_link": "documentation.sql"}]')),
     ('list', '
 ### A list with rich text descriptions
 
@@ -217,19 +243,19 @@ INSERT INTO example(component, description, properties) VALUES
 
 INSERT INTO component(name, icon, description) VALUES
     ('form', 'cursor-text', '
-# Building forms in SQL
+## Building forms in SQL
 
 The form component will display a series of input fields of various types, that can be filled in by the user.
 When the user submits the form, the data is posted to an SQL file specified in the `action` property.
 
-## Handle Data with SQL
+### Handling submitted values
 
 The receiving SQL page will be able to handle the data,
 and insert it into the database, use it to perform a search, format it, update existing data, etc.
 
 A value in a field named "x" will be available as `:x` in the SQL query of the target page.
 
-## Examples
+### Form projects
 
  - [A multi-step form](https://github.com/sqlpage/SQLPage/tree/main/examples/forms-with-multiple-steps), guiding the user through a process without overwhelming them with a large form.
  - [File upload form](https://github.com/sqlpage/SQLPage/tree/main/examples/image%20gallery%20with%20user%20uploads), letting users upload images to a gallery.
@@ -241,8 +267,7 @@ A value in a field named "x" will be available as `:x` in the SQL query of the t
 INSERT INTO parameter(component, name, description_md, type, top_level, optional) SELECT 'form', * FROM (VALUES
     -- top level
     ('enctype', '
-When ``method="post"``, this specifies how the form-data should be encoded
-when submitting it to the server.
+Encoding used for POST submissions. Use `multipart/form-data` for file uploads.
 ', 'TEXT', TRUE, TRUE),
     -- item level
     ('formenctype', '
@@ -257,7 +282,7 @@ is automatically applied to the default validate button.
 );
 INSERT INTO parameter(component, name, description, type, top_level, optional) SELECT 'form', * FROM (VALUES
     -- top level
-    ('method', 'Set this to ''GET'' to pass the form contents directly as URL parameters. If the user enters a value v in a field named x, submitting the form will load target.sql?x=v. If target.sql contains SELECT $x, it will display the value v.', 'TEXT', TRUE, TRUE),
+    ('method', 'The default is `POST`: read a field named `x` as `:x` on the target page. Use `GET` for bookmarkable searches and filters; the field appears in the URL as `?x=value` and can be read as `$x`.', 'TEXT', TRUE, TRUE),
     ('action', 'An optional link to a target page that will handle the results of the form. By default the target page is the current page with the id of the form (if passed) used as hash - this will bring us back to the location of the form after submission. Setting it to the name of a different sql file will load that file when the user submits the form.', 'TEXT', TRUE, TRUE),
     ('title', 'A name to display at the top of the form. It will be displayed in a larger font size at the top of the form.', 'TEXT', TRUE, TRUE),
     ('validate', 'The text to display in the button at the bottom of the form that submits the values. Omit this property to let the browser display the default form validation text, or set it to the empty string to remove the button completely.', 'TEXT', TRUE, TRUE),
@@ -287,11 +312,13 @@ INSERT INTO parameter(component, name, description, type, top_level, optional) S
     ('min', 'The minimum value to accept for an input of type number', 'REAL', FALSE, TRUE),
     ('max', 'The maximum value to accept for an input of type number', 'REAL', FALSE, TRUE),
     ('checked', 'Used only for checkboxes and radio buttons. Indicates whether the checkbox should appear as already checked.', 'BOOLEAN', FALSE, TRUE),
-    ('multiple', 'Used only for select elements. Indicates that multiple elements can be selected simultaneously. When using multiple, you should add square brackets after the variable name: ''my_variable[]'' as name', 'BOOLEAN', FALSE, TRUE),
+    ('multiple', 'For select elements, indicates that multiple elements can be selected simultaneously. When using multiple, you should add square brackets after the variable name: ''my_variable[]'' as name. For file inputs, lets the user select several files at once: save them all with [sqlpage.persist_uploaded_files](functions.sql?function=persist_uploaded_files).', 'BOOLEAN', FALSE, TRUE),
     ('empty_option', 'Only for inputs of type `select`. Adds an empty option with the given label before the ones defined in `options`. Useful when generating other options from a database table.', 'TEXT', FALSE, TRUE),
     ('searchable', 'For select and multiple-select elements, displays them with a nice dropdown that allows searching for options.', 'BOOLEAN', FALSE, TRUE),
     ('dropdown', 'An alias for "searchable".', 'BOOLEAN', FALSE, TRUE),
-    ('create_new', 'In a multiselect with a dropdown, this option allows the user to enter new values, that are not in the list of options.', 'BOOLEAN', FALSE, TRUE),
+    ('create_new', 'In a select with a dropdown (`searchable`, `dropdown` or `options_source`), this option allows the user to enter new values, that are not in the list of options. Works for single selects and for multiselects.', 'BOOLEAN', FALSE, TRUE),
+    ('create_new_text', 'Text shown before the typed value in the dropdown row that creates a new value, when `create_new` is set. Replaces the default "Add", for instance to translate it.', 'TEXT', FALSE, TRUE),
+    ('no_results_text', 'Text shown in a select with a dropdown when the search matches no option. Replaces the default "No results found", for instance to translate it.', 'TEXT', FALSE, TRUE),
     ('step', 'The increment of values in an input of type number. Set to 1 to allow only integers.', 'REAL', FALSE, TRUE),
     ('description', 'A helper text to display near the input field.', 'TEXT', FALSE, TRUE),
     ('description_md', 'A helper text to display near the input field - formatted using markdown.', 'TEXT', FALSE, TRUE),
@@ -541,16 +568,16 @@ But note that SQLPage cookies already have the `SameSite=strict` attribute by de
 You can use the `file` type to allow the user to upload a file.
 
 The file will be uploaded to the server, and you will be able to access it using the
-[`sqlpage.uploaded_file_path`](functions.sql?function=uploaded_file_path#function) function.
+[`sqlpage.uploaded_file_path`](functions.sql?function=uploaded_file_path) function.
 
 Here is how you could save the uploaded file to a table in the database:
 
 ```sql
 INSERT INTO uploaded_file(name, data)
 VALUES (
-    :filename,
+    sqlpage.uploaded_file_name(''my_file''),
     sqlpage.read_file_as_data_url(sqlpage.uploaded_file_path(''my_file''))
-)
+);
 ```
 ',
     json('[{"component":"form", "enctype": "multipart/form-data", "title": "Upload a picture", "validate": "Upload", "action": "examples/handle_picture_upload.sql"}, 
@@ -619,7 +646,7 @@ to specify the format of the CSV file, but makes it work with all supported data
 Here is how you could easily copy data from a CSV to a table in the database:
 
 ```sql
-copy product(name, description) from ''product_data_input''
+copy product(name, description, price) from ''product_data_input''
 with (header true, delimiter '','', quote ''"'');
 ```
 
@@ -632,7 +659,7 @@ create temporary table if not exists product_tmp(name text, description text, pr
 delete from product_tmp;
 
 -- copy the data from the CSV file into the temporary table
-copy product_tmp(name, description, price) from ''product_data_input'';
+copy product_tmp(name, description, price) from ''product_data_input'' with (header true);
 
 -- insert the data into the final table, converting the price column to an integer
 insert into product(name, description, price)
@@ -661,7 +688,7 @@ INSERT INTO component(name, icon, description) VALUES
 INSERT INTO parameter(component, name, description, type, top_level, optional) SELECT 'chart', * FROM (VALUES
     -- top level
     ('title', 'The name of the chart.', 'TEXT', TRUE, TRUE),
-    ('type', 'The type of chart. One of: "line", "area", "bar", "column", "pie", "scatter", "bubble", "heatmap", "rangeBar". "column" is a synonym of "bar".', 'TEXT', TRUE, FALSE),
+    ('type', 'The type of chart. One of: "line", "area", "bar", "column", "pie", "scatter", "bubble", "heatmap", "rangeBar", or "treemap". "column" is a synonym of "bar".', 'TEXT', TRUE, FALSE),
     ('time', 'Whether the x-axis represents time. If set to true, the x values will be parsed and formatted as dates for the user.', 'BOOLEAN', TRUE, TRUE),
     ('xmin', 'The minimal value for the x-axis. When time is true, this can be a date or timestamp.', 'TEXT', TRUE, TRUE),
     ('xmax', 'The maximum value for the x-axis. When time is true, this can be a date or timestamp.', 'TEXT', TRUE, TRUE),
@@ -687,9 +714,9 @@ INSERT INTO parameter(component, name, description, type, top_level, optional) S
     ('y', 'The value of the point on the vertical axis', 'REAL', FALSE, FALSE),
     ('z', 'A third value carried by the point. Used as the bubble radius in a bubble chart, and shown in the tooltip under the name given by the top-level "ztitle".', 'REAL', FALSE, TRUE),
     ('link', 'A URL to open when the data point is clicked. The tooltip value also links to the point, as does a text x value when shown as the tooltip title.', 'URL', FALSE, TRUE),
-    ('label', 'An alias for parameter "x". On a row that draws a reference line, the text to display next to the line.', 'TEXT', FALSE, TRUE),
+    ('label', 'An alias for parameter "x". On a row that draws a reference line, the text to display next to the line. Labels are plain text; HTML markup is displayed literally.', 'TEXT', FALSE, TRUE),
     ('value', 'An alias for parameter "y"', 'REAL', FALSE, TRUE),
-    ('series', 'If multiple series are represented and share the same y-axis, this parameter can be used to distinguish between them.', 'TEXT', FALSE, TRUE),
+    ('series', 'If multiple series are represented and share the same y-axis, this parameter can be used to distinguish between them. Series names are plain text; HTML markup is displayed literally.', 'TEXT', FALSE, TRUE),
     ('yline', 'Draws a reference line across the chart at this value of the y axis instead of plotting a point, to show a limit such as a quota or an alarm threshold. Not drawn if it falls outside of the axis, so set ymax when the limit is above the data.', 'REAL', FALSE, TRUE),
     ('yline_end', 'Makes the yline a band instead of a line, reaching to this value.', 'REAL', FALSE, TRUE),
     ('xline', 'Draws a reference line across the chart at this position of the x axis instead of plotting a point, to mark an event such as a deployment. A date or a timestamp when time is set, otherwise one of the x values.', 'TEXT', FALSE, TRUE),
@@ -775,7 +802,7 @@ Also demonstrates the use of the `toolbar` attribute to allow the user to downlo
     ('chart', '
 ## Heatmaps
 
-You can build heatmaps using the `heatmap` top-level property.
+Set `type` to `heatmap` on the chart row.
 
 The data format follows the [apexcharts heatmap format](https://apexcharts.com/angular-chart-demos/heatmap-charts/basic/),
 where each series is represented as a line in the chart:
@@ -786,7 +813,7 @@ where each series is represented as a line in the chart:
 The `color` property sets the color of each series separately, in order.
 ',json('[
         {"component":"chart", "title": "Survey Results", "type": "heatmap",
-        "ytitle": "Database managemet system", "xtitle": "Year", "color": ["purple","purple","purple"]},
+        "ytitle": "Database management system", "xtitle": "Year", "color": ["purple","purple","purple"]},
         { "series": "PostgreSQL", "x": "2000", "y": 48},{ "series": "SQLite", "x": "2000", "y": 44},{ "series": "MySQL", "x": "2000", "y": 78},
         { "series": "PostgreSQL", "x": "2010", "y": 65},{ "series": "SQLite", "x": "2010", "y": 62},{ "series": "MySQL", "x": "2010", "y": 83},
         { "series": "PostgreSQL", "x": "2020", "y": 73},{ "series": "SQLite", "x": "2020", "y": 38},{ "series": "MySQL", "x": "2020", "y": 87}
@@ -958,6 +985,7 @@ INSERT INTO parameter(component, name, description, type, top_level, optional) S
     ('search_placeholder', 'Customizes the placeholder text shown in the search input field. Replaces the default "Search..." with text that better describes what users should search for.', 'TEXT', TRUE, TRUE),
     ('markdown', 'Set this to the name of a column whose content should be interpreted as markdown . Used to display rich text with links in the table. This argument can be repeated multiple times to intepret multiple columns as markdown.', 'TEXT', TRUE, TRUE),
     ('icon', 'Set this to the name of a column whose content should be interpreted as a tabler icon name. Used to display icons in the table. This argument can be repeated multiple times to intepret multiple columns as icons. Introduced in v0.8.0.', 'TEXT', TRUE, TRUE),
+    ('embed', 'Name of a column whose values are URLs to HTML fragments, such as other SQLPage pages. Repeat this property to select multiple columns. The browser fetches each nonempty URL with `_sqlpage_embed=1`, which skips the SQLPage shell, and initializes any components inside the cell. Use only URLs whose HTML you trust. There is one request per populated cell. Sorting uses the original URL, and search skips embedded cells.', 'TEXT', TRUE, TRUE),
     ('align_right', 'Name of a column the contents of which should be right-aligned. This argument can be repeated multiple times to align multiple columns to the right. Introduced in v0.15.0.', 'TEXT', TRUE, TRUE),
     ('align_center', 'Name of a column the contents of which should be center-aligned. This argument can be repeated multiple times to align multiple columns to the center.', 'TEXT', TRUE, TRUE),
     ('monospace', 'Name of a column the contents of which should be displayed in monospace. This argument can be repeated multiple times to display multiple columns in monospace. Introduced in v0.32.1.', 'TEXT', TRUE, TRUE),
@@ -1001,6 +1029,12 @@ INSERT INTO example(component, description, properties) VALUES
         json('[{"component":"table", "markdown": "Name", "icon": "icon", "search": true}, '||
         '{"icon": "table", "name": "[Table](?component=table)", "description": "Displays SQL results as a searchable table.", "_sqlpage_color": "red"},
         {"icon": "timeline", "name": "[Chart](?component=chart)", "description": "Show graphs based on numeric data."}
+        ]')),
+    ('table', '`embed: Chart` names the column to render. Each row supplies its own chart URL in `Chart`; an empty value leaves that cell empty. The browser requests each populated cell separately.',
+        json('[
+        {"component": "table", "embed": "Chart"},
+        {"Starting number": 7, "Chart": "/examples/chart.sql?n=7&color=blue"},
+        {"Starting number": 13, "Chart": "/examples/chart.sql?n=13&color=green"}
         ]')),
     ('table', 'A sortable table with a colored footer showing the average value of its entries.',
         json('[{"component":"table", "sort":true}, '||
@@ -1048,7 +1082,7 @@ Numbers can be displayed
     ),
     (
     'table',
-    'A large table with many rows and columns, with frozen columns on the left and headers on top. This allows users to browse large datasets without loosing track of their position.',
+    '`freeze_columns` keeps the first column visible when scrolling sideways. `freeze_headers` keeps the column names visible when scrolling down. The footer in this example scrolls normally; set `freeze_footers` to pin it too.',
     json('[
     {"component": "table", "freeze_columns": true, "freeze_headers": true},
     {
@@ -1116,7 +1150,7 @@ Numbers can be displayed
     ),
     (
     'table',
-    '# Dynamic column names in a table
+    '#### Dynamic column names in a table
 
 In all the previous examples, the column names were hardcoded in the SQL query.
 This makes it very easy to quickly visualize the results of a query as a table,
@@ -1323,7 +1357,7 @@ select ''csv'' as component, ''example.csv'' as filename;
 SELECT * FROM my_large_table;
 ```
 
-#### `index.sql`
+Link to `csv_download.sql` from a separate page with the button below. Opening the link starts the download without embedding the CSV data in the page that contains the button.
 ',
         json('[{"component":"button"}, {"title": "Download my data", "link": "/examples/csv_download.sql"}]')),
     ('csv', '
@@ -1501,8 +1535,9 @@ INSERT INTO parameter(component, name, description, type, top_level, optional) S
     ('fixed_top_menu', 'Fixes the top bar with menu at the top (the top bar remains visible when scrolling long pages).', 'BOOLEAN', TRUE, TRUE),
     ('search_target', 'When this is set, a search field will appear in the top navigation bar, and load the specified sql file with an URL parameter named "search" when the user searches something.', 'TEXT', TRUE, TRUE),
     ('search_value', 'This value will be placed in the search field when "search_target" is set. Using the "$search" query parameter value will mirror the value that the user has searched for.', 'TEXT', TRUE, TRUE),
-    ('search_placeholder', 'Customizes the placeholder text shown in the search input field. Replaces the default "Search" with text that better describes what users should search for.', 'TEXT', TRUE, TRUE),
+    ('search_placeholder', 'Customizes the placeholder text shown in the search input field. Replaces the default "Search" with text that better describes what users should search for. It is also used as the accessible name of the search field, which screen readers announce.', 'TEXT', TRUE, TRUE),
     ('search_button', 'Customizes the text displayed on the search button. Replaces the default "Search" label with custom text that may better match your applications terminology or language.', 'TEXT', TRUE, TRUE),
+    ('navbar_toggle_label', 'Customizes the accessible name of the button that opens and closes the navigation menu on small screens, which screen readers announce. Replaces the default "Toggle navigation".', 'TEXT', TRUE, TRUE),
     ('norobot', 'Forbids robots to save this page in their database and follow the links on this page. This will prevent this page to appear in Google search results for any query, for instance.', 'BOOLEAN', TRUE, TRUE),
     ('font', 'Specifies the font to be used for displaying text, which can be a valid font name from fonts.google.com or the path to a local WOFF2 font file starting with a slash (e.g., "/fonts/MyLocalFont.woff2").', 'TEXT', TRUE, TRUE),
     ('font_size', 'Font size on the page, in pixels. Set to 18 by default.', 'INTEGER', TRUE, TRUE),
@@ -1514,17 +1549,16 @@ INSERT INTO parameter(component, name, description, type, top_level, optional) S
     ('theme', 'Set to "dark" to use a dark theme.', 'TEXT', TRUE, TRUE),
     ('footer', 'Muted text to display in the footer of the page. This can be used to display a link to the terms and conditions of your application, for instance. By default, shows "Built with SQLPage". Supports links with markdown.', 'TEXT', TRUE, TRUE),
     ('preview_image', 'The URL of an image to display as a link preview when the page is shared on social media', 'URL', TRUE, TRUE),
-    ('navbar_title', 'The title to display in the top navigation bar. Used to display a different title in the top menu than the one that appears in the tab of the browser.', 'TEXT', TRUE, TRUE),
+    ('navbar_title', 'The title shown in the navigation bar or sidebar. Defaults to the page title. Set an empty string to show just the logo, if configured. With neither a navigation title nor a logo, there is no home link in the navigation bar.', 'TEXT', TRUE, TRUE),
     ('target', 'Where the menu items should open: "_blank" for a new tab, "_self" for the same tab, "_parent" for the parent frame, or "_top" for the full body of the window. Set it inside a "menu_item" json object; it has no effect when set directly on the shell.', 'TEXT', TRUE, TRUE),
     ('class', 'class attribute added to the page''s html element. It can be used to apply custom styling to the whole page through css.', 'TEXT', TRUE, TRUE)
 ) x;
 
 INSERT INTO example(component, description, properties) VALUES
     ('shell', '
-This example contains the values used for the shell of the page you are currently viewing.
+This example configures a dark shell with menus linking to pages on this site.
 
-The `menu_item` property is used both in its simple string form, to generate a link named "functions" that points to "functions.sql",
-and in its object form, to generate a dropdown menu named "Community" with links to the blog, the github repository, and the issues page.
+Each `menu_item` object defines a link or a dropdown. The "Community" menu links to the blog, issue tracker, discussions, and source code.
 
 The object form can be used directly only on database engines that have a native JSON type.
 On other engines (such as SQLite), you can use the [`dynamic`](?component=dynamic#component) component to generate the same result.
@@ -1535,6 +1569,7 @@ You see the [page layouts demo](./examples/layouts.sql) for a live example of th
      json('[{
             "component": "shell",
             "title": "SQLPage: SQL websites",
+            "navbar_title": "SQLPage",
             "link": "/",
             "menu_item": [
                 {"title": "About", "submenu": [
@@ -1575,13 +1610,7 @@ You see the [page layouts demo](./examples/layouts.sql) for a live example of th
             "font_size": 19,
             "image": "/assets/icon.webp",
             "favicon": "/favicon.ico",
-            "javascript": [
-                "https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/highlight.min.js",
-                "https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/languages/sql.min.js",
-                "https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/languages/handlebars.min.js",
-                "https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11/build/languages/json.min.js",
-                "/assets/highlightjs-launch.js"
-            ],
+            "javascript_module": "/assets/highlightjs-launch.js",
             "css": "/assets/highlightjs-and-tabler-theme.css",
             "footer": "[Built with SQLPage](https://github.com/sqlpage/SQLPage/tree/main/examples/official-site)"
         }]')),
