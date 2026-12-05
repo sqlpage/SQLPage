@@ -1,5 +1,7 @@
 /*
-A dismissible alert. `close_label` names the close button for screen readers
+A dismissible alert
+
+`close_label` gives the close button an accessible name.
 */
 select
     'alert' as "component",

@@ -32,6 +32,20 @@ body contains "The form component"
 body contains "Building forms in SQL"
 body not contains "An error occurred"
 
+GET http://localhost:8080/component.sql?component=alert
+HTTP 200
+[Asserts]
+xpath "normalize-space(//*[@id='example-4']/h3)" == "A dismissible alert"
+xpath "normalize-space(//*[@id='example-4']//p/code)" == "close_label"
+
+GET http://localhost:8080/doc-examples/rss.01.standalone.sql
+HTTP 200
+[Asserts]
+header "Content-Type" == "application/rss+xml"
+xpath "string(/rss/@version)" == "2.0"
+xpath "string(/rss/channel/title)" == "SQLPage blog"
+xpath "string(/rss/channel/item/title)" == "Hello everyone !"
+
 GET http://localhost:8080/component.sql?component=unknowncomponent
 HTTP 302
 [Asserts]
@@ -99,8 +113,8 @@ GET http://localhost:8080/component.sql?component=list
 HTTP 200
 [Asserts]
 xpath "//*[@id='top-level-parameters-empty_description']//dt//a[@href='#top-level-parameters-empty_description']" count == 1
-xpath "//*[@id='row-level-parameters-title']" count == 1
-xpath "//*[@id='top-level-parameters-title']" count == 1
+xpath "normalize-space(//*[@id='row-level-parameters-title']/dt)" == "title TEXT Required"
+xpath "normalize-space(//*[@id='top-level-parameters-title']/dt)" == "title TEXT"
 
 GET http://localhost:8080/search.sql?search=migrations
 HTTP 200

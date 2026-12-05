@@ -1,9 +1,10 @@
 {{!-- @doc
-top
-contents TEXT required: A text to display.
-center BOOLEAN optional: Whether to center the title.
-class
-id
-level INTEGER optional: Set the heading level (default level is 1)
+## Top level attributes
+
+ - **contents** (TEXT, required): A text to display.
+ - **center** (BOOLEAN): Whether to center the title.
+ - **class** (TEXT)
+ - **id** (TEXT)
+ - **level** (INTEGER): Set the heading level (default level is 1)
 --}}
 <h{{default level 1}} class="mt-2 mb-1 {{#if center}}text-center{{/if}} {{class}}" {{#if id}}id="{{id}}"{{/if}}>{{contents}}</h{{default level 1}}>

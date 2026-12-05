@@ -28,21 +28,25 @@ live examples using SQLPage's stock theme. For example, visit
 
 ## Component reference
 
-Document a component's attributes at the start of its `sqlpage/templates/<component>.handlebars` file. Declare a section once for the component's first row (`top`) and once for subsequent rows (`row`). Omit empty sections.
+Document a component's attributes in a Markdown list at the start of its `sqlpage/templates/<component>.handlebars` file. Use `## Top level attributes` for the first row and `## Row level attributes` for subsequent rows. Omit empty sections.
 
 ```handlebars
 {{!-- @doc
-top
-id
-class
+## Top level attributes
 
-row
-contents TEXT required: A block of source code.
-language TEXT optional: Language used for syntax highlighting.
+ - **id** (TEXT)
+ - **class** (TEXT)
+
+## Row level attributes
+
+ - **contents** (TEXT, required): A block of source code.
+ - **language** (TEXT): Language used for syntax highlighting.
 --}}
 ```
 
-A bare `id` or `class` uses the shared HTML attribute description. Write a full entry when the component uses it differently. Indent continuation lines by four spaces for multiline Markdown. Components rendered in Rust use the same sections in `component-attributes/<component>.md`. The component's overview and catalog entry live in `sqlpage/migrations/82_reference_catalog.sql`.
+Attributes are optional by default. Add `, required` after the type for a required attribute. For additional paragraphs, leave a blank line and indent the text to align with the bold name. The standard `id` and `class` entries inherit their HTML descriptions. Give them a description when their behavior differs.
+
+Components rendered in Rust use the same Markdown in `component-attributes/<component>.md`. Component overviews and catalog entries live in `sqlpage/migrations/82_reference_catalog.sql`.
 
 Each file in `doc-examples/` contributes one numbered example. Keep the number when editing so links such as `#example-2` continue to work.
 

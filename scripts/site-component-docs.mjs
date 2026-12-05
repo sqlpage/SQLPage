@@ -1,15 +1,15 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, parse } from "node:path";
 
-// Bare names document the standard HTML behavior. Components can override either entry.
-const sharedAttributes = new Map([
+// These HTML attributes have a shared description unless a component supplies its own.
+const sharedDescriptions = new Map([
   [
     "id",
-    'id TEXT optional: id attribute added to the container in HTML. It can be used to target this item through css or for scrolling to this item through links (use "#id" in link url).',
+    'id attribute added to the container in HTML. It can be used to target this item through css or for scrolling to this item through links (use "#id" in link url).',
   ],
   [
     "class",
-    "class TEXT optional: class attribute added to the container in HTML. It can be used to apply custom styling to this item through css. Added in v0.18.0.",
+    "class attribute added to the container in HTML. It can be used to apply custom styling to this item through css. Added in v0.18.0.",
   ],
 ]);
 
@@ -19,29 +19,41 @@ function read(file) {
 
 function attributes(file, block) {
   const rows = [];
-  let section;
-  for (const record of block.trimEnd().split(/\n(?=\S)/)) {
-    const line = record.trimEnd();
-    if (line === "top" || line === "row") {
-      section = line;
+  const lines = block.split("\n");
+  let topLevel;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) continue;
+    const heading = /^## (Top|Row) level attributes$/.exec(line);
+    if (heading) {
+      topLevel = heading[1] === "Top";
       continue;
     }
-    const field = /^([\w-]+) ([A-Z]+) (required|optional): ?(.*)$/s.exec(
-      sharedAttributes.get(line) ?? line,
-    );
-    if (!section || !field || /\n(?! {4}|\n)/.test(field[4]))
+    const item =
+      /^( {0,3}- )\*\*([\w-]+)\*\* \(([A-Z]+)(, required)?\)(?:: ?(.*))?$/.exec(
+        line,
+      );
+    if (topLevel === undefined || !item)
       throw new Error(`Invalid attribute in ${file}: ${line}`);
-    const [, name, type, presence, body] = field;
-    const description = body.replaceAll("\n    ", "\n");
-    if (!description.trim())
-      throw new Error(`Missing description for ${file}: ${name}`);
+    const [, marker, name, type, required, firstLine] = item;
+    const description = firstLine ? [firstLine] : [];
+    const indent = " ".repeat(marker.length);
+    while (
+      i + 1 < lines.length &&
+      (!lines[i + 1].trim() || lines[i + 1].startsWith(indent))
+    ) {
+      description.push(lines[++i].slice(indent.length));
+    }
+    const markdown =
+      description.join("\n").trimEnd() || sharedDescriptions.get(name);
+    if (!markdown) throw new Error(`Missing description for ${file}: ${name}`);
     rows.push([
       parse(file).name,
-      Number(section === "top"),
+      Number(topLevel),
       name,
       type,
-      Number(presence === "optional"),
-      description,
+      Number(!required),
+      markdown,
     ]);
   }
   return rows;

@@ -802,80 +802,53 @@ test("form component documentation", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("form select combines initial options with remote search results", async ({
-  page,
-}) => {
-  await page.goto("/component.sql?component=form");
+for (const { example, fieldName, submittedValue } of [
+  { example: 7, fieldName: "component[]", submittedValue: '["form","map"]' },
+  { example: 15, fieldName: "component", submittedValue: "map" },
+]) {
+  test(`remote select submits ${fieldName} from form example ${example}`, async ({
+    page,
+  }) => {
+    await page.goto(`/component.sql?component=form#example-${example}`);
 
-  const field = page
-    .locator("label")
-    .filter({
-      has: page.getByText("Start typing the name of a component", {
-        exact: false,
-      }),
-    })
-    .first();
-  const select = field.locator("select");
-  const input = field.getByRole("combobox");
-  await expect(input).toBeAttached();
+    const form = page.locator(`#example-${example}`).locator("form");
+    const select = form.locator(`select[name="${fieldName}"]`);
+    const input = form.locator('input[role="combobox"]');
+    const selected = (label: string) =>
+      form
+        .getByText(label, { exact: true })
+        .and(form.locator(":not(option)"))
+        .filter({ visible: true });
+    const focus = (label: string) =>
+      fieldName === "component[]" ? input.click() : selected(label).click();
 
-  const initialState = await select.evaluate((element: HTMLSelectElement) => {
-    const tomselect = element.tomselect;
-    return {
-      value: tomselect?.getValue(),
-      labels: Object.fromEntries(
-        Object.entries(tomselect?.options ?? {}).map(([value, option]) => [
-          value,
-          option?.label,
-        ]),
-      ),
-    };
-  });
-  expect(initialState).toEqual({
-    value: ["form"],
-    labels: { form: "Form" },
-  });
-
-  async function search(query: string) {
+    await expect(select).toHaveValue("form");
+    await expect(selected("Form")).toBeVisible();
+    await focus("Form");
     await Promise.all([
-      page.waitForResponse((response) =>
-        response
-          .url()
-          .includes(
-            `examples/from_component_options_source.sql?category=component&search=${query}`,
-          ),
-      ),
-      input.fill(query),
+      page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === "/examples/from_component_options_source.sql" &&
+          url.searchParams.get("category") === "component" &&
+          url.searchParams.get("search") === "form"
+        );
+      }),
+      input.fill("form"),
     ]);
-  }
-  await search("form");
-  await expect
-    .poll(async () =>
-      select.evaluate((element: HTMLSelectElement) => ({
-        value: element.tomselect?.getValue(),
-        formLabel: element.tomselect?.options.form?.label,
-      })),
-    )
-    .toEqual({
-      value: ["form"],
-      formLabel: "form",
-    });
+    await input.blur();
+    await expect(selected("form")).toBeVisible();
+    await expect(select).toHaveValue("form");
 
-  await search("map");
-  await expect
-    .poll(async () =>
-      select.evaluate((element: HTMLSelectElement) => ({
-        value: element.tomselect?.getValue(),
-        formLabel: element.tomselect?.options.form?.label,
-        mapLabel: element.tomselect?.options.map?.label,
-      })),
-    )
-    .toEqual({
-      value: ["form"],
-      formLabel: "form",
-      mapLabel: "map",
-    });
-});
+    await focus("form");
+    await input.fill("map");
+    await form.getByRole("option", { name: "map", exact: true }).click();
+    await form.getByRole("button", { name: "Submit" }).click();
+    await expect(
+      page.getByText(`:component = ${submittedValue}`, { exact: true }),
+    ).toBeVisible();
+  });
+}
 
 test("form type=select searchable=true", async ({ page }) => {
   await page.goto("/examples/form");

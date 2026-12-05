@@ -1,16 +1,17 @@
 {{!-- @doc
-top
-class
-color COLOR optional: Optional Tabler color. The default is the neutral toast appearance; colored variants use the matching contrasting foreground utility.
-description TEXT optional: Escaped plain-text body. This is used only when `description_md` is not supplied.
-description_md TEXT optional: Rich-text alternative to `description`, rendered as Markdown. When both properties are supplied, `description_md` takes precedence.
-dismissible BOOLEAN optional: Whether to render an accessible manual close button. Defaults to true and is independent of automatic dismissal.
-duration INTEGER optional: Automatic dismissal delay in milliseconds. Defaults to 5000. Set to 0 to keep the toast visible until manually dismissed (when `dismissible` is true) or the page is left.
-icon ICON optional: Optional [Tabler icon](https://tabler.io/icons) name.
-id
-position TEXT optional: Screen placement: `top-start`, `top-center`, `top-end`, `bottom-start`, `bottom-center`, or `bottom-end`. Defaults to `top-end`; invalid values safely fall back to that default.
-title TEXT optional: Optional notification heading.
-trigger TEXT optional: Optional URL fragment that opens the toast without reloading the page, with or without the leading `#`. When set, the toast does not open on page load and can be opened repeatedly by a link or button whose target is that fragment. Multiple toasts can share a trigger to open as a stack.
+## Top level attributes
+
+ - **class** (TEXT)
+ - **color** (COLOR): Optional Tabler color. The default is the neutral toast appearance; colored variants use the matching contrasting foreground utility.
+ - **description** (TEXT): Escaped plain-text body. This is used only when `description_md` is not supplied.
+ - **description_md** (TEXT): Rich-text alternative to `description`, rendered as Markdown. When both properties are supplied, `description_md` takes precedence.
+ - **dismissible** (BOOLEAN): Whether to render an accessible manual close button. Defaults to true and is independent of automatic dismissal.
+ - **duration** (INTEGER): Automatic dismissal delay in milliseconds. Defaults to 5000. Set to 0 to keep the toast visible until manually dismissed (when `dismissible` is true) or the page is left.
+ - **icon** (ICON): Optional [Tabler icon](https://tabler.io/icons) name.
+ - **id** (TEXT)
+ - **position** (TEXT): Screen placement: `top-start`, `top-center`, `top-end`, `bottom-start`, `bottom-center`, or `bottom-end`. Defaults to `top-end`; invalid values safely fall back to that default.
+ - **title** (TEXT): Optional notification heading.
+ - **trigger** (TEXT): Optional URL fragment that opens the toast without reloading the page, with or without the leading `#`. When set, the toast does not open on page load and can be opened repeatedly by a link or button whose target is that fragment. Multiple toasts can share a trigger to open as a stack.
 --}}<div data-pre-init="toast-container" class="toast-container position-fixed p-3 mh-100 overflow-auto
   {{~#if (eq position 'top-start')}} top-0 start-0" data-sqlpage-toast-position="top-start"
   {{~else if (eq position 'top-center')}} top-0 start-50 translate-middle-x" data-sqlpage-toast-position="top-center"

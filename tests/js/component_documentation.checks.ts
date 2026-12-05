@@ -291,7 +291,7 @@ test("every property read by a template is documented", () => {
   assert.deepEqual(
     undocumented.sort(),
     [],
-    "Document these properties in the template’s @doc block under top or row.",
+    "Document these properties under the appropriate Markdown heading in the template’s @doc block.",
   );
 });
 

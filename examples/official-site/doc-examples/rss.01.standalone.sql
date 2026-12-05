@@ -6,7 +6,7 @@ Once you have your rss feed ready, you can submit it to podcast directories like
 [Spotify](https://podcasters.spotify.com/),
 [Google Podcasts](https://podcastsmanager.google.com/)...
 */
-select 'http_header' as component, 'application/rss+xml' as content_type;
+select 'http_header' as component, 'application/rss+xml' as "Content-Type";
 select 'shell-empty' as component;
 select
   'rss' as component,

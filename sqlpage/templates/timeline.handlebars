@@ -1,19 +1,21 @@
 {{!-- @doc
-top
-class
-id
-simple BOOLEAN optional: If set to true, the timeline will be displayed in a condensed format without icons.
+## Top level attributes
 
-row
-date TEXT required: Date of the event.
-title TEXT required: Name of the event.
-class
-color TEXT optional: Color of the icon. See preview.tabler.io/colors.html for a list of available colors.
-description TEXT optional: Textual description of the event.
-description_md TEXT optional: Description of the event in Markdown.
-icon TEXT optional: Name of the icon to display next to the event. See tabler-icons.io for a list of available icons.
-id
-link TEXT optional: Link to a page with more information about the event.
+ - **class** (TEXT)
+ - **id** (TEXT)
+ - **simple** (BOOLEAN): If set to true, the timeline will be displayed in a condensed format without icons.
+
+## Row level attributes
+
+ - **date** (TEXT, required): Date of the event.
+ - **title** (TEXT, required): Name of the event.
+ - **class** (TEXT)
+ - **color** (TEXT): Color of the icon. See preview.tabler.io/colors.html for a list of available colors.
+ - **description** (TEXT): Textual description of the event.
+ - **description_md** (TEXT): Description of the event in Markdown.
+ - **icon** (TEXT): Name of the icon to display next to the event. See tabler-icons.io for a list of available icons.
+ - **id** (TEXT)
+ - **link** (TEXT): Link to a page with more information about the event.
 --}}
 <ul class="timeline {{#if simple}}timeline-simple{{/if}} {{class}}" {{#if id}}id="{{id}}"{{/if}}>
   {{#each_row}}

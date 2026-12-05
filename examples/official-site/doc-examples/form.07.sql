@@ -67,7 +67,7 @@ from my_options
 where label like $search || '%';
 ```
 
-The live form loads options from SQLPage's component catalog. Try searching for a component and selecting it alongside the default.
+The live form loads options from SQLPage's component catalog. Try searching for a component and selecting it alongside the default. The [single-select example](#example-15) shows how to replace the current selection.
 */
 select
     'form' as "component",

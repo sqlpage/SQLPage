@@ -1,11 +1,13 @@
 {{!-- @doc
-top
-html TEXT optional: Raw HTML content to include in the page. This will not be sanitized or escaped. If you include content from an untrusted source, your page will be vulnerable to cross-site scripting attacks.
+## Top level attributes
 
-row
-html TEXT optional: Raw HTML content to include in the page. This will not be sanitized or escaped. If you include content from an untrusted source, your page will be vulnerable to cross-site scripting attacks.
-post_html TEXT optional: Raw HTML content to include after the text content. This will not be sanitized or escaped. If you include content from an untrusted source, your page will be vulnerable to cross-site scripting attacks.
-text TEXT optional: Text content to include in the page. This will be sanitized and escaped. Use this property to include user-generated content that should not contain HTML tags.
+ - **html** (TEXT): Raw HTML content to include in the page. This will not be sanitized or escaped. If you include content from an untrusted source, your page will be vulnerable to cross-site scripting attacks.
+
+## Row level attributes
+
+ - **html** (TEXT): Raw HTML content to include in the page. This will not be sanitized or escaped. If you include content from an untrusted source, your page will be vulnerable to cross-site scripting attacks.
+ - **post_html** (TEXT): Raw HTML content to include after the text content. This will not be sanitized or escaped. If you include content from an untrusted source, your page will be vulnerable to cross-site scripting attacks.
+ - **text** (TEXT): Text content to include in the page. This will be sanitized and escaped. Use this property to include user-generated content that should not contain HTML tags.
 --}}{{{~html~}}}
 {{~#each_row~}}
     {{{~html~}}}

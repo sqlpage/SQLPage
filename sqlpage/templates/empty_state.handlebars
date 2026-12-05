@@ -1,16 +1,17 @@
 {{!-- @doc
-top
-link URL required: The URL to which the button should navigate when clicked.
-link_icon ICON required: Name of an icon to be displayed on the left side of the button.
-link_text TEXT required: The text displayed on the button.
-title TEXT required: Description of the empty state.
-class
-description TEXT optional: A short text displayed below the title.
-description_md TEXT optional: A short text displayed below the title, formatted using markdown.
-header TEXT optional: Text displayed on the top of the empty state.
-icon ICON optional: Name of an icon to be displayed on the top of the empty state.
-id
-image URL optional: The URL (absolute or relative) of an image to display at the top of the empty state.
+## Top level attributes
+
+ - **link** (URL, required): The URL to which the button should navigate when clicked.
+ - **link_icon** (ICON, required): Name of an icon to be displayed on the left side of the button.
+ - **link_text** (TEXT, required): The text displayed on the button.
+ - **title** (TEXT, required): Description of the empty state.
+ - **class** (TEXT)
+ - **description** (TEXT): A short text displayed below the title.
+ - **description_md** (TEXT): A short text displayed below the title, formatted using markdown.
+ - **header** (TEXT): Text displayed on the top of the empty state.
+ - **icon** (ICON): Name of an icon to be displayed on the top of the empty state.
+ - **id** (TEXT)
+ - **image** (URL): The URL (absolute or relative) of an image to display at the top of the empty state.
 --}}<div class="empty{{#if class}} {{class}}{{/if}}"{{#if id}} id="{{id}}"{{/if}}>
   {{#if header}}
     <div class="empty-header">{{header}}</div>
