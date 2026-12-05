@@ -982,12 +982,10 @@ test("table action buttons - disabled action", async ({ page }) => {
   const viewPresentationButtons = tableSection.getByTitle("View presentation");
   await expect(viewPresentationButtons).toHaveCount(3);
 
-  const actionColumnButtons = tableSection.locator(
-    "td._col_Action a[data-action='Action']",
-  );
-  await expect(actionColumnButtons).toHaveCount(3);
-
-  const emptyActionButton = actionColumnButtons.last();
-  await expect(emptyActionButton).toHaveAttribute("href", "null");
-  await expect(emptyActionButton).toHaveAttribute("title", "Action");
+  const archive = tableSection.getByRole("row").filter({
+    has: page.getByRole("cell", { name: "Archive", exact: true }),
+  });
+  const action = archive.getByRole("cell").last();
+  await expect(action).toBeEmpty();
+  await expect(action.getByRole("link")).toHaveCount(0);
 });
