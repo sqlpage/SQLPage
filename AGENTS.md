@@ -44,6 +44,7 @@ migration only for new documentation content.
 Build and preview the official site with the commands in its [README](./examples/official-site/README.md).
 Update `configuration.md` for configuration changes.
 
-Add a concise CHANGELOG.md entry only for user-visible changes to SQLPage itself,
+Add a concise CHANGELOG.md entry only for user-visible changes to the SQLPage software
+itself (not to the website, docs, etc.),
 and never edit an already tagged release. Be careful: sometimes a tiny subdependency
 update does have a user visible impact that needs a changelog entry. 
