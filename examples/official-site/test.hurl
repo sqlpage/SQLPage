@@ -160,6 +160,7 @@ HTTP 200
 [Asserts]
 body contains "Developer UI"
 body not contains "Roundest Pokemon"
+body not contains "An error occurred"
 
 GET http://localhost:8080/not-a-real-doc-page
 HTTP 404
