@@ -65,7 +65,7 @@ ORDER BY optional, name;
 select
     'dynamic' as component,
     '[
-        {"component": "code"},
+        {"component": "code", "class": "component-example-source"},
         {
             "title": "Example ' || (row_number() OVER ()) || '",
             "description_md": ' || json_quote(description) || ',

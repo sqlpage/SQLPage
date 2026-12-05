@@ -155,6 +155,10 @@ pre:has(code) {
   border-radius: 0.5rem;
 }
 
+.component-example-source pre:has(code) {
+  max-height: none;
+}
+
 @media print {
   pre:has(code) {
     /* biome-ignore lint/complexity/noImportantStyles: .markdown pre is more specific and caps the height at 20rem */
