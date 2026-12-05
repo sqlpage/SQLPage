@@ -15,7 +15,7 @@ select 'title' as component, 2 as level, 'Examples' as contents, 'examples' as i
 where exists (select 1 from example where component = $component);
 
 select 'text' as component,
-    'To run these examples locally, load the [sample tables and rows for SQLite](/examples/reference/sample-data.sql.txt) into a fresh database. Save the example SQL in a page file and adjust links to its location.' as contents_md
+    'For examples that use sample tables, download the [SQLite sample data](/examples/reference/sample-data.sql.txt). In a fresh SQLPage app, run `sqlite3 sqlpage/sqlpage.db < sample-data.sql.txt` from the app directory. Save the example as a SQL page and point any links to that file.' as contents_md
 where exists (
     select 1 from example where component = $component
     and (source glob '*demo_*' or source glob '*from customers*' or source glob '*from customer_feedback*' or source glob '*from tickets*')

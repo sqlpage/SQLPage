@@ -46,6 +46,12 @@ xpath "string(/rss/@version)" == "2.0"
 xpath "string(/rss/channel/title)" == "SQLPage blog"
 xpath "/rss/channel/item[title and link]" count > 1
 
+GET http://localhost:8080/reference/components/big_number/02-dropdowns-and-layout.sql?days=30
+HTTP 200
+[Asserts]
+xpath "//*[normalize-space(text())='185 $']" count == 1
+xpath "//a[@aria-haspopup='true' and normalize-space(.)='This month']" count == 1
+
 GET http://localhost:8080/component.sql?component=unknowncomponent
 HTTP 302
 [Asserts]
