@@ -1,4 +1,4 @@
-import { expect, test } from "../../fixture.ts";
+import { expect, loadFragment, test } from "../../fixture.ts";
 
 test("tokenizer failures show the original position and copy the report", async ({
   page,
@@ -15,7 +15,8 @@ test("tokenizer failures show the original position and copy the report", async 
   ).toBeVisible();
   await expect(alert.getByText("Line 5, column 14")).toBeVisible();
   await expect(alert.locator("mark")).toHaveText("'");
-  await alert.getByRole("button", { name: "Copy error report" }).click();
+  await alert.getByRole("button", { name: "Copy report" }).click();
+  await expect(alert.getByRole("button", { name: "Copied" })).toBeVisible();
   const report = await page.evaluate(() => navigator.clipboard.readText());
   expect(report).toContain("SELECT café, 'unfinished");
   expect(report).toContain("GET /error-report/tokenizer.sql?customer=example");
@@ -38,6 +39,10 @@ test("late redirects keep preceding content and disclose the request", async ({
   await expect(
     alert.getByText("GET /error-report/late.sql?view=compact", { exact: true }),
   ).toBeVisible();
+  await expect(alert.getByText("user-agent", { exact: true })).toHaveCount(0);
+  await expect(
+    alert.getByRole("button", { name: "Request headers" }),
+  ).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
@@ -66,8 +71,13 @@ test("a denied clipboard leaves the report in place", async ({ page }) => {
   });
   await page.goto("/error-report/late.sql");
   const alert = page.getByRole("alert");
-  await alert.getByRole("button", { name: "Copy error report" }).click();
-  await expect(alert.getByRole("status")).toHaveText("Clipboard unavailable");
+  await alert.getByRole("button", { name: "Copy report" }).click();
+  await expect(
+    alert.getByRole("button", { name: "Copy failed" }),
+  ).toBeVisible();
+  const saved = page.waitForEvent("download");
+  await alert.getByRole("link", { name: "Save report" }).click();
+  expect((await saved).suggestedFilename()).toBe("sqlpage-error.txt");
   await expect(alert.getByRole("textbox")).toHaveCount(0);
   await expect(
     alert.getByRole("button", { name: "Request and runtime" }),
@@ -81,13 +91,12 @@ test("selection fallback copies from a component that handles its own click", as
     Object.defineProperty(navigator, "clipboard", { value: undefined });
   });
   await page.goto("/error-report/tokenizer.sql?filter=sample");
-  const button = page.getByRole("button", { name: "Copy error report" });
+  const button = page.getByRole("button", { name: "Copy report" });
   await button.evaluate((element) => {
     element.addEventListener("click", (event) => event.stopPropagation());
   });
   await button.click();
-  await expect(page.getByRole("status")).toHaveText("Copied");
-  await expect(button).toBeFocused();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeFocused();
   // Paste into an independent editor to check what the browser actually copied.
   await page.evaluate(() => {
     const editor = document.createElement("textarea");
@@ -97,5 +106,51 @@ test("selection fallback copies from a component that handles its own click", as
   await page.keyboard.press("ControlOrMeta+v");
   await expect(page.getByRole("textbox")).toHaveValue(
     /GET \/error-report\/tokenizer.sql\?filter=sample/,
+  );
+});
+
+test("the error card copies even when the shell script is unavailable", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route(/\/sqlpage\.[a-f0-9]+\.js$/, (route) => route.abort());
+  await page.goto("/error-report/tokenizer.sql?client=standalone");
+  const alert = page.getByRole("alert");
+  await alert.getByRole("button", { name: "Copy report" }).click();
+  await expect(alert.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    "client=standalone",
+  );
+});
+
+test("a page with scripts blocked can save the plain-text report", async ({
+  page,
+}) => {
+  await page.route(/\.js$/, (route) => route.abort());
+  await page.goto("/error-report/tokenizer.sql?client=nojs");
+  const alert = page.getByRole("alert");
+  await expect(alert.getByRole("button", { name: "Copy report" })).toHaveCount(
+    0,
+  );
+  const saved = page.waitForEvent("download");
+  await alert.getByRole("link", { name: "Save report" }).click();
+  const stream = await (await saved).createReadStream();
+  expect(Buffer.concat(await stream.toArray()).toString()).toContain(
+    "client=nojs",
+  );
+});
+
+test("an embedded error loads its copy action in the host page", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await loadFragment(page, "/error-report/late.sql");
+  const alert = page.getByRole("alert");
+  await alert.getByRole("button", { name: "Copy report" }).click();
+  await expect(alert.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    "_sqlpage_embed=1",
   );
 });

@@ -121,6 +121,7 @@ pub(crate) fn html_data(
         data["partial"] = json!(partial);
     } else {
         data["report"] = json!(report::Report::new(error, &state.db.info, context));
+        data["embedded"] = json!(context.is_some_and(|ctx| ctx.is_embedded));
         data["details_id"] = json!(format!("sqlpage-error-{:016x}", rand::random::<u64>()));
     }
     data

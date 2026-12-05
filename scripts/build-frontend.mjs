@@ -5,7 +5,7 @@ import { rolldown } from "rolldown";
 
 const DIST = "frontend/dist";
 
-const SCRIPTS = ["sqlpage", "apexcharts", "tomselect"];
+const SCRIPTS = ["sqlpage", "apexcharts", "tomselect", "error-report"];
 
 const STYLESHEET = [
   "node_modules/@tabler/core/dist/css/tabler.min.css",

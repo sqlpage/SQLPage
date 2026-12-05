@@ -41,7 +41,6 @@ pub(super) struct Report {
     request: Option<String>,
     runtime: String,
     database: String,
-    headers: Vec<(String, String)>,
     body: Vec<(String, String)>,
     copy_text: String,
 }
@@ -143,9 +142,6 @@ impl Report {
                 String::from_utf8_lossy(value.as_bytes())
             };
             let _ = write!(self.copy_text, "\n{name}: {value}");
-            if !sensitive {
-                self.headers.push((name.to_string(), value.into_owned()));
-            }
         }
         self.body = ctx.request.diagnostic_body();
         if let Some(form) = req.extensions().get::<Rc<DiagnosticForm>>() {

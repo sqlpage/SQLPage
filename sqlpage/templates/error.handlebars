@@ -1,13 +1,18 @@
 {{!--
 Display a page or query error.
 --}}{{#if report}}
-<article class="card container-narrow my-3 p-3 p-sm-4" role="alert" data-sqlpage-error>
+<article class="card container-narrow my-3 p-3 p-sm-4" role="alert" data-sqlpage-error data-sqlpage-js="{{static_path 'error-report.js'}}">
     <div class="d-flex align-items-center gap-2 mb-1">
         <span class="text-danger">{{icon_img 'alert-circle'}}</span>
         <span class="subheader">{{report.stage}}</span>
-        <span class="ms-auto small text-secondary" role="status"></span>
-        <button type="button" class="btn btn-sm btn-action flex-shrink-0 gap-2 px-2" data-copy-error
-                aria-label="Copy error report">{{icon_img 'copy'}} Copy report</button>
+        <div class="ms-auto d-flex align-items-center gap-2" data-report-actions>
+            <button type="button" class="btn btn-sm btn-action flex-shrink-0 gap-2 px-2" hidden>
+                <span aria-hidden="true" data-copy-icon>{{icon_img 'copy'}}</span><span class="text-success" aria-hidden="true" data-copied-icon hidden>{{icon_img 'check'}}</span>
+                <span aria-live="polite" aria-atomic="true" data-copy-label>Copy report</span>
+            </button>
+            <a class="btn btn-sm btn-action px-2" download="sqlpage-error.txt"
+               href="data:text/plain;charset=utf-8,{{url_encode report.copy_text}}">Save report</a>
+        </div>
     </div>
     <h2 class="h3 mb-3 text-body text-break">{{report.title}}</h2>
     {{#if report.lines}}
@@ -49,18 +54,6 @@ Display a page or query error.
                         <dt class="col-sm-3 text-secondary fw-normal">Database</dt>
                         <dd class="col-sm-9 mb-0 text-body">{{report.database}}</dd>
                     </dl>
-                    {{#if report.headers}}
-                    <button class="btn btn-link btn-sm px-0 mt-2" type="button" data-bs-toggle="collapse"
-                            data-bs-target="#{{details_id}}-headers" aria-expanded="false" aria-controls="{{details_id}}-headers">Request headers</button>
-                    <div class="collapse" id="{{details_id}}-headers">
-                        <dl class="list-group list-group-flush mb-0">{{#each report.headers}}
-                            <div class="list-group-item px-0 py-2 bg-transparent">
-                                <dt class="small text-secondary font-monospace text-break">{{this.[0]}}</dt>
-                                <dd class="mb-0 font-monospace text-break">{{this.[1]}}</dd>
-                            </div>
-                        {{/each}}</dl>
-                    </div>
-                    {{/if}}
                     {{#each report.body}}
                         <div class="border-top mt-2 pt-2"><div class="subheader">{{this.[0]}}</div>
                             <pre class="m-0 p-0 text-body bg-transparent text-break" style="white-space: pre-wrap">{{this.[1]}}</pre></div>
@@ -74,8 +67,8 @@ Display a page or query error.
             </div>
         </div>
     </div>
-    <template data-error-report>{{report.copy_text}}</template>
 </article>
+{{#unless embedded}}<script defer src="{{static_path 'error-report.js'}}" nonce="{{@csp_nonce}}"></script>{{/unless}}
 {{else if reference}}
 {{#if partial}}
 <div class="alert alert-danger d-block mt-2" role="alert" data-sqlpage-error>

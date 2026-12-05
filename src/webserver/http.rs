@@ -640,6 +640,7 @@ pub fn create_app(
         .service(
             web::scope(&decoded_scope)
                 .service(static_content::js())
+                .service(static_content::error_report_js())
                 .service(static_content::apexcharts_js())
                 .service(static_content::tomselect_js())
                 .service(static_content::css())

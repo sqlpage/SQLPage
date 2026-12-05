@@ -1,3 +1,5 @@
+import { add_init_fn, select_all } from "./init.ts";
+
 // Some HTTP origins only support copying the current selection. Keep the
 // selected control inside the card so a modal's focus trap doesn't steal it.
 function copySelection(text: string, button: HTMLButtonElement): boolean {
@@ -30,26 +32,41 @@ async function copyReport(text: string, button: HTMLButtonElement) {
   return copySelection(text, button);
 }
 
-// Capture handles clicks inside components that stop propagation, including
-// cards inserted after initialization by a streaming or embedded SQL page.
-document.addEventListener(
-  "click",
-  async (event) => {
-    const button =
-      event.target instanceof Element &&
-      event.target.closest("[data-copy-error]");
-    if (!(button instanceof HTMLButtonElement)) return;
-    const card = button.closest("[data-sqlpage-error]");
-    const report = card?.querySelector<HTMLTemplateElement>(
-      "template[data-error-report]",
-    );
-    const status = card?.querySelector("[role=status]");
-    if (!report || !status) return;
-    const text = report.content.textContent;
-    status.textContent =
-      text && (await copyReport(text, button))
-        ? "Copied"
-        : "Clipboard unavailable";
-  },
-  { capture: true },
-);
+add_init_fn((root) => {
+  for (const actions of select_all(
+    root,
+    "[data-report-actions]",
+    HTMLElement,
+  )) {
+    const button = actions.querySelector("button");
+    const download = actions.querySelector("a");
+    const label = button?.querySelector("[data-copy-label]");
+    const copyIcon = button?.querySelector<HTMLElement>("[data-copy-icon]");
+    const check = button?.querySelector<HTMLElement>("[data-copied-icon]");
+    if (!button || !download || !label || !copyIcon || !check || !button.hidden)
+      continue;
+    button.hidden = false;
+    download.hidden = true;
+    let reset: number | undefined;
+    button.addEventListener("click", async () => {
+      window.clearTimeout(reset);
+      label.textContent = "Copying…";
+      download.hidden = false;
+      const text = decodeURIComponent(
+        download.href.slice(download.href.indexOf(",") + 1),
+      );
+      const copied = await copyReport(text, button);
+      label.textContent = copied ? "Copied" : "Copy failed";
+      check.hidden = !copied;
+      copyIcon.hidden = copied;
+      download.hidden = copied;
+      if (copied) {
+        reset = window.setTimeout(() => {
+          label.textContent = "Copy report";
+          check.hidden = true;
+          copyIcon.hidden = false;
+        }, 3000);
+      }
+    });
+  }
+});

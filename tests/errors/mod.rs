@@ -45,7 +45,7 @@ async fn production_html_reports_only_a_support_reference() {
             "unique_request_value",
             path,
             "definitely_missing_table_xyz",
-            "Copy error report",
+            "Copy report",
         ] {
             assert!(!body.contains(secret), "{body}");
         }
@@ -94,7 +94,8 @@ async fn development_report_copies_credential_headers_only_for_the_operator() {
         let body = crate::common::read_body_string(response).await;
         assert!(!body.contains("x-sqlpage-report-key") && !body.contains(key));
         if environment == Development {
-            let (page, copy) = body.split_once("<template data-error-report>").unwrap();
+            let copy = crate::common::copied_error_report(&body).unwrap();
+            assert!(!copy.contains(key));
             assert!(copy.contains("example-team") && copy.contains("filter"));
             assert_eq!(copy.contains("A+B"), full_report);
             assert!(copy.contains("x-example: first") && copy.contains("x-example: second"));
@@ -103,7 +104,7 @@ async fn development_report_copies_credential_headers_only_for_the_operator() {
                 "private-bearer-value",
                 "private-proxy-value",
             ] {
-                assert!(!page.contains(value));
+                assert!(!body.contains(value));
                 assert_eq!(copy.contains(value), full_report);
             }
         } else {
