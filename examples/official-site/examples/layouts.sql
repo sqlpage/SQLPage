@@ -4,7 +4,7 @@ set layout = coalesce($layout, 'boxed');
 set sidebar = coalesce($sidebar, 0);
 
 select 'dynamic' as component, 
-    json_patch(sqlpage.run_sql('doc-examples/shell.01.standalone.sql')->0,
+    json_patch(sqlpage.run_sql('reference/components/shell/01-dark-shell-with-navigation-menus.standalone.sql')->0,
         json_object(
             'title', 'Shell layouts | SQLPage',
             'layout', $layout,

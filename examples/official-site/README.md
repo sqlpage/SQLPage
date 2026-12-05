@@ -46,13 +46,13 @@ Document a component's attributes in a Markdown list at the start of its `sqlpag
 
 Attributes are optional by default. Add `, required` after the type for a required attribute. For additional paragraphs, leave a blank line and indent the text to align with the bold name. The standard `id` and `class` entries inherit their HTML descriptions. Give them a description when their behavior differs.
 
-Components rendered in Rust use the same Markdown in `component-attributes/<component>.md`. Component overviews and catalog entries live in `sqlpage/migrations/82_reference_catalog.sql`.
+Each component has a directory under `reference/components/`. Put its examples there. For components rendered in Rust, `attributes.md` in that directory holds the attribute list. Component overviews and catalog entries live in `sqlpage/migrations/82_reference_catalog.sql`.
 
-Each file in `doc-examples/` contributes one numbered example. Keep the number when editing so links such as `#example-2` continue to work.
+Name each example with a zero-padded number and a short, hyphenated title. Keep its number when editing so links such as `#example-2` continue to work. A runnable example's path is also its standalone URL.
 
-- **`code.02.sql`** runs inline and has an **Open demo** link. Start with a block comment containing a title and optional Markdown. The SQL after the comment supplies the copyable source, the preview and the standalone page.
-- **`shell.01.standalone.sql`** runs only when the reader opens the demo. Use this form when the example controls the page shell or the HTTP response.
-- **`cookie.01.md`** displays a walkthrough. Start with a `# Title` and use fenced code blocks for SQL that needs an application database, changes state, or spans multiple files.
+- **[`code/01-display-html-source.sql`](reference/components/code/01-display-html-source.sql)** runs inline and has an **Open demo** link. Start with a block comment containing a title and optional Markdown. The SQL after the comment supplies the copyable source, the preview and the standalone page.
+- **[`shell/01-dark-shell-with-navigation-menus.standalone.sql`](reference/components/shell/01-dark-shell-with-navigation-menus.standalone.sql)** runs only when the reader opens the demo. Use this form when the example controls the page shell or the HTTP response.
+- **[`cookie/01-set-and-read-a-cookie.md`](reference/components/cookie/01-set-and-read-a-cookie.md)** displays a walkthrough. Start with a `# Title` and use fenced code blocks for SQL that needs an application database, changes state, or spans multiple files.
 
 ```sql
 /*

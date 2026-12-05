@@ -1,6 +1,6 @@
 set theme = coalesce($theme, 'custom');
 
-select 'dynamic' as component, json_patch(sqlpage.run_sql('doc-examples/shell.01.standalone.sql')->0, json_object(
+select 'dynamic' as component, json_patch(sqlpage.run_sql('reference/components/shell/01-dark-shell-with-navigation-menus.standalone.sql')->0, json_object(
     'title', $theme || ' SQLPage Colors',
     'css', case $theme when 'custom' then '/assets/highlightjs-and-tabler-theme.css' end,
     'theme', case $theme when 'default' then 'light' else 'dark' end

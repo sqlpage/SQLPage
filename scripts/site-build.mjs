@@ -16,8 +16,7 @@ const source = join(repository, "examples", "official-site");
 
 const excluded = new Set([
   "README.md",
-  "component-attributes",
-  "doc-examples",
+  join("reference", "components"),
   "docker-compose.yml",
   "test.hurl",
   join("sqlpage", "sqlpage.db"),

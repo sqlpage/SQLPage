@@ -1,5 +1,5 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, parse } from "node:path";
+import { basename, dirname, join, parse } from "node:path";
 
 // These HTML attributes have a shared description unless a component supplies its own.
 const sharedDescriptions = new Map([
@@ -17,7 +17,7 @@ function read(file) {
   return readFileSync(file, "utf8").replaceAll("\r\n", "\n");
 }
 
-function attributes(file, block) {
+function attributes(component, file, block) {
   const rows = [];
   const lines = block.split("\n");
   let topLevel;
@@ -48,7 +48,7 @@ function attributes(file, block) {
       description.join("\n").trimEnd() || sharedDescriptions.get(name);
     if (!markdown) throw new Error(`Missing description for ${file}: ${name}`);
     rows.push([
-      parse(file).name,
+      component,
       Number(topLevel),
       name,
       type,
@@ -59,7 +59,7 @@ function attributes(file, block) {
   return rows;
 }
 
-function readAttributes(source, templates) {
+function readTemplateAttributes(templates) {
   const rows = [];
   for (const file of readdirSync(templates).sort()) {
     if (!file.endsWith(".handlebars")) continue;
@@ -67,37 +67,36 @@ function readAttributes(source, templates) {
     if (!template.startsWith("{{!-- @doc")) continue;
     const block = /^\{\{!-- @doc\n(.*?)\n--\}\}/s.exec(template);
     if (!block) throw new Error(`Invalid @doc block in ${file}`);
-    rows.push(...attributes(file, block[1]));
-  }
-  const directory = join(source, "component-attributes");
-  for (const file of readdirSync(directory).sort()) {
-    rows.push(...attributes(file, read(join(directory, file))));
+    rows.push(...attributes(parse(file).name, file, block[1]));
   }
   return rows;
 }
 
-function readExample(source, site, file) {
-  const parts = /^([a-z][a-z0-9_]*)\.(\d{2,})\.(sql|standalone\.sql|md)$/.exec(
-    file,
-  );
-  if (!parts) throw new Error(`Invalid example filename: ${file}`);
-  const [, component, digits, extension] = parts;
+function readExample(site, component, path, text) {
+  const parts =
+    /^(\d{2,})-[a-z0-9]+(?:-[a-z0-9]+)*\.(sql|standalone\.sql|md)$/.exec(
+      basename(path),
+    );
+  if (!parts)
+    throw new Error(
+      `Expected a numbered example such as 01-basic-list.sql: ${path}`,
+    );
+  const [, digits, extension] = parts;
   const number = Number(digits);
   if (number < 1 || !Number.isSafeInteger(number))
-    throw new Error(`Invalid example number: ${file}`);
-  const path = `doc-examples/${file}`;
-  const text = read(join(source, path));
+    throw new Error(`Invalid example number: ${path}`);
   if (extension === "md") {
     const heading = /^# ([^\n]+)\n\n(.+)$/s.exec(text);
     if (!heading)
-      throw new Error(`Expected a Markdown heading and body in ${file}`);
+      throw new Error(`Expected a Markdown heading and body in ${path}`);
     const [, title, description] = heading;
     return [component, number, title, description.trimEnd(), null, null, 0];
   }
   const example = /^\/\*\n([^\n]+)\n(.*?)\*\/\n(.+)$/s.exec(text);
   if (!example?.[3].trim())
-    throw new Error(`Expected a title comment and SQL in ${file}`);
+    throw new Error(`Expected a title comment and SQL in ${path}`);
   const [, title, description, sql] = example;
+  mkdirSync(join(site, dirname(path)), { recursive: true });
   writeFileSync(join(site, path), sql);
   return [
     component,
@@ -121,15 +120,24 @@ function insert(table, rows) {
 }
 
 export function writeComponentDocs(source, templates, site) {
-  mkdirSync(join(site, "doc-examples"));
-  const examples = readdirSync(join(source, "doc-examples"))
-    .sort()
-    .map((file) => readExample(source, site, file));
+  const fields = readTemplateAttributes(templates);
+  const examples = [];
+  const root = "reference/components";
+  for (const component of readdirSync(join(source, root)).sort()) {
+    const directory = `${root}/${component}`;
+    for (const file of readdirSync(join(source, directory)).sort()) {
+      const path = `${directory}/${file}`;
+      const text = read(join(source, path));
+      if (file === "attributes.md")
+        fields.push(...attributes(component, path, text));
+      else examples.push(readExample(site, component, path, text));
+    }
+  }
   writeFileSync(
     join(site, "sqlpage/migrations/105_component_docs.sql"),
     insert(
       "parameter(component, top_level, name, type, optional, description_md)",
-      readAttributes(source, templates),
+      fields,
     ) +
       insert(
         "example(component, number, title, description, path, source, preview)",

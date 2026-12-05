@@ -323,12 +323,15 @@ test("every documented property is read by its template", () => {
 
 test("component examples publish their SQL and index each reference anchor", () => {
   const db = open_documentation();
+  const reference = "reference/components";
+  const authored = path.join(REPO_ROOT, "examples/official-site", reference);
+  const deployed = path.join(REPO_ROOT, "target/official-site", reference);
   const files = fs
-    .readdirSync(path.join(REPO_ROOT, "examples/official-site/doc-examples"))
+    .globSync("*/*", { cwd: authored })
+    .filter((file) => path.basename(file) !== "attributes.md")
     .sort();
-  const deployed = path.join(REPO_ROOT, "target/official-site/doc-examples");
   assert.deepEqual(
-    fs.readdirSync(deployed).sort(),
+    fs.globSync("*/*", { cwd: deployed }).sort(),
     files.filter((file) => file.endsWith(".sql")),
   );
   assert.equal(
@@ -343,12 +346,15 @@ test("component examples publish their SQL and index each reference anchor", () 
       and f.description = e.description and f.example_source is e.source
     where e.component = ? and e.number = ?`);
   for (const file of files) {
-    const [component, digits] = file.split(".");
-    assert.ok(component && digits);
-    const example = lookup.get(component, Number(digits));
+    const component = path.dirname(file);
+    const name = path.basename(file);
+    const example = lookup.get(component, Number.parseInt(name, 10));
     assert.ok(example, `Missing reference or search entry for ${file}`);
     const runnable = file.endsWith(".sql");
-    assert.equal(example.path, runnable ? `doc-examples/${file}` : null);
+    assert.equal(
+      example.path,
+      runnable ? `${reference}/${component}/${name}` : null,
+    );
     assert.equal(
       example.source,
       runnable ? fs.readFileSync(path.join(deployed, file), "utf8") : null,

@@ -38,7 +38,7 @@ HTTP 200
 xpath "normalize-space(//*[@id='example-4']/h3)" == "A dismissible alert"
 xpath "normalize-space(//*[@id='example-4']//p/code)" == "close_label"
 
-GET http://localhost:8080/doc-examples/rss.01.standalone.sql
+GET http://localhost:8080/reference/components/rss/01-sqlpage-news-feed.standalone.sql
 HTTP 200
 [Asserts]
 header "Content-Type" == "application/rss+xml"

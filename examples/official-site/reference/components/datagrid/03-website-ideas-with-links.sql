@@ -1,5 +1,5 @@
 /*
-Using a picture in the data grid card header
+Website ideas with links
 */
 select
     'datagrid' as "component",
