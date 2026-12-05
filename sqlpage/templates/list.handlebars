@@ -1,3 +1,34 @@
+{{!--
+Present rows as a vertical list with optional links and icons.
+
+## Top-level parameters
+
+ - **class** (TEXT)
+ - **compact** (BOOLEAN): Whether to display the list in a more compact format, allowing more items to be displayed on the screen.
+ - **empty_description** (TEXT): Description to display if the list is empty.
+ - **empty_description_md** (TEXT): Description to display if the list is empty, in Markdown format.
+ - **empty_link** (URL): URL to which the user should be taken if they click on the empty list.
+ - **empty_title** (TEXT): Title text to display if the list is empty.
+ - **id** (TEXT)
+ - **title** (TEXT): Text header at the top of the list.
+ - **wrap** (BOOLEAN): Wrap list items onto multiple lines if they are too long
+
+## Row-level parameters
+
+ - **title** (TEXT, required): Name of the list item, displayed prominently.
+ - **active** (BOOLEAN): Whether this item in the list is considered "active". Active items are displayed more prominently.
+ - **class** (TEXT)
+ - **color** (COLOR): The name of a color, to be displayed as a dot near the list item contents.
+ - **delete_link** (URL): A page that will be loaded when the user clicks on the delete button for this specific item. The link will be submitted as a POST request.
+ - **description** (TEXT): A description of the list item, displayed as greyed-out text.
+ - **description_md** (TEXT): A description of the list item, displayed as greyed-out text, in Markdown format, allowing you to use rich text formatting, including `**bold**` and `*italic*` text.
+ - **edit_link** (URL): A URL to which the user should be taken when they click on the "edit" icon. Does not show the icon when omitted.
+ - **icon** (ICON): Name of an icon to display on the left side of the item.
+ - **id** (TEXT)
+ - **image_url** (URL): The URL of a small image to display on the left side of the item.
+ - **link** (URL): An URL to which the user should be taken when they click on the list item.
+ - **view_link** (URL): A URL to which the user should be taken when they click on the "view" icon. Does not show the icon when omitted.
+--}}
 <div class="card my-2 {{class}}" {{#if id}}id="{{id}}"{{/if}}>
     {{#if title}}
         <div class="card-header {{#if compact}}py-2{{/if}}">

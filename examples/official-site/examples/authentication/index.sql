@@ -4,8 +4,7 @@ set user_role = (select role from users natural join user_sessions where session
 select 'redirect' as component, 'login.sql' as link where $user_role is null;
 
 select 'dynamic' as component, 
-    json_insert(properties, '$[0].menu_item[#]', 'logout') as properties
-FROM example WHERE component = 'shell' LIMIT 1;
+    json_insert(sqlpage.run_sql('reference/components/shell/01-dark-shell-with-navigation-menus.standalone.sql'), '$[0].menu_item[#]', 'logout') as properties;
 
 select 'alert' as component, 'info' as color, CONCAT('You are logged in as ', $user_role) as title;
 

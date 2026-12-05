@@ -67,9 +67,8 @@ built executable. Component suites use `fixtures/<suite>/{index.sql,test.ts}` an
 import the shared `fixture.ts` harness; root-level `*.spec.ts` files cover the
 official site.
 
-For changes to component documentation, run `npm run site:test`. It rebuilds
-the site and checks the prepared reference against public components and their
-template properties.
+Run `npm run site:test` after changing component documentation. It builds the
+site, verifies its published examples and search index, and tests the parser.
 
 Run `npx playwright test --grep @accessibility` from `tests/end-to-end` to audit
 the official site's component documentation and its live examples in SQLPage's
@@ -113,7 +112,7 @@ Architectural constraints and documentation maintenance rules are in
 [AGENTS.md](./AGENTS.md).
 
 Edit existing documentation in the [official site](./examples/official-site/) in place.
-Deployment recreates the website's database from the site's SQL migrations.
+Deployment uses the SQLite database prepared by the site build.
 
 Run `npm run site` to preview changes using the same site build as deployment.
 
