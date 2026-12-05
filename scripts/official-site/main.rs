@@ -140,6 +140,7 @@ async fn verify_examples(db: &mut SqliteConnection, output: &Path, expected: usi
     let indexed: Vec<(Option<String>, Option<String>)> = query_as(
         "SELECT e.path, e.source FROM example e JOIN documentation_fts f
          ON f.page = '/component.sql?component=' || e.component AND f.fragment = 'example-' || e.number
+         GROUP BY e.component, e.number HAVING count(*) = 1
          AND f.title = e.title AND f.description = e.description AND f.example_source IS e.source",
     )
     .fetch_all(db)
