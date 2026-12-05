@@ -3,7 +3,7 @@ HTTP 200
 [Asserts]
 body contains "Recent blog posts"
 body contains "Write a post !"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/write.sql
 HTTP 200
@@ -12,7 +12,7 @@ body contains "Title of the post"
 body contains "Main Topic"
 body contains "Technology"
 body contains "Travel"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/write_submit.sql
 Content-Type: application/x-www-form-urlencoded
@@ -30,4 +30,4 @@ body contains "Hurl content for the many-to-many form."
 body contains "Technology"
 body contains "Travel"
 body contains "Food"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"

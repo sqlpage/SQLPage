@@ -239,7 +239,7 @@ pub fn stream_query_results_with_conn<'a>(
                         loop {
                         let Some(result) = next_query_event(
                             &mut stream, &mut query_metrics, &mut returned_rows,
-                            source_file, stmt, statement.source_span,
+                            sql_file, stmt, statement.source_span,
                         ).await else { break; };
                         let mut query_result = match result {
                             Ok(event) => event,
@@ -295,11 +295,13 @@ pub fn stream_query_results_with_conn<'a>(
                   }
                 },
                 FileStatement::SetVariable { target, value} => {
-                    execute_set_variable_query(db_connection, request, target, value, source_file).await
+                    execute_set_variable_query(db_connection, request, target, value, sql_file).await
                     .with_context(|| format!("Failed to set variable {}", target.0))
                     .map_err(|error| with_stmt_position(source_file, value.source_span, error))?;
                 },
-                FileStatement::Error(e) => yield DbItem::Error(clone_anyhow_err(source_file, e)),
+                FileStatement::Error(cause) => yield DbItem::Error(anyhow::Error::new(super::diagnostic::CachedFileError {
+                    cause: cause.clone(), path: source_file.clone(), text: sql_file.source.clone(),
+                })),
             }
         }
     }
@@ -311,7 +313,12 @@ fn with_stmt_position(
     query_position: SourceSpan,
     error: anyhow::Error,
 ) -> anyhow::Error {
-    if error.downcast_ref::<ErrorWithStatus>().is_some() || is_positioned_error(&error) {
+    if error.downcast_ref::<ErrorWithStatus>().is_some()
+        || error
+            .downcast_ref::<super::diagnostic::CachedFileError>()
+            .is_some()
+        || is_positioned_error(&error)
+    {
         error
     } else {
         display_stmt_error(source_file, query_position, error)
@@ -387,9 +394,9 @@ async fn execute_set_variable_query<'a>(
     request: &'a ExecutionContext,
     variable: &super::sql::VariableName,
     statement: &Query,
-    source_file: &Path,
+    sql_file: &SqlFile,
 ) -> anyhow::Result<()> {
-    let value = execute_scalar_query(db_connection, request, statement, source_file).await?;
+    let value = execute_scalar_query(db_connection, request, statement, sql_file).await?;
 
     log::debug!("Setting variable {} to {value:?}", variable.0);
     request
@@ -404,7 +411,7 @@ async fn execute_scalar_query<'a>(
     db_connection: &'a mut DbConn,
     request: &'a ExecutionContext,
     statement: &Query,
-    source_file: &Path,
+    sql_file: &SqlFile,
 ) -> anyhow::Result<Option<String>> {
     let QueryBody::Database(database_query) = &statement.body else {
         let QueryBody::StaticSimpleSelect(static_select) = &statement.body else {
@@ -416,8 +423,12 @@ async fn execute_scalar_query<'a>(
     };
     let query = bind_query(database_query, request, db_connection).await?;
     log::debug!("Executing scalar query: {:?}", query.sql);
-    let (query_span, mut query_metrics) =
-        create_query_metrics(request, source_file, statement.source_span, &query);
+    let (query_span, mut query_metrics) = create_query_metrics(
+        request,
+        &sql_file.source_path,
+        statement.source_span,
+        &query,
+    );
 
     let mut scalar_row = None;
     let mut returned_rows: i64 = 0;
@@ -436,7 +447,7 @@ async fn execute_scalar_query<'a>(
                 &mut stream,
                 &mut query_metrics,
                 &mut returned_rows,
-                source_file,
+                sql_file,
                 database_query,
                 statement.source_span,
             )
@@ -617,14 +628,14 @@ async fn next_query_event(
     stream: &mut (impl Stream<Item = sqlx::error::Result<Either<AnyQueryResult, AnyRow>>> + Unpin),
     metrics: &mut DbQueryMetricsContext<'_>,
     returned_rows: &mut i64,
-    source_file: &Path,
+    sql_file: &SqlFile,
     query: &DatabaseQuery,
     source_span: SourceSpan,
 ) -> Option<anyhow::Result<QueryEvent>> {
     let start_next = std::time::Instant::now();
     let next = stream.next().instrument(metrics.span.clone()).await;
     metrics.add_duration(start_next.elapsed());
-    let result = parse_single_sql_result(source_file, query, source_span, next?);
+    let result = parse_single_sql_result(sql_file, query, source_span, next?);
     if matches!(result, Ok(QueryEvent::Row(_))) {
         *returned_rows += 1;
     }
@@ -633,7 +644,7 @@ async fn next_query_event(
 
 #[inline]
 fn parse_single_sql_result(
-    source_file: &Path,
+    sql_file: &SqlFile,
     query: &DatabaseQuery,
     source_span: SourceSpan,
     res: sqlx::error::Result<Either<AnyQueryResult, AnyRow>>,
@@ -658,7 +669,7 @@ fn parse_single_sql_result(
             Ok(QueryEvent::FinishedQuery)
         }
         Err(err) => Err(display_stmt_db_error(
-            source_file,
+            sql_file,
             &query.sql,
             source_span,
             err,
@@ -684,17 +695,6 @@ fn debug_row(r: &AnyRow) {
         }
     }
     log::trace!("Received db row: {row_str}");
-}
-
-fn clone_anyhow_err(source_file: &Path, err: &anyhow::Error) -> anyhow::Error {
-    let mut e = anyhow!(
-        "{} contains a syntax error preventing SQLPage from parsing and preparing its SQL statements.",
-        source_file.display()
-    );
-    for c in err.chain().rev() {
-        e = e.context(c.to_string());
-    }
-    e
 }
 
 async fn bind_query<'a>(

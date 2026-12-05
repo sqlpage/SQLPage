@@ -6,7 +6,7 @@ body contains "What dog lover are you ?"
 body contains "process.sql"
 body contains "I love dogs"
 body contains "I hate them"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/process.sql
 [FormParams]
@@ -21,4 +21,4 @@ HTTP 200
 header "Content-Type" contains "text/html"
 body contains "I love dogs"
 body contains "100"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"

@@ -16,7 +16,6 @@
 
 use std::path::Path;
 
-use anyhow::Context as _;
 use async_trait::async_trait;
 use sqlparser::ast::helpers::attached_token::AttachedToken;
 use sqlparser::ast::{
@@ -31,12 +30,12 @@ use sqlparser::tokenizer::{TokenWithSpan, Tokenizer};
 #[cfg(test)]
 use super::SupportedDatabase;
 use super::csv_import::extract_csv_copy_statement;
+use super::diagnostic::{ParseFailure, SqlLocation};
 use super::{Database, DbInfo};
 use crate::AppState;
 use crate::file_cache::AsyncFromStrWithState;
-use crate::webserver::database::error_highlighting::quote_source_with_highlight;
 
-mod dialect;
+pub(crate) mod dialect;
 mod rewrite;
 mod statement;
 
@@ -62,27 +61,12 @@ impl SqlFile {
             source_path.display(),
             dialect
         );
-        let statements = match parse_sql(database, dialect.as_ref(), sql) {
-            Ok(statements) => statements.into_boxed_slice(),
-            Err(error) => {
-                return Self::from_error(error, source_path);
-            }
-        };
+        let statements = parse_sql(database, dialect.as_ref(), sql)
+            .unwrap_or_else(|error| vec![FileStatement::Error(error.into())]);
         Self {
-            statements,
+            statements: statements.into_boxed_slice(),
             source_path: source_path.to_path_buf(),
-        }
-    }
-
-    fn from_error(error: impl Into<anyhow::Error>, source_path: &Path) -> Self {
-        Self {
-            statements: vec![FileStatement::Error(
-                error
-                    .into()
-                    .context(format!("Error parsing file {}", source_path.display())),
-            )]
-            .into_boxed_slice(),
-            source_path: source_path.to_path_buf(),
+            source: sql.into(),
         }
     }
 }
@@ -106,12 +90,9 @@ fn parse_sql(
     log::trace!("Parsing {} SQL: {sql}", database.dbms_name);
     let tokens = Tokenizer::new(dialect, sql)
         .tokenize_with_location()
-        .map_err(|error| {
-            let location = error.location;
-            anyhow::Error::new(error).context(format!(
-                "The SQLPage parser could not understand the SQL file. Tokenization failed. Please check for syntax errors:\n{}",
-                quote_source_with_highlight(sql, location.line, location.column)
-            ))
+        .map_err(|error| ParseFailure {
+            title: error.message,
+            location: SqlLocation::Token(error.location),
         })?;
     let mut parser = Parser::new(dialect).with_tokens_with_locations(tokens);
     let mut statements = Vec::new();
@@ -121,11 +102,12 @@ fn parse_sql(
             break;
         }
         let start = first.span.start;
-        let statement = parser.parse_statement().with_context(|| {
-            format!(
-                "While parsing the statement starting here:\n{}",
-                quote_source_with_highlight(sql, start.line, start.column)
-            )
+        let statement = parser.parse_statement().map_err(|error| ParseFailure {
+            title: match error {
+                sqlparser::parser::ParserError::ParserError(message) => message,
+                other => other.to_string(),
+            },
+            location: SqlLocation::StatementStart(start),
         })?;
         let mut semicolon = false;
         while parser.consume_token(&SemiColon) {
@@ -155,7 +137,7 @@ fn rewrite_statement(
 
     match rewrite::rewrite_query(statement, database, semicolon) {
         Ok(query) => FileStatement::Query(query),
-        Err(error) => FileStatement::Error(error),
+        Err(error) => FileStatement::Error(error.into()),
     }
 }
 
@@ -187,7 +169,7 @@ fn extract_set_variable(statement: &mut Statement, database: &DbInfo) -> Option<
                 target: VariableName(target),
                 value,
             },
-            Err(error) => FileStatement::Error(error),
+            Err(error) => FileStatement::Error(error.into()),
         },
     )
 }

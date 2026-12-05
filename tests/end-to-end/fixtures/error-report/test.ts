@@ -1,0 +1,75 @@
+import { expect, test } from "../../fixture.ts";
+
+test("tokenizer failures show the original position and copy the report", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const response = await page.goto(
+    "/error-report/tokenizer.sql?customer=example",
+  );
+  expect(response?.status()).toBe(500);
+  const alert = page.getByRole("alert");
+  await expect(
+    alert.getByRole("heading", { name: "Unterminated string literal" }),
+  ).toBeVisible();
+  await expect(alert.getByText("Line 5, column 14")).toBeVisible();
+  await expect(alert.locator("mark")).toHaveText("'");
+  await alert.getByRole("button", { name: "Copy error report" }).click();
+  const report = await page.evaluate(() => navigator.clipboard.readText());
+  expect(report).toContain("SELECT café, 'unfinished");
+  expect(report).toContain("GET /error-report/tokenizer.sql?customer=example");
+  await expect(alert.getByRole("textbox")).toHaveCount(0);
+});
+
+test("late redirects keep preceding content and disclose the request", async ({
+  page,
+}) => {
+  const response = await page.goto("/error-report/late.sql?view=compact");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByText("Settings", { exact: true })).toBeVisible();
+  const alert = page.getByRole("alert");
+  await expect(
+    alert.getByRole("heading", {
+      name: "The redirect component came after page content",
+    }),
+  ).toBeVisible();
+  await alert.getByRole("button", { name: "Request and runtime" }).click();
+  await expect(
+    alert.getByText("GET /error-report/late.sql?view=compact", { exact: true }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+});
+
+test("database errors distinguish authored SQL from the statement sent", async ({
+  page,
+}) => {
+  await page.goto("/error-report/database.sql");
+  const alert = page.getByRole("alert");
+  await expect(alert.getByText("Lines 4–5")).toBeVisible();
+  await expect(alert.locator("figure")).toContainText(
+    "sqlpage_missing_report_table",
+  );
+  await alert.getByRole("button", { name: "SQL, request and runtime" }).click();
+  await expect(
+    alert.getByText("SQL sent to database", { exact: true }),
+  ).toBeVisible();
+});
+
+test("a denied clipboard leaves the report in place", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+    document.execCommand = () => false;
+  });
+  await page.goto("/error-report/late.sql");
+  const alert = page.getByRole("alert");
+  await alert.getByRole("button", { name: "Copy error report" }).click();
+  await expect(alert.getByRole("status")).toHaveText("Clipboard unavailable");
+  await expect(alert.getByRole("textbox")).toHaveCount(0);
+  await expect(
+    alert.getByRole("button", { name: "Request and runtime" }),
+  ).toHaveAttribute("aria-expanded", "false");
+});

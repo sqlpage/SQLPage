@@ -44,7 +44,7 @@
 use crate::AppState;
 use crate::templates::SplitTemplate;
 use crate::webserver::ErrorWithStatus;
-use crate::webserver::error::ClientError;
+use crate::webserver::error::{ClientError, LateHeader, html_data};
 use crate::webserver::http::{RequestContext, ResponseFormat};
 use crate::webserver::response_writer::{AsyncResponseWriter, ResponseWriter};
 use actix_web::body::MessageBody;
@@ -134,20 +134,24 @@ impl HeaderContext {
         }
     }
 
-    pub async fn handle_error(self, err: anyhow::Error) -> anyhow::Result<PageContext> {
-        // Reduce the error to its client-safe form. The single environment
-        // check lives in `ClientError::new`; here we only branch on the result.
-        let client_error = ClientError::new(&err, self.app_state.config.environment, None);
-        if client_error.is_generic() {
-            // Production: no body byte has been sent yet, so bubble the error
-            // up. The top-level handler then produces a proper error *response*
-            // (correct status code and the production-safe HTML error page)
-            // instead of a 200 body. The detailed error never reaches the client.
+    pub async fn handle_error(mut self, err: anyhow::Error) -> anyhow::Result<PageContext> {
+        if self.request_context.response_format != ResponseFormat::Html
+            || err
+                .downcast_ref::<sqlx::error::Error>()
+                .is_some_and(|e| matches!(e, sqlx::error::Error::PoolTimedOut))
+        {
             return Err(err);
         }
-        log::debug!("Handling header error: {err}");
-        // Development: show the full detail inline as an error component.
-        let mut data = client_error.to_html_data();
+        self.response
+            .status(StatusCode::INTERNAL_SERVER_ERROR)
+            .insert_header((header::CACHE_CONTROL, "no-store"));
+        let mut data = html_data(
+            &err,
+            &self.app_state,
+            Some(&self.request_context),
+            None,
+            false,
+        );
         data["component"] = json!("error");
         self.start_body(data).await
     }
@@ -514,17 +518,25 @@ impl AnyRenderBodyContext {
         // Reduce the raw error to its client-safe form ONCE, here, before it
         // reaches any format renderer. In production this strips the source
         // path, the SQL statement, the raw database error, and the backtrace.
-        let query_number = match &self.renderer {
-            BodyRenderer::Html(html) => Some(html.current_statement),
-            BodyRenderer::Json(_) | BodyRenderer::Csv(_) => None,
-        };
-        let client_error = ClientError::new(error, self.environment, query_number);
         match &mut self.renderer {
-            BodyRenderer::Html(render_context) => render_context.handle_error(&client_error).await,
-            BodyRenderer::Json(json_body_renderer) => {
-                json_body_renderer.handle_error(&client_error)
+            BodyRenderer::Html(html) => {
+                let data = html_data(
+                    error,
+                    &html.app_state,
+                    Some(&html.request_context),
+                    Some(html.current_statement),
+                    true,
+                );
+                html.handle_error(&data).await
             }
-            BodyRenderer::Csv(csv_renderer) => csv_renderer.handle_error(&client_error).await,
+            BodyRenderer::Json(renderer) => {
+                renderer.handle_error(&ClientError::new(error, self.environment, None))
+            }
+            BodyRenderer::Csv(renderer) => {
+                renderer
+                    .handle_error(&ClientError::new(error, self.environment, None))
+                    .await
+            }
         }
     }
 
@@ -848,12 +860,7 @@ impl<W: Write> HtmlRenderContext<W> {
         match self.open_component_with_data(component_name, &data).await {
             Ok(_) => Ok(()),
             Err(err) => match HeaderComponent::try_from(component_name) {
-                Ok(_) => bail!(
-                    "The {component_name} component cannot be used after data has already been sent to the client's browser. \n\
-                                This component must be used before any other component. \n\
-                                    To fix this, either move the call to the '{component_name}' component to the top of the SQL file, \n\
-                                or create a new SQL file where '{component_name}' is the first component."
-                ),
+                Ok(_) => Err(LateHeader(component_name.into()).into()),
                 Err(()) => Err(err),
             },
         }
@@ -881,10 +888,9 @@ impl<W: Write> HtmlRenderContext<W> {
     }
 
     /// Renders an already-reduced, client-safe error into the page.
-    pub async fn handle_error(&mut self, error: &ClientError) -> anyhow::Result<()> {
+    pub async fn handle_error(&mut self, data: &JsonValue) -> anyhow::Result<()> {
         self.close_component()?;
-        let data = error.to_html_data();
-        let saved_component = self.open_component_with_data("error", &data).await?;
+        let saved_component = self.open_component_with_data("error", data).await?;
         self.close_component()?;
         self.current_component = saved_component;
         Ok(())
@@ -895,12 +901,14 @@ impl<W: Write> HtmlRenderContext<W> {
     /// component), where the page is already committed to HTML.
     pub async fn handle_result<R>(&mut self, result: &anyhow::Result<R>) -> anyhow::Result<()> {
         if let Err(error) = result {
-            let client_error = ClientError::new(
+            let data = html_data(
                 error,
-                self.app_state.config.environment,
+                &self.app_state,
+                Some(&self.request_context),
                 Some(self.current_statement),
+                true,
             );
-            self.handle_error(&client_error).await
+            self.handle_error(&data).await
         } else {
             Ok(())
         }

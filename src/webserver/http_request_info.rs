@@ -88,6 +88,51 @@ pub struct RequestInfo {
     pub server_timing: Arc<ServerTiming>,
 }
 
+impl RequestInfo {
+    /// Build the development report lazily, after the response disclosure check.
+    pub(crate) fn diagnostic_fields(&self, uri: &str) -> Vec<(String, String)> {
+        use base64::Engine as _;
+        let mut fields = vec![("Request".into(), format!("{} {uri}", self.method))];
+        let mut headers: Vec<_> = self.headers.iter().collect();
+        headers.sort_unstable_by_key(|(name, _)| *name);
+        for (name, value) in headers {
+            // Session and transport credentials must retain their browser access protections.
+            if !matches!(
+                name.as_str(),
+                "cookie" | "authorization" | "proxy-authorization"
+            ) {
+                fields.push((name.clone(), value.to_string()));
+            }
+        }
+        if !self.post_variables.is_empty() {
+            fields.push((
+                "Form data".into(),
+                serde_json::json!(self.post_variables).to_string(),
+            ));
+        }
+        if let Some(body) = &self.raw_body {
+            match std::str::from_utf8(body) {
+                Ok(text) => fields.push(("Request body".into(), text.into())),
+                Err(_) => fields.push((
+                    "Request body (base64)".into(),
+                    base64::engine::general_purpose::STANDARD.encode(body),
+                )),
+            }
+        }
+        for (name, file) in &self.uploaded_files.0 {
+            fields.push((
+                format!("Upload: {name}"),
+                format!(
+                    "{} ({} bytes)",
+                    file.file_name.as_deref().unwrap_or("file"),
+                    file.size
+                ),
+            ));
+        }
+        fields
+    }
+}
+
 #[derive(Debug)]
 pub struct ExecutionContext {
     pub request: Rc<RequestInfo>,

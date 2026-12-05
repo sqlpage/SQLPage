@@ -57,11 +57,40 @@ pub enum ResponseFormat {
 
 #[derive(Clone)]
 pub struct RequestContext {
+    pub request: std::rc::Rc<super::http_request_info::RequestInfo>,
+    pub uri: String,
+    pub reference: Option<tracing_actix_web::RequestId>,
     pub is_embedded: bool,
     pub source_path: PathBuf,
     pub content_security_policy: ContentSecurityPolicy,
     pub server_timing: Arc<ServerTiming>,
     pub response_format: ResponseFormat,
+}
+
+impl RequestContext {
+    fn new(
+        req: &ServiceRequest,
+        file: &SqlFile,
+        execution: &super::http_request_info::ExecutionContext,
+    ) -> Self {
+        let request = execution.request.clone();
+        let response_format = Accept::parse(req)
+            .map(|accept| ResponseFormat::from_accept_header(&accept))
+            .unwrap_or_default();
+        Self {
+            reference: req
+                .extensions()
+                .get::<tracing_actix_web::RequestId>()
+                .copied(),
+            uri: req.uri().to_string(),
+            is_embedded: request.url_params.contains_key("_sqlpage_embed"),
+            source_path: file.source_path.clone(),
+            content_security_policy: ContentSecurityPolicy::with_random_nonce(),
+            server_timing: request.server_timing.clone(),
+            response_format,
+            request,
+        }
+    }
 }
 
 impl ResponseFormat {
@@ -116,7 +145,7 @@ async fn stream_response(stream: impl Stream<Item = DbItem>, mut renderer: AnyRe
             renderer
                 .close()
                 .await
-                .close_with_error(nested_err.to_string())
+                .close_with_error("Unable to complete the response".into())
                 .await;
             log::error!(
                 "An error occurred while trying to display an other error. \
@@ -221,10 +250,6 @@ async fn render_sql(
         .clone()
         .into_inner();
 
-    let response_format = Accept::parse(srv_req)
-        .map(|accept| ResponseFormat::from_accept_header(&accept))
-        .unwrap_or_default();
-
     let exec_ctx = {
         let content_type = srv_req
             .headers()
@@ -259,22 +284,15 @@ async fn render_sql(
     exec_ctx.request().server_timing.record("parse_req");
 
     let (resp_send, resp_recv) = tokio::sync::oneshot::channel::<HttpResponse>();
-    let source_path: PathBuf = sql_file.source_path.clone();
+    let request_context = RequestContext::new(srv_req, &sql_file, &exec_ctx);
+    let source_path = &request_context.source_path;
     let exec_span = tracing::info_span!(
         "sqlpage.file",
-        otel.name = %sql_execution_span_name(&source_path),
+        otel.name = %sql_execution_span_name(source_path),
         { otel::CODE_FILE_PATH } = %source_path.display(),
     );
     actix_web::rt::spawn(Instrument::instrument(
         async move {
-            let request_info = exec_ctx.request();
-            let request_context = RequestContext {
-                is_embedded: request_info.url_params.contains_key("_sqlpage_embed"),
-                source_path,
-                content_security_policy: ContentSecurityPolicy::with_random_nonce(),
-                server_timing: Arc::clone(&request_info.server_timing),
-                response_format,
-            };
             let mut conn = None;
             let database_entries_stream =
                 stream_query_results_with_conn(&sql_file, &exec_ctx, &mut conn);
@@ -282,7 +300,7 @@ async fn render_sql(
             let response_with_writer = build_response_header_and_stream(
                 Arc::clone(&app_state),
                 database_entries_stream,
-                request_context,
+                request_context.clone(),
             )
             .await;
             match response_with_writer {
@@ -306,7 +324,7 @@ async fn render_sql(
                         .unwrap_or_else(|e| log::error!("could not send headers {e:?}"));
                 }
                 Err(err) => {
-                    send_anyhow_error(&err, resp_send, &app_state);
+                    send_anyhow_error(&err, resp_send, &app_state, &request_context);
                 }
             }
         },

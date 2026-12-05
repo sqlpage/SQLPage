@@ -6,13 +6,14 @@ use std::{
 use super::sql::SourceSpan;
 
 #[derive(Debug)]
-struct NiceDatabaseError {
+pub(crate) struct NiceDatabaseError {
+    pub source: Option<std::sync::Arc<str>>,
     /// The source file that contains the query.
-    source_file: PathBuf,
+    pub source_file: PathBuf,
     /// The error that occurred.
-    db_err: sqlx::error::Error,
+    pub db_err: sqlx::error::Error,
     /// The query that was executed.
-    query: String,
+    pub query: String,
     /// The start location of the query in the source file, if the query was extracted from a larger file.
     query_position: Option<SourceSpan>,
 }
@@ -68,6 +69,11 @@ impl std::fmt::Display for NiceDatabaseError {
 }
 
 impl NiceDatabaseError {
+    pub(crate) fn location(&self) -> Option<super::diagnostic::SqlLocation> {
+        self.query_position
+            .map(|span| super::diagnostic::SqlLocation::Lines(span.start.line, span.end.line))
+    }
+
     fn show_position_info(&self, f: &mut std::fmt::Formatter<'_>) -> Result<(), std::fmt::Error> {
         write_source_position_info(f, &self.source_file, self.query_position)
     }
@@ -108,6 +114,7 @@ pub(super) fn display_db_error(
 ) -> anyhow::Error {
     anyhow::Error::new(NiceDatabaseError {
         source_file: source_file.to_path_buf(),
+        source: None,
         db_err,
         query: query.to_string(),
         query_position: None,
@@ -117,13 +124,14 @@ pub(super) fn display_db_error(
 /// Display a database error with a highlighted line and character offset.
 #[must_use]
 pub(super) fn display_stmt_db_error(
-    source_file: &Path,
+    file: &super::SqlFile,
     query: &str,
     query_position: SourceSpan,
     db_err: sqlx::error::Error,
 ) -> anyhow::Error {
     anyhow::Error::new(NiceDatabaseError {
-        source_file: source_file.to_path_buf(),
+        source_file: file.source_path.clone(),
+        source: Some(file.source.clone()),
         db_err,
         query: query.to_owned(),
         query_position: Some(query_position),
@@ -147,25 +155,6 @@ pub(super) fn display_stmt_error(
 pub(super) fn highlight_line_offset<W: Write>(msg: &mut W, line: &str, offset: usize) {
     writeln!(msg, "{line}").unwrap();
     writeln!(msg, "{}⬆️", " ".repeat(offset)).unwrap();
-}
-
-/// Highlight an error given a line and a character offset
-/// line and `col_num` are 1-based
-pub(super) fn quote_source_with_highlight(source: &str, line_num: u64, col_num: u64) -> String {
-    let mut msg = String::new();
-    let col_num_usize = usize::try_from(col_num)
-        .unwrap_or_default()
-        .saturating_sub(1);
-    for (current_line_num, line) in (1_u64..).zip(source.lines()) {
-        if current_line_num + 1 == line_num || current_line_num == line_num + 1 {
-            writeln!(msg, "{line}").unwrap();
-        } else if current_line_num == line_num {
-            highlight_line_offset(&mut msg, line, col_num_usize);
-        } else if current_line_num > line_num + 1 {
-            break;
-        }
-    }
-    msg
 }
 
 #[test]
@@ -204,11 +193,4 @@ fn test_display_stmt_error_includes_error_chain() {
     );
     let message = err.to_string();
     assert!(message.contains("Failed to set variable x: native database error"));
-}
-
-#[test]
-fn test_quote_source_with_highlight() {
-    let source = "SELECT *\nFROM table\nWHERE <syntax error>";
-    let expected = "FROM table\nWHERE <syntax error>\n     ⬆️\n";
-    assert_eq!(quote_source_with_highlight(source, 3, 6), expected);
 }

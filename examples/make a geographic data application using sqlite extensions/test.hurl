@@ -3,7 +3,7 @@ HTTP 200
 [Asserts]
 body contains "Points of interest"
 body contains "Add a point"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/add_point.sql
 [FormParams]
@@ -31,7 +31,7 @@ paris_id: xpath "substring-after(string(//a[normalize-space(.)='Hurl Paris']/@hr
 body contains "Hurl Paris"
 body contains "Hurl Lyon"
 body htmlUnescape contains "point.sql?id={{paris_id}}"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/point.sql?id={{paris_id}}
 HTTP 200
@@ -41,4 +41,4 @@ body contains "2.3522"
 body contains "First Hurl point"
 body contains "Closest points"
 body contains "Hurl Lyon"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"

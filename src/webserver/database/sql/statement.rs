@@ -11,6 +11,7 @@ use super::super::sqlpage_functions::functions::SqlPageFunctionName;
 pub struct SqlFile {
     pub(in crate::webserver::database) statements: Box<[FileStatement]>,
     pub source_path: PathBuf,
+    pub(crate) source: std::sync::Arc<str>,
 }
 
 /// One statement in a SQL file.
@@ -19,7 +20,7 @@ pub(in crate::webserver::database) enum FileStatement {
     Query(Query),
     SetVariable { target: VariableName, value: Query },
     CsvImport(CsvImport),
-    Error(anyhow::Error),
+    Error(std::sync::Arc<anyhow::Error>),
 }
 
 /// A query and its original source location.

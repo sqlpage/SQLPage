@@ -1,3 +1,4 @@
+import "./error-report";
 import { bootstrap as bundled_bootstrap } from "@tabler/core";
 import type * as Leaflet from "leaflet";
 import { add_init_fn, type InitRoot, select_all } from "./init.ts";

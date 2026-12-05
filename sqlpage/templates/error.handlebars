@@ -1,34 +1,79 @@
 {{!--
 Display a page or query error.
---}}<div class="alert alert-danger mt-2" role="alert">
-    <div class="alert-icon">
-        {{icon_img 'alert-hexagon'}}
+--}}{{#if report}}
+<article class="alert alert-danger d-block bg-body text-body mt-2" role="alert" data-sqlpage-error>
+    <div class="d-flex align-items-center gap-2 mb-1">
+        <span class="alert-icon text-danger m-0">{{icon_img 'alert-circle'}}</span>
+        <span class="subheader">{{report.stage}}</span>
+        <span class="ms-auto small text-secondary" role="status"></span>
+        <button type="button" class="btn btn-sm btn-icon btn-ghost-secondary" data-copy-error
+                aria-label="Copy error report" title="Copy error report">{{icon_img 'copy'}}</button>
     </div>
-    <div class="overflow-auto w-100">
-        <h4 class="alert-title">
-            {{#if query_number}}
-            Error in query number <strong>{{query_number}}</strong>
-            {{else}}
-            An error occurred
-            {{/if}}
-        </h4>
-        <div class="text-muted">
-            <p>We are sorry, but an error occurred while generating this page. You should contact the site's
-                administrator.</p>
-            {{~#if description~}}
-            <pre class="mt-2"><code class="sqlpage-error-description">{{description}}</code></pre>
-            {{~/if~}}
-            {{#if backtrace}}
-            <details class="mt-2" open>
-                <summary>Backtrace</summary>
-                {{~#each backtrace~}}
-                <pre class="fs-6 mt-1 p-1 my-1"><code>{{this}}</code></pre>
-                {{~/each~}}
-            </details>
-            {{/if}}
-            {{#if note}}
-            <p class="fs-6 mt-1 p-1 my-1"><strong>Note:</strong> {{note}}</p>
-            {{/if}}
+    <h2 class="alert-heading h3 fw-semibold text-body text-break">{{report.title}}</h2>
+    {{#if report.lines}}
+    <figure class="card overflow-hidden mb-3">
+        <figcaption class="card-header bg-body-tertiary d-flex flex-wrap align-items-center gap-2 py-2 px-3">
+            {{icon_img 'file'}} <strong class="font-monospace text-break">{{report.file}}</strong>
+            <span class="ms-auto small text-secondary">{{report.location}}</span>
+        </figcaption>
+        <div class="py-2">
+        {{#each report.lines}}
+            <div class="d-flex align-items-baseline gap-3 px-3 py-1 {{#if marked}}bg-danger-lt{{/if}}">
+                <span class="font-monospace text-secondary small text-end w-2 flex-shrink-0 user-select-none" aria-hidden="true">{{number}}</span>
+                <pre class="bg-transparent text-body text-break m-0 p-0" style="white-space: pre-wrap"><code>{{#each parts}}{{#if marked}}<mark class="text-danger fw-bold text-decoration-underline p-0">{{text}}</mark>{{else}}<span class="{{class}}">{{text}}</span>{{/if}}{{/each}}</code></pre>
+            </div>
+        {{/each}}
+        </div>
+    </figure>
+    {{else}}{{#if report.file}}<p class="small text-secondary text-break">{{report.file}}</p>{{/if}}{{/if}}
+    {{#if report.hint}}<p class="alert-description">{{report.hint}}</p>{{/if}}
+    <div class="accordion accordion-tabs">
+        <div class="accordion-item overflow-hidden">
+            <h3 class="accordion-header">
+                <button type="button" class="accordion-button collapsed py-2 px-3" data-bs-toggle="collapse"
+                        data-bs-target="#{{details_id}}" aria-expanded="false" aria-controls="{{details_id}}">
+                    <span class="accordion-button-icon">{{icon_img 'terminal-2'}}</span>
+                    {{#if report.sent_sql}}SQL, request and runtime{{else}}{{#if report.causes}}Technical details{{else}}Request and runtime{{/if}}{{/if}}
+                    <span class="accordion-button-toggle">{{icon_img 'chevron-down'}}</span>
+                </button>
+            </h3>
+            <div class="accordion-collapse collapse" id="{{details_id}}">
+                <div class="accordion-body border-top bg-body-tertiary px-3 py-3">
+                    <dl class="datagrid mb-0">{{#each report.fields}}
+                        <div class="datagrid-item">
+                            <dt class="datagrid-title">{{this.[0]}}</dt>
+                            <dd class="datagrid-content text-body text-break">{{this.[1]}}</dd>
+                        </div>
+                    {{/each}}</dl>
+                    {{#if report.sent_sql}}
+                        <div class="border-top mt-3 pt-3"><div class="subheader">SQL sent to database</div>
+                            <code class="d-block text-body text-break">{{report.sent_sql}}</code></div>
+                    {{/if}}
+                    {{#each report.causes}}<p class="mt-2 mb-0 text-break">{{this}}</p>{{/each}}
+                </div>
+            </div>
         </div>
     </div>
+    <template data-error-report>{{report.copy_text}}</template>
+</article>
+{{else if reference}}
+{{#if partial}}
+<div class="alert alert-danger d-block mt-2" role="alert" data-sqlpage-error>
+    <h2 class="alert-heading h3">{{icon_img 'alert-circle'}} The rest of this page couldn’t be displayed</h2>
+    <span class="small text-secondary">Support reference <code>{{reference}}</code></span>
 </div>
+{{else}}
+<div class="empty" role="alert" data-sqlpage-error>
+    <div class="empty-icon text-danger">{{icon_img 'alert-circle'}}</div>
+    <h1 class="empty-title">This page couldn’t be displayed</h1>
+    <p class="empty-subtitle text-secondary">If you contact the site owner, include this reference.</p>
+    <span class="small text-secondary">Support reference <code>{{reference}}</code></span>
+</div>
+{{/if}}
+{{else}}
+<div class="alert alert-danger d-block mt-2" role="alert" data-sqlpage-error><h2 class="alert-heading h3">Page error</h2>
+    <div class="alert-description text-break">{{description}}</div>
+    {{#if backtrace}}<details><summary>Technical details</summary>{{#each backtrace}}<p>{{this}}</p>{{/each}}</details>{{/if}}
+    {{#if note}}<p>{{note}}</p>{{/if}}
+</div>
+{{/if}}

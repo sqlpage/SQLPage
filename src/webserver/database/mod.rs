@@ -3,11 +3,12 @@ mod connect;
 mod csv_import;
 pub mod execute_queries;
 pub mod migrations;
-mod sql;
+pub(crate) mod sql;
 mod sqlpage_expr;
 mod sqlpage_functions;
 
-mod error_highlighting;
+pub(crate) mod diagnostic;
+pub(crate) mod error_highlighting;
 mod sql_to_json;
 
 pub use sql::SqlFile;

@@ -298,9 +298,9 @@ fn assert_html_test(body: &str, test_file: &std::path::Path, stem: &str) {
 }
 
 fn extract_error(body: &str) -> Option<String> {
-    body.split("<code class=\"sqlpage-error-description\">")
+    body.split("<template data-error-report>")
         .nth(1)?
-        .split("</code>")
+        .split("</template>")
         .next()
         .map(str::trim)
         .filter(|s| !s.is_empty())
