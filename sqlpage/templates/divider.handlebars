@@ -1,4 +1,16 @@
-{{#if contents}}
+{{!-- @doc
+## Top level attributes
+
+ - **bold** (BOOLEAN): Whether the text is bold.
+ - **class** (TEXT)
+ - **color** (COLOR): The name of a color for this span of text.
+ - **contents** (TEXT): A text in the divider.
+ - **italics** (BOOLEAN): Whether the text is italicized.
+ - **link** (URL): URL of the link for the divider text. Available only when contents is present.
+ - **position** (TEXT): Position of the text (e.g. left, right).
+ - **size** (INTEGER): The size of the divider text, from 1 to 6.
+ - **underline** (BOOLEAN): Whether the text is underlined.
+--}}{{#if contents}}
     <div class="
         hr-text 
         {{~#if position}} hr-text-{{position}}{{/if}}

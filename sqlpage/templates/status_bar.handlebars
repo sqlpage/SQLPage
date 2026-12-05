@@ -1,3 +1,20 @@
+{{!-- @doc
+## Top level attributes
+
+ - **class** (TEXT)
+ - **fixed** (BOOLEAN): Keep the bar at the bottom of the screen while the page scrolls. Defaults to true. A fixed bar overlays page content, so leave space below your last item if needed. Set to false to place the bar in the page where the SQL appears.
+ - **id** (TEXT)
+ - **label** (TEXT): Accessible name for the bar. Defaults to "Status bar".
+
+## Row level attributes
+
+ - **class** (TEXT)
+ - **color** (COLOR): Color of the segment text and icon.
+ - **icon** (ICON): Icon displayed before the text.
+ - **link** (URL): URL to open when the segment is clicked.
+ - **title** (TEXT): Text displayed in the segment.
+ - **tooltip** (TEXT): Text shown when hovering over the segment or focusing its link. For an icon without a title, supply a tooltip to give the segment an accessible name.
+--}}
 <style nonce="{{@csp_nonce}}">
     /* Tabler's boxed page normally contains fixed elements. Let the bar use the viewport. */
     :is(.layout-boxed, html[data-bs-layout="boxed"] body) > .page:has(.status-bar.fixed-bottom) {

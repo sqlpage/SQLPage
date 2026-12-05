@@ -8,6 +8,7 @@ import {
   rmSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { writeComponentDocs } from "./site-component-docs.mjs";
 
 const repository = resolve(import.meta.dirname, "..");
 const siteDirectory = join(repository, "target", "official-site");
@@ -15,6 +16,7 @@ const source = join(repository, "examples", "official-site");
 
 const excluded = new Set([
   "README.md",
+  join("reference", "components"),
   "docker-compose.yml",
   "test.hurl",
   join("sqlpage", "sqlpage.db"),
@@ -36,6 +38,7 @@ function buildSite() {
       join(repository, "configuration.md"),
       join(next, "configuration.md"),
     );
+    writeComponentDocs(source, join(repository, "sqlpage/templates"), next);
     // Stage the complete site before exchanging the previous preview.
     try {
       renameSync(siteDirectory, previous);

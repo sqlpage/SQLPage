@@ -1,3 +1,16 @@
+{{!-- @doc
+## Top level attributes
+
+ - **class** (TEXT)
+ - **id** (TEXT)
+
+## Row level attributes
+
+ - **title** (TEXT, required): Hyperlink text to display.
+ - **active** (TEXT): Whether the link is active or not. Defaults to false.
+ - **description** (TEXT): Description of the link. This is displayed when the user hovers over the link.
+ - **link** (TEXT): Link to the page to display when the link is clicked. By default, the link refers to the current page, with a 'link' parameter set to the link's title.
+--}}
 <nav {{#if id}}id="{{id}}"{{/if}} aria-label="breadcrumb" class="my-1 {{class}}">
   <ol class="breadcrumb">
   {{#each_row}}

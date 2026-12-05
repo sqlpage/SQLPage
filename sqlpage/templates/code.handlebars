@@ -1,4 +1,17 @@
-<div class="code-component my-1 {{class}}" {{#if id}}id="{{id}}"{{/if}}>
+{{!-- @doc
+## Top level attributes
+
+ - **class** (TEXT)
+ - **id** (TEXT)
+
+## Row level attributes
+
+ - **contents** (TEXT, required): A block of code.
+ - **description** (TEXT): Description of the code snippet.
+ - **description_md** (TEXT): Rich text in the markdown format. Among others, this allows you to write bold text using `**bold**`, italics using `*italics*`, and links using `[text](https://example.com)`.
+ - **language** (TEXT): Set the programming language name.
+ - **title** (TEXT): Heading displayed above the code snippet.
+--}}<div class="code-component my-1 {{class}}" {{#if id}}id="{{id}}"{{/if}}>
     {{#each_row}}
         {{#if title}}<h2>{{title}}</h2>{{/if}}
         {{#if description}}<p>{{description}}</p>{{else}}{{#if description_md}}{{{markdown description_md}}}{{/if}}{{/if}}

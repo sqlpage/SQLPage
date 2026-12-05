@@ -1,3 +1,30 @@
+{{!-- @doc
+## Top level attributes
+
+ - **circle** (BOOLEAN): Whether to use circle version of the pagination.
+ - **class** (TEXT)
+ - **first_disabled** (BOOLEAN): disables the button to go to the first page.
+ - **first_link** (URL): A target URL to which the user should be directed to get to the first page. If none, the link is not displayed.
+ - **first_title** (TEXT): The text displayed on the button to go to the first page.
+ - **id** (TEXT)
+ - **last_disabled** (BOOLEAN): disables the button to go to the last page.
+ - **last_link** (URL): A target URL to which the user should be directed to get to the last page. If none, the link is not displayed.
+ - **last_title** (TEXT): The text displayed on the button to go to the last page.
+ - **next_disabled** (BOOLEAN): Disables the button to go to the next page.
+ - **next_link** (URL): A target URL to which the user should be directed to get to the next page. If none, the link is not displayed.
+ - **next_title** (TEXT): The text displayed on the button to go to the next page.
+ - **outline** (BOOLEAN): Whether to use outline version of the pagination.
+ - **previous_disabled** (BOOLEAN): disables the button to go to the previous page.
+ - **previous_link** (URL): A target URL to which the user should be directed to get to the previous page. If none, the link is not displayed.
+ - **previous_title** (TEXT): The text displayed on the button to go to the previous page.
+
+## Row level attributes
+
+ - **contents** (INTEGER, required): Page number.
+ - **active** (BOOLEAN): Whether the link is active or not. Defaults to false.
+ - **link** (URL): A target URL to which the user should be redirected to view the requested page of data.
+ - **offset** (BOOLEAN): Whether to use offset to show only a few pages at a time. Usefull if the count of pages is too large. Defaults to false
+--}}
 <div class="container {{class}}" {{#if id}}id="{{id}}"{{/if}}>
     <div class="p-3 d-flex align-items-center flex-column">
         <ul class="pagination{{#if outline}} pagination-outline{{/if}}{{#if circle}} pagination-circle{{/if}}">

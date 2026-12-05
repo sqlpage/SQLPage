@@ -1,3 +1,44 @@
+{{!-- @doc
+## Top level attributes
+
+ - **description** (TEXT, required): Describes the channel.
+ - **link** (URL, required): Defines the hyperlink to the channel.
+ - **title** (TEXT, required): Defines the title of the channel.
+ - **author** (TEXT): Defines the group, person, or people responsible for creating the channel.
+ - **category** (TEXT): Defines the category of the channel. The value should be a string representing the category (e.g., "News", "Technology", etc.).
+ - **complete** (BOOLEAN): Specifies that a channel is complete and will not post any more items in the future.
+ - **copyright** (TEXT): Provides the copyright details for the channel.
+ - **explicit** (BOOLEAN): Indicates whether the channel contains explicit content. The value can be either TRUE or FALSE.
+ - **funding_text** (TEXT): The text to display with the donation/funding link. Ignored unless "funding_url" is also set.
+ - **funding_url** (URL): Specifies the donation/funding links for the channel. The content of the tag is the recommended string to be used with the link.
+ - **guid** (TEXT): The globally unique identifier (GUID) for a channel. The value is a UUIDv5.
+ - **image_url** (URL): Provides a URL linking to the artwork for the channel.
+ - **language** (TEXT): Defines the language of the channel, specified in the ISO 639 format. For example, "en" for English, "fr" for French.
+ - **locked** (BOOLEAN): Tells podcast hosting platforms whether they are allowed to import this feed.
+ - **self_link** (URL): URL of the RSS feed.
+ - **sub_category** (TEXT): Defines a sub-category, nested inside the "category". Ignored unless "category" is also set.
+ - **type** (TEXT): Specifies the channel as either episodic or serial. The value can be either "episodic" or "serial".
+
+## Row level attributes
+
+ - **description** (TEXT, required): Describes the item
+ - **link** (URL, required): Defines the hyperlink to the item (blog post URL, etc.).
+ - **title** (TEXT, required): Defines the title of the feed item (episode name, blog post title, etc.).
+ - **block** (BOOLEAN): Prevents a specific item from appearing in podcast listening applications.
+ - **date** (TEXT): Indicates when the item was published (RFC-822 date-time).
+ - **duration** (INTEGER): The duration of an item in seconds.
+ - **enclosure_length** (INTEGER): The length in bytes of the audio/video episode content.
+ - **enclosure_type** (TEXT): The MIME media type of the audio/video episode content (e.g., "audio/mpeg", "audio/m4a", "video/m4v", "video/mp4").
+ - **enclosure_url** (URL): For podcast episodes, provides a URL linking to the audio/video episode content, in mp3, m4a, m4v, or mp4 format.
+ - **episode** (INTEGER): The chronological number that is associated with an item.
+ - **episode_type** (TEXT): Defines the type of content for a specific item. The value can be either "full", "trailer", or "bonus".
+ - **explicit** (BOOLEAN): Indicates whether the item contains explicit content. The value can be either TRUE or FALSE.
+ - **guid** (TEXT): The globally unique identifier (GUID) for an item.
+ - **image_url** (URL): Provides a URL linking to the artwork for the item.
+ - **season** (INTEGER): The chronological number associated with an item's season.
+ - **transcript_type** (TEXT): The type of the transcript or closed captions file for the item (e.g., "text/plain", "text/html", "text/vtt", "application/json", "application/x-subrip").
+ - **transcript_url** (URL): A link to a transcript or closed captions file for the item.
+--}}
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0"
     xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"

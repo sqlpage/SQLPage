@@ -1,3 +1,30 @@
+{{!-- @doc
+## Top level attributes
+
+ - **autoplay** (BOOLEAN): Automatically start playing the video
+ - **description** (TEXT): A description of the page. Displayed below the title, in smaller characters and slightly greyed out.
+ - **description_md** (TEXT): A description of the page. Displayed below the title, in smaller characters and slightly greyed out - formatted using markdown.
+ - **id** (TEXT)
+ - **image** (URL): The URL of an image to display next to the page title.
+ - **link** (URL): Creates a large "call to action" button below the description, linking to the specified URL.
+ - **link_text** (TEXT): The text to display in the call to action button. Defaults to "Go".
+ - **loop** (BOOLEAN): Loop the video
+ - **muted** (BOOLEAN): Mute the video
+ - **nocontrols** (BOOLEAN): Hide the video controls (play, pause, volume, etc.), and autoplay the video.
+ - **poster** (URL): URL of the image to be displayed before the video starts. Ignored if no video is present.
+ - **reverse** (BOOLEAN): Reverse the order of the image and text: the image will be on the left, and the text on the right. On small screens, the image will be above the text.
+ - **title** (TEXT): The title of your page. Will be shown in very large characters at the top.
+ - **video** (URL): The URL of a video to display next to the page title.
+
+## Row level attributes
+
+ - **color** (COLOR): Color of the badge behind the feature section's icon. Defaults to "success".
+ - **description** (TEXT): Description of the feature section.
+ - **description_md** (TEXT): Description of the feature section - formatted using markdown.
+ - **icon** (ICON): Icon of the feature section.
+ - **link** (TEXT): An URL to which the user should be taken when they click on the section title.
+ - **title** (TEXT): The name of a single feature section highlighted by this hero.
+--}}
 <header class="row align-items-center{{#if reverse}} flex-column-reverse flex-lg-row-reverse{{/if}}" {{#if id}} id="{{id}}"{{/if}}>
   <div class="hero-title col text-center">
     <h1 class="lh-lg" style="font-size: 3rem">{{title}}</h1>

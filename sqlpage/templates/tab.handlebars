@@ -1,3 +1,22 @@
+{{!-- @doc
+## Top level attributes
+
+ - **center** (BOOLEAN): Whether the tabs should be centered or not. Defaults to false.
+ - **class** (TEXT)
+ - **id** (TEXT)
+
+## Row level attributes
+
+ - **title** (TEXT, required): Text to display on the tab. If link is not set, the link will be the current page with a '$tab' parameter set to the tab's title. If 'id' is set, the page will be scrolled to the tab.
+ - **active** (BOOLEAN): Whether the tab is active or not. Defaults to false.
+ - **center** (BOOLEAN): Whether this individual tab's label should be centered inside the tab. Defaults to false.
+ - **class** (TEXT)
+ - **color** (TEXT): Color of the tab's text, and of its underline when it is active. See preview.tabler.io/colors.html for a list of available colors.
+ - **description** (TEXT): Description of the tab. This is displayed when the user hovers over the tab.
+ - **icon** (TEXT): Name of the icon to display on the tab. See tabler-icons.io for a list of available icons.
+ - **id** (TEXT)
+ - **link** (TEXT): Link to the page to display when the tab is clicked. By default, the link refers to the current page, with a 'tab' parameter set to the tab's title and hash set to the id (if passed) - this brings us back to the location of the tab after submission.
+--}}
 <ul class="nav nav-bordered mb-3 {{#if center}}justify-content-evenly{{/if}} {{class}}" {{#if id}}id="{{id}}"{{/if}}>
     {{~#each_row~}}
     <li class="nav-item {{class}}" {{#if id}}id="{{id}}"{{/if}}>

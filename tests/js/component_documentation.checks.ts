@@ -225,7 +225,7 @@ function read_templates(): Map<string, TemplateProperties> {
   return templates;
 }
 
-function read_documentation(): Map<string, TemplateProperties> {
+function open_documentation(): DatabaseSync {
   const migrations = fs
     .readdirSync(MIGRATIONS_DIR)
     .filter((file) => file.endsWith(".sql") && !file.endsWith(".down.sql"))
@@ -240,6 +240,11 @@ function read_documentation(): Map<string, TemplateProperties> {
     db.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), "utf8"));
   }
 
+  return db;
+}
+
+function read_documentation(): Map<string, TemplateProperties> {
+  const db = open_documentation();
   const documented = new Map<string, TemplateProperties>();
   for (const { name } of db.prepare("select name from component").all()) {
     assert.ok(typeof name === "string");
@@ -286,8 +291,7 @@ test("every property read by a template is documented", () => {
   assert.deepEqual(
     undocumented.sort(),
     [],
-    `These properties are read by a template but not documented. Add a row to ` +
-      `the component's migration in examples/official-site/sqlpage/migrations/.`,
+    "Document these properties under the appropriate Markdown heading in the template’s @doc block.",
   );
 });
 
@@ -313,7 +317,52 @@ test("every documented property is read by its template", () => {
   assert.deepEqual(
     unimplemented.sort(),
     [],
-    `Remove the documentation, or fix its top_level, in ` +
-      `examples/official-site/sqlpage/migrations/.`,
+    "Remove the unused attribute or correct its section in the template’s @doc block.",
   );
+});
+
+test("component examples publish their SQL and index each reference anchor", () => {
+  const db = open_documentation();
+  const reference = "reference/components";
+  const authored = path.join(REPO_ROOT, "examples/official-site", reference);
+  const deployed = path.join(REPO_ROOT, "target/official-site", reference);
+  const files = fs
+    .globSync("*/*", { cwd: authored })
+    .filter((file) => path.basename(file) !== "attributes.md")
+    .sort();
+  assert.deepEqual(
+    fs.globSync("*/*", { cwd: deployed }).sort(),
+    files.filter((file) => file.endsWith(".sql")),
+  );
+  assert.equal(
+    db.prepare("select count(*) as count from example").get()?.count,
+    files.length,
+  );
+
+  const lookup =
+    db.prepare(`select e.path, e.source, e.preview from example as e
+    join documentation_fts as f on f.page = '/component.sql?component=' || e.component
+      and f.fragment = 'example-' || e.number and f.title = e.title
+      and f.description = e.description and f.example_source is e.source
+    where e.component = ? and e.number = ?`);
+  for (const file of files) {
+    const component = path.dirname(file);
+    const name = path.basename(file);
+    const example = lookup.get(component, Number.parseInt(name, 10));
+    assert.ok(example, `Missing reference or search entry for ${file}`);
+    const runnable = file.endsWith(".sql");
+    assert.equal(
+      example.path,
+      runnable ? `${reference}/${component}/${name}` : null,
+    );
+    assert.equal(
+      example.source,
+      runnable ? fs.readFileSync(path.join(deployed, file), "utf8") : null,
+    );
+    assert.equal(
+      example.preview,
+      Number(runnable && !file.endsWith(".standalone.sql")),
+    );
+  }
+  db.close();
 });

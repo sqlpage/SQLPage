@@ -1,3 +1,27 @@
+{{!-- @doc
+## Top level attributes
+
+ - **class** (TEXT)
+ - **description** (TEXT): A short paragraph displayed below the title.
+ - **description_md** (TEXT): A short paragraph displayed below the title - formatted using markdown.
+ - **icon** (ICON): Name of an icon to display on the left side of the title.
+ - **id** (TEXT)
+ - **image_url** (URL): URL of an image to display on the left side of the title.
+ - **title** (TEXT): Text header at the top of the data grid.
+
+## Row level attributes
+
+ - **title** (TEXT, required): Name of the piece of information.
+ - **active** (BOOLEAN): Whether this item in the grid is considered "active". Active items are displayed more prominently.
+ - **color** (COLOR): If set to a color name, the value will be displayed in a pill of that color.
+ - **description** (TEXT): Value to display below the name.
+ - **footer** (TEXT): Muted text to display below the value.
+ - **icon** (ICON): An icon name (from tabler-icons.io) to display on the left side of the value.
+ - **id** (TEXT)
+ - **image_url** (URL): URL of a small image (such as an avatar) to display on the left side of the value.
+ - **link** (URL): A target URL to which the user should be taken when they click on the value.
+ - **tooltip** (TEXT): A tooltip to display when the user passes their mouse over the value.
+--}}
 <div class="card my-2 {{class}}" {{#if id}}id="{{id}}"{{/if}}>
     {{#if title}}
         <div class="card-header">

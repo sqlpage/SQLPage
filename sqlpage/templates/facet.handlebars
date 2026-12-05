@@ -1,3 +1,23 @@
+{{!-- @doc
+## Top level attributes
+
+ - **all_active** (BOOLEAN): Whether the link that clears the filter is active. Defaults to false.
+ - **all_link** (URL): URL that clears the filter. If omitted, no All link is displayed.
+ - **all_title** (TEXT): Text for the link that clears the filter. Defaults to "ALL".
+ - **center** (BOOLEAN): Whether to center the facet selector
+ - **class** (TEXT)
+ - **compact** (BOOLEAN): Displays the facets in a dropdown instead of links.
+ - **description** (TEXT): The facet category label.
+ - **dropdown_title** (TEXT): Text shown on the compact-mode dropdown button when no facet is selected. Defaults to `Choose facet`.
+ - **id** (TEXT)
+ - **selected_facet** (TEXT): An alias for `dropdown_title`.
+
+## Row level attributes
+
+ - **link** (URL, required): URL for the facet.
+ - **title** (TEXT, required): Facet title.
+ - **active** (BOOLEAN): Whether the link is active or not. Defaults to false.
+--}}
 <nav {{#if id}}id="{{id}}"{{/if}} aria-label="{{default description 'facets'}}" class="my-1 {{class}}">
 {{#if (not (default ../compact false))}}
     <div class="d-flex flex-wrap gap-2{{#if (default center true)}} justify-content-center{{/if}}">

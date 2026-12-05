@@ -1,3 +1,31 @@
+{{!-- @doc
+## Top level attributes
+
+ - **password** (TEXT, required): Label and placeholder for the password field.
+ - **username** (TEXT, required): Label and placeholder for the user account identifier text field.
+ - **action** (TEXT): An optional link to a target page that will handle the results of the form.
+ - **autofocus** (BOOLEAN): Focus the username field when the page opens. Defaults to true. Set to false when the form is one part of a larger page.
+ - **class** (TEXT)
+ - **enctype** (TEXT): Form data encoding.
+ - **error_message** (TEXT): An error message to display above the form, typically shown after a failed login attempt.
+ - **error_message_md** (TEXT): A markdown error message to display above the form, typically shown after a failed login attempt.
+ - **footer** (TEXT): A text placed at the bottom of the authentication form. If both footer and footer_md are specified, footer takes precedence.
+ - **footer_md** (TEXT): A markdown text placed at the bottom of the authentication form. Useful for creating links to other pages (creating a new account, contacting technical support, etc.).
+ - **forgot_password_link** (TEXT): The link to the page allowing the user to reset their password.
+ - **forgot_password_text** (TEXT): A text for the link allowing the user to reset their password. If the text is empty, the link is not displayed.
+ - **id** (TEXT)
+ - **image** (URL): The URL of an centered image displayed before the title.
+ - **image_alt** (TEXT): Alternative text for an informative login image. Leave empty if decorative.
+ - **password_icon** (ICON): Icon to display on the left side of the input field, on the same line.
+ - **remember_me_text** (TEXT): A text for the option allowing the user to request the preservation of their identity. If the text is empty, the option is not displayed.
+ - **title** (TEXT): Title of the authentication form.
+ - **username_icon** (ICON): Icon to display on the left side of the input field, on the same line.
+ - **validate** (TEXT): The text to display in the button at the bottom of the form that submits the values.
+ - **validate_color** (COLOR): The color of the button at the bottom of the form that submits the values. Omit this property to use the default color.
+ - **validate_outline** (COLOR): A color to outline the validation button.
+ - **validate_shape** (TEXT): The shape of the validation button.
+ - **validate_size** (TEXT): The size of the validation button.
+--}}
 <div class="container" {{class}}>
     <div class="row d-flex justify-content-center">
         <div class="col-md-6">

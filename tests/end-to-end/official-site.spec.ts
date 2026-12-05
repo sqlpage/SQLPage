@@ -21,11 +21,10 @@ test("Open documentation", async ({ page }) => {
 
   const response = await page.goto("/component.sql?component=button");
   expect(response?.status()).toBe(200);
-  await expect(
-    page
-      .locator('button[type="submit"][form="poem"][formaction^="?action"]')
-      .first(),
-  ).toBeVisible();
+  const poem_example = page.locator("#example-7");
+  await poem_example.getByRole("textbox").fill("A test poem");
+  await poem_example.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(/\/examples\/show_variables\.sql\?action=save/);
 });
 
 async function expectContrast(
@@ -220,6 +219,36 @@ test("browse, filter and copy a component example on a phone", async ({
   ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
+  );
+});
+
+test("component examples link runnable files and keep Markdown examples inline", async ({
+  page,
+}) => {
+  await page.goto("/component.sql?component=button");
+  const inline = page.locator("#example-1");
+  await expect(inline.getByRole("button", { name: "Enabled" })).toBeVisible();
+  await inline.getByRole("link", { name: "Open demo" }).click();
+  await expect(page.getByRole("button", { name: "Enabled" })).toBeVisible();
+
+  await page.goto("/component.sql?component=shell");
+  const standalone = page.locator("#example-1");
+  await expect(standalone.getByRole("heading", { name: "Result" })).toHaveCount(
+    0,
+  );
+  await standalone.getByRole("link", { name: "Open demo" }).click();
+  await expect(page).toHaveTitle("SQLPage: SQL websites");
+
+  await page.goto("/component.sql?component=cookie");
+  const markdown = page.locator("#example-1");
+  await expect(markdown.getByRole("link", { name: "Open demo" })).toHaveCount(
+    0,
+  );
+  await expect(
+    markdown.getByText("SELECT 'cookie' as component", { exact: false }),
+  ).toBeVisible();
+  await expect(markdown.getByRole("heading", { name: "Result" })).toHaveCount(
+    0,
   );
 });
 
@@ -734,6 +763,10 @@ test("no console errors on map page", async ({ page }) => {
 });
 
 test("no console errors on card page", async ({ page }) => {
+  // The card embeds a third-party player whose scripts log their own errors.
+  await page.route("https://www.youtube.com/embed/**", (route) =>
+    route.fulfill({ status: 204 }),
+  );
   await checkNoConsoleErrors(page, "card");
 });
 
@@ -769,84 +802,53 @@ test("form component documentation", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("form select combines initial options with remote search results", async ({
-  page,
-}) => {
-  await page.goto("/component.sql?component=form");
+for (const { example, fieldName, submittedValue } of [
+  { example: 7, fieldName: "component[]", submittedValue: '["form","map"]' },
+  { example: 15, fieldName: "component", submittedValue: "map" },
+]) {
+  test(`remote select submits ${fieldName} from form example ${example}`, async ({
+    page,
+  }) => {
+    await page.goto(`/component.sql?component=form#example-${example}`);
 
-  const field = page
-    .locator("label")
-    .filter({
-      has: page.locator(
-        'select[data-options_source="examples/from_component_options_source.sql?category=component"]',
-      ),
-    })
-    .first();
-  const select = field.locator("select");
-  const input = field.locator('input[role="combobox"]');
-  await expect(input).toBeAttached();
+    const form = page.locator(`#example-${example}`).locator("form");
+    const select = form.locator(`select[name="${fieldName}"]`);
+    const input = form.locator('input[role="combobox"]');
+    const selected = (label: string) =>
+      form
+        .getByText(label, { exact: true })
+        .and(form.locator(":not(option)"))
+        .filter({ visible: true });
+    const focus = (label: string) =>
+      fieldName === "component[]" ? input.click() : selected(label).click();
 
-  const initialState = await select.evaluate((element: HTMLSelectElement) => {
-    const tomselect = element.tomselect;
-    return {
-      value: tomselect?.getValue(),
-      labels: Object.fromEntries(
-        Object.entries(tomselect?.options ?? {}).map(([value, option]) => [
-          value,
-          option?.label,
-        ]),
-      ),
-    };
-  });
-  expect(initialState).toEqual({
-    value: "form",
-    labels: { form: "Form" },
-  });
-
-  await field
-    .getByText("Form", { exact: true })
-    .filter({ visible: true })
-    .click();
-  async function search(query: string) {
+    await expect(select).toHaveValue("form");
+    await expect(selected("Form")).toBeVisible();
+    await focus("Form");
     await Promise.all([
-      page.waitForResponse((response) =>
-        response
-          .url()
-          .includes(
-            `examples/from_component_options_source.sql?category=component&search=${query}`,
-          ),
-      ),
-      input.fill(query),
+      page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === "/examples/from_component_options_source.sql" &&
+          url.searchParams.get("category") === "component" &&
+          url.searchParams.get("search") === "form"
+        );
+      }),
+      input.fill("form"),
     ]);
-  }
-  await search("form");
-  await expect
-    .poll(async () =>
-      select.evaluate((element: HTMLSelectElement) => ({
-        value: element.tomselect?.getValue(),
-        formLabel: element.tomselect?.options.form?.label,
-      })),
-    )
-    .toEqual({
-      value: "form",
-      formLabel: "form",
-    });
+    await input.blur();
+    await expect(selected("form")).toBeVisible();
+    await expect(select).toHaveValue("form");
 
-  await search("map");
-  await expect
-    .poll(async () =>
-      select.evaluate((element: HTMLSelectElement) => ({
-        value: element.tomselect?.getValue(),
-        formLabel: element.tomselect?.options.form?.label,
-        mapLabel: element.tomselect?.options.map?.label,
-      })),
-    )
-    .toEqual({
-      value: "form",
-      formLabel: "form",
-      mapLabel: "map",
-    });
-});
+    await focus("form");
+    await input.fill("map");
+    await form.getByRole("option", { name: "map", exact: true }).click();
+    await form.getByRole("button", { name: "Submit" }).click();
+    await expect(
+      page.getByText(`:component = ${submittedValue}`, { exact: true }),
+    ).toBeVisible();
+  });
+}
 
 test("form type=select searchable=true", async ({ page }) => {
   await page.goto("/examples/form");

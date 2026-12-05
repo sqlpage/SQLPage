@@ -17,8 +17,8 @@ FROM reference_parameter AS p
 JOIN reference_entry AS e ON e.kind = p.kind AND e.name = p.entry;
 
 INSERT INTO documentation_fts(title, description, example_source, page, fragment)
-SELECT component || ' component example', description, properties, e.link, 'example-' || example_number
-FROM example_with_source AS x
+SELECT x.title, x.description, x.source, e.link, 'example-' || x.number
+FROM example AS x
 JOIN reference_entry AS e ON e.kind = 'component' AND e.name = x.component;
 
 INSERT INTO documentation_fts(title, description, page, parameters)

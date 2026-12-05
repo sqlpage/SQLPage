@@ -1,3 +1,46 @@
+{{!-- @doc
+## Top level attributes
+
+ - **type** (TEXT, required): The type of chart. One of: "line", "area", "bar", "column", "pie", "scatter", "bubble", "heatmap", "rangeBar", or "treemap". "column" is a synonym of "bar".
+ - **class** (TEXT)
+ - **color** (COLOR): The name of a color in which to display the chart. If there are multiple series in the chart, this parameter can be repeated multiple times.
+ - **height** (INTEGER): Height of the chart, in pixels. By default: 250
+ - **horizontal** (BOOLEAN): Displays a bar chart with horizontal bars instead of vertical ones.
+ - **id** (TEXT)
+ - **labels** (BOOLEAN): Whether to show the data labels on the chart or not.
+ - **logarithmic** (BOOLEAN): Display the y-axis in logarithmic scale.
+ - **marker** (REAL): Marker size
+ - **show_legend** (BOOLEAN): Whether to display the legend listing all chart series. Defaults to true.
+ - **stacked** (BOOLEAN): Whether to cumulate values from different series. Supported by the "line", "area" and "bar" chart types, and ignored by the others. Series are aligned on their x values, and a series that has no value for a given x counts as zero there.
+ - **time** (BOOLEAN): Whether the x-axis represents time. If set to true, the x values will be parsed and formatted as dates for the user.
+ - **title** (TEXT): The name of the chart.
+ - **toolbar** (BOOLEAN): Whether to display a toolbar at the top right of the chart, that offers downloading the data as CSV.
+ - **xmax** (TEXT): The maximum value for the x-axis. When time is true, this can be a date or timestamp.
+ - **xmin** (TEXT): The minimal value for the x-axis. When time is true, this can be a date or timestamp.
+ - **xticks** (INTEGER): Number of intervals used to generate a numeric x-axis, normally producing one more tick position. On category and time axes, this is a target for label density, so the visible label count may differ.
+ - **xtitle** (TEXT): Title of the x axis, displayed below it.
+ - **ymax** (REAL): The maximum value for the y-axis.
+ - **ymin** (REAL): The minimal value for the y-axis.
+ - **ystep** (REAL): Step between ticks on the y axis.
+ - **yticks** (INTEGER): Number of ticks on the y axis.
+ - **ytitle** (TEXT): Title of the y axis, displayed to its left.
+ - **ztitle** (TEXT): Title of the z axis, displayed in tooltips.
+
+## Row level attributes
+
+ - **x** (REAL, required): The value of the point on the horizontal axis. Numeric values use continuous, proportionate positioning; text values are evenly spaced categories. Set the top-level time property for dates and timestamps.
+ - **y** (REAL, required): The value of the point on the vertical axis
+ - **color** (COLOR): The name of a color for what this row draws: the bar, slice or point it plots, or the reference line it draws. Defaults to the color of the series for a data point, and to grey for a reference line.
+ - **label** (TEXT): An alias for parameter "x". On a row that draws a reference line, the text to display next to the line. Labels are plain text; HTML markup is displayed literally.
+ - **link** (URL): A URL to open when the data point is clicked. The tooltip value also links to the point, as does a text x value when shown as the tooltip title.
+ - **series** (TEXT): If multiple series are represented and share the same y-axis, this parameter can be used to distinguish between them. Series names are plain text; HTML markup is displayed literally.
+ - **value** (REAL): An alias for parameter "y"
+ - **xline** (TEXT): Draws a reference line across the chart at this position of the x axis instead of plotting a point, to mark an event such as a deployment. A date or a timestamp when time is set, otherwise one of the x values.
+ - **xline_end** (TEXT): Makes the xline a band instead of a line, reaching to this value.
+ - **yline** (REAL): Draws a reference line across the chart at this value of the y axis instead of plotting a point, to show a limit such as a quota or an alarm threshold. Not drawn if it falls outside of the axis, so set ymax when the limit is above the data.
+ - **yline_end** (REAL): Makes the yline a band instead of a line, reaching to this value.
+ - **z** (REAL): A third value carried by the point. Used as the bubble radius in a bubble chart, and shown in the tooltip under the name given by the top-level "ztitle".
+--}}
 <div 
     {{#if id}}id="{{id}}"{{/if}}
     class="card my-2 {{class}}" 

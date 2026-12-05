@@ -1,3 +1,58 @@
+{{!-- @doc
+## Top level attributes
+
+ - **class** (TEXT)
+ - **columns** (INTEGER): The number of columns in the grid of cards. This is just a hint, the grid will adjust dynamically to the user's screen size, rendering fewer columns if needed to fit the contents. To control the size of cards individually, use the `width` row-level property instead.
+ - **description** (TEXT): A short paragraph displayed below the title.
+ - **description_md** (TEXT): A short paragraph displayed below the title - formatted using markdown.
+ - **title** (TEXT): Text header at the top of the list of cards.
+
+## Row level attributes
+
+ - **title** (TEXT, required): Name of the card, displayed at the top.
+ - **active** (BOOLEAN): Whether this item in the grid is considered "active". Active items are displayed more prominently.
+ - **allow** (TEXT): The permissions policy of the iframe embed code, for instance "fullscreen; clipboard-write". Used only when embed_mode is 'iframe'.
+ - **background_color** (COLOR): The background color of the card.
+ - **class** (TEXT)
+ - **color** (COLOR): The name of a color, to be displayed on the left of the card to highlight it. If the embed parameter is enabled and you don't have a title or description, this parameter won't apply.
+ - **description** (TEXT): The body of the card, where you put the main text contents of the card.
+   This does not support rich text formatting, only plain text.
+   If you want to use rich text formatting, use the `description_md` property instead.
+ - **description_md** (TEXT): The body of the card, in Markdown format.
+   This is useful if you want to display a lot of text in the card, with many options for formatting, such as
+   line breaks, **bold**, *italics*, lists, headings, links (`[label](target.sql)`), and images (`![alt text](photo.jpg)`).
+ - **embed** (TEXT): A url whose contents will be fetched and injected into the body of this card.
+   This can be used to inject arbitrary html content, but is especially useful for injecting
+   the output of other sql files rendered by SQLPage. For the latter case you can pass the
+   `?_sqlpage_embed` query parameter, which will skip the shell layout.
+   Components inside the fetched content initialize automatically. Custom scripts that insert
+   SQLPage fragments should dispatch a bubbling `fragment-loaded` event on the element containing
+   the new content. Initialization includes that element and its descendants; dispatching the
+   event on `document` initializes pending components throughout the page. Repeated events
+   preserve existing form and widget handlers
+ - **embed_mode** (TEXT): Set to 'iframe' to embed the target (specified through embed property) in an iframe.
+   Unless this is explicitly set, the embed target is fetched and injected within the parent page. If embed_mode is set to iframe,
+   You can also set height and width parameters to configure the appearance and the sandbox and allow parameters to configure
+   security aspects of the iframe. Refer to the [MDN page](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/iframe)
+   for an explanation of these parameters.
+ - **embed_title** (TEXT): Accessible name of the iframe. Defaults to the card title, or Embedded content if no title is set.
+ - **footer** (TEXT): Muted text to display at the bottom of the card.
+ - **footer_link** (URL): An URL to which the user should be taken when they click on the footer.
+ - **footer_md** (TEXT): Muted text to display at the bottom of the card, with rich text formatting in Markdown format.
+ - **height** (INTEGER): Height of the iframe embed code, in pixels. Used only when embed_mode is 'iframe'.
+ - **icon** (ICON): Name of an icon to display on the right side of the card.
+ - **id** (TEXT)
+ - **link** (URL): An URL to which the user should be taken when they click on the card.
+ - **sandbox** (TEXT): The restrictions to apply to the iframe embed code, for instance "allow-scripts allow-same-origin". Used only when embed_mode is 'iframe'.
+ - **style** (TEXT): Inline style property to your iframe embed code. For example "background-color: #FFFFFF"
+ - **target** (TEXT): Where the card's link opens: "_blank" for a new tab, "_self" for the same tab, "_parent" for the parent frame, or "_top" for the full body of the window.
+ - **top_image** (URL): The URL (absolute or relative) of an image to display at the top of the card.
+ - **top_image_alt** (TEXT): Alternative text for an informative card image. Leave empty if decorative.
+ - **top_image_height** (INTEGER): Specify the top image height, in pixels. Helps prevent layout shifts.
+ - **top_image_lazy** (BOOLEAN): Whether the top image must be lazily loaded. Defaults to false, meaning eagerly loaded.
+ - **top_image_width** (INTEGER): Specify the top image width, in pixels. Helps prevent layout shifts.
+ - **width** (INTEGER): The width of the card, between 1 (smallest) and 12 (full-width). The default width is 3, resulting in 4 cards per line. When embed_mode is 'iframe', this is used as the width of the iframe instead, and defaults to 100%.
+--}}
 {{#if title}}
     <h2 class="mt-3 mb-0">{{title}}</h2>
 {{/if}}
