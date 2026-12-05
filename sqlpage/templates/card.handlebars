@@ -1,5 +1,9 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Arrange records in cards with images, links, or embedded content.
+
+Each row becomes a card in the grid.
+
+## Top-level parameters
 
  - **class** (TEXT)
  - **columns** (INTEGER): The number of columns in the grid of cards. This is just a hint, the grid will adjust dynamically to the user's screen size, rendering fewer columns if needed to fit the contents. To control the size of cards individually, use the `width` row-level property instead.
@@ -7,7 +11,7 @@
  - **description_md** (TEXT): A short paragraph displayed below the title - formatted using markdown.
  - **title** (TEXT): Text header at the top of the list of cards.
 
-## Row level attributes
+## Row-level parameters
 
  - **title** (TEXT, required): Name of the card, displayed at the top.
  - **active** (BOOLEAN): Whether this item in the grid is considered "active". Active items are displayed more prominently.

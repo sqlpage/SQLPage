@@ -1,5 +1,22 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Plot locations and geographic shapes on an interactive map.
+
+## Visualize SQL data on a map.
+
+In its simplest form, the component displays points on a map from a table of latitudes and longitudes.
+But it can also be used by cartographers in combination with PostgreSQL's PostGIS or SQLite's spatialite,
+to create custom visualizations of geospatial data.
+Use the `geojson` property to generate rich maps from a GIS database.
+
+### Example Use Cases
+
+1. **Store Locator**: Build an interactive map to find the nearest store information using SQL-stored geospatial data.
+2. **Delivery Route Optimization**: Visualize the results of delivery route optimization algorithms.
+3. **Sales Heatmap**: Identify high-performing regions by mapping sales data stored in SQL.
+4. **Real-Time Tracking**: Create dynamic dashboards that track vehicles, assets, or users live using PostGIS or MS SQL Server geospatial time series data. Use the [shell](?component=shell) component to auto-refresh the map.
+5. **Demographic Insights**: Map customer demographics or trends geographically to uncover opportunities for growth or better decision-making.
+
+## Top-level parameters
 
  - **attribution** (HTML): Text to display at the bottom right of the map. Defaults to "© OpenStreetMap".
  - **class** (TEXT)
@@ -12,7 +29,7 @@
  - **title** (TEXT): A text header displayed above the map.
  - **zoom** (REAL): Zoom Level to apply to the map. Defaults to 5.
 
-## Row level attributes
+## Row-level parameters
 
  - **latitude** (REAL, required): Latitude of the marker. Required only if geojson is not set.
  - **longitude** (REAL, required): Longitude of the marker. Required only if geojson is not set.

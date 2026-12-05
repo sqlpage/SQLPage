@@ -1,5 +1,9 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Publish an RSS feed from query results.
+
+To produce an RSS or podcast feed, use the [`http_header`](?component=http_header) component to set the `Content-Type` to `application/rss+xml`, then use `shell-empty` to return the feed as raw XML.
+
+## Top-level parameters
 
  - **description** (TEXT, required): Describes the channel.
  - **link** (URL, required): Defines the hyperlink to the channel.
@@ -19,7 +23,7 @@
  - **sub_category** (TEXT): Defines a sub-category, nested inside the "category". Ignored unless "category" is also set.
  - **type** (TEXT): Specifies the channel as either episodic or serial. The value can be either "episodic" or "serial".
 
-## Row level attributes
+## Row-level parameters
 
  - **description** (TEXT, required): Describes the item
  - **link** (URL, required): Defines the hyperlink to the item (blog post URL, etc.).
@@ -73,7 +77,7 @@
             {{~#if season}}<itunes:season>{{season}}</itunes:season>{{/if}}
             {{~#if episode_type}}<itunes:episodeType>{{episode_type}}</itunes:episodeType>{{/if}}
             {{~#if block}}<itunes:block>yes</itunes:block>{{/if}}
-            {{~#if (not (eq explicit NULL))}}<itunes:explicit>{{#if explicit}}true{{else}}false{{/if}}</itunes:explicit>{{/if}}
+            {{~#if (not (eq explicit null))}}<itunes:explicit>{{#if explicit}}true{{else}}false{{/if}}</itunes:explicit>{{/if}}
             {{~#if image_url}}<itunes:image href="{{image_url}}" />{{/if}}
             {{~#if duration}}<itunes:duration>{{duration}}</itunes:duration>{{/if}}
             {{~#if transcript_url}}<podcast:transcript url="{{transcript_url}}" type="{{transcript_type}}" />{{/if}}

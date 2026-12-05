@@ -222,13 +222,15 @@ test("browse, filter and copy a component example on a phone", async ({
   );
 });
 
-test("component examples link runnable files and keep Markdown examples inline", async ({
+test("component examples keep inline previews and direct runnable URLs", async ({
   page,
 }) => {
   await page.goto("/component.sql?component=button");
   const inline = page.locator("#example-1");
   await expect(inline.getByRole("button", { name: "Enabled" })).toBeVisible();
-  await inline.getByRole("link", { name: "Open demo" }).click();
+  await expect(inline.getByRole("button", { name: "Copy SQL" })).toBeVisible();
+  await expect(inline.getByRole("link", { name: "Open demo" })).toHaveCount(0);
+  await page.goto("/reference/components/button/01-button-with-link.sql");
   await expect(page.getByRole("button", { name: "Enabled" })).toBeVisible();
 
   await page.goto("/component.sql?component=shell");
@@ -236,7 +238,12 @@ test("component examples link runnable files and keep Markdown examples inline",
   await expect(standalone.getByRole("heading", { name: "Result" })).toHaveCount(
     0,
   );
-  await standalone.getByRole("link", { name: "Open demo" }).click();
+  await expect(standalone.getByRole("link", { name: "Open demo" })).toHaveCount(
+    0,
+  );
+  await page.goto(
+    "/reference/components/shell/01-dark-shell-with-navigation-menus.standalone.sql",
+  );
   await expect(page).toHaveTitle("SQLPage: SQL websites");
 
   await page.goto("/component.sql?component=cookie");

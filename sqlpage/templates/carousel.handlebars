@@ -1,5 +1,9 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Show a slideshow of images with optional captions and controls.
+
+Enable `auto` to cycle through the slides, or use `controls` to show previous and next buttons.
+
+## Top-level parameters
 
  - **auto** (BOOLEAN): Whether to automatically cycle through the carousel items. Default is false.
  - **center** (BOOLEAN): Whether to center the carousel.
@@ -13,7 +17,7 @@
  - **vertical** (BOOLEAN): Whether to use the vertical image indicators.
  - **width** (INTEGER): Width of the component, between 1 and 12. Default is 12.
 
-## Row level attributes
+## Row-level parameters
 
  - **image** (URL, required): The URL (absolute or relative) of an image to display in the carousel.
  - **description** (TEXT): A short paragraph.
@@ -30,7 +34,7 @@
                 <div class="subheader">{{title}}</div>
             </div>
         {{/if}}
-        <div id="_sqlpage_carousel_{{@component_index}}" class="carousel slide{{#if fade}} carousel-fade{{/if}}" {{#if auto}}data-bs-ride="carousel"{{/if}} {{#if delay}}data-bs-interval="{{delay}}"{{/if}}>
+        <div id="_sqlpage_carousel_{{@component_index}}" class="carousel slide{{#if fade}} carousel-fade{{/if}}" {{#if auto}}data-bs-ride="carousel"{{/if}} {{#if this.delay}}data-bs-interval="{{this.delay}}"{{/if}}>
             <div class="carousel-indicators{{#if indicators}} carousel-indicators-{{indicators}}{{/if}}{{#if vertical}} carousel-indicators-vertical{{/if}}">
                 {{#each_row}}
                     <button type="button" data-bs-target="#_sqlpage_carousel_{{@../component_index}}" data-bs-slide-to="{{@row_index}}" aria-label="Slide {{plus @row_index 1}}" {{#if (eq @row_index 0)}}class="active"{{/if}}></button>

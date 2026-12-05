@@ -1,5 +1,27 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Collect input with text fields, file uploads, and other controls.
+
+## Building forms in SQL
+
+When the user submits the form, the data is posted to an SQL file specified in the `action` property.
+
+### Handling submitted values
+
+The receiving SQL page will be able to handle the data,
+and insert it into the database, use it to perform a search, format it, update existing data, etc.
+
+A value in a field named "x" will be available as `:x` in the SQL query of the target page.
+
+### Form projects
+
+ - [A multi-step form](https://github.com/sqlpage/SQLPage/tree/main/examples/forms-with-multiple-steps), guiding the user through a process without overwhelming them with a large form.
+ - [File upload form](https://github.com/sqlpage/SQLPage/tree/main/examples/image%20gallery%20with%20user%20uploads), letting users upload images to a gallery.
+ - [Rich text editor](https://github.com/sqlpage/SQLPage/tree/main/examples/rich-text-editor), letting users write text with bold, italics, links, images, etc.
+ - [Master-detail form](https://github.com/sqlpage/SQLPage/tree/main/examples/master-detail-forms), to edit a list of structured items.
+ - [Form with a variable number of fields](https://github.com/sqlpage/SQLPage/tree/main/examples/forms%20with%20a%20variable%20number%20of%20fields), when the fields are not known in advance.
+ - [Demo of all input types](/examples/form), showing all the input types supported by SQLPage.
+
+## Top-level parameters
 
  - **action** (TEXT): An optional link to a target page that will handle the results of the form. By default the target page is the current page with the id of the form (if passed) used as hash - this will bring us back to the location of the form after submission. Setting it to the name of a different sql file will load that file when the user submits the form.
  - **auto_submit** (BOOLEAN): Automatically submit the form when the user changes any of its fields, and remove the validation button.
@@ -22,7 +44,7 @@
  - **validate_shape** (TEXT): The shape of the validation button (e.g., pill, square).
  - **validate_size** (TEXT): The size of the validation button (e.g., sm, lg).
 
-## Row level attributes
+## Row-level parameters
 
  - **name** (TEXT, required): The name of the input field, that you can use in the target page to get the value the user entered for the field.
  - **accept** (TEXT): Used only for inputs of type "file". A comma-separated list of the file types the user can pick, given as extensions (".pdf,.png") or as MIME types ("image/*").

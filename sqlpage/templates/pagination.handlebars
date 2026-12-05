@@ -1,5 +1,41 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Link to other pages of a query result.
+
+Useful when data is divided into pages, each containing a fixed number of rows.
+
+This component only handles the display of pagination.
+**Your sql queries are responsible for filtering data** based on the page number passed as a URL parameter.
+
+This component is typically used in conjunction with a [table](?component=table),
+[list](?component=list), or [card](?component=card) component.
+
+The pagination component displays navigation buttons (first, previous, next, last) customizable with text or icons.
+
+For large numbers of pages, an offset can limit the visible page links.
+
+This SQLite example uses the first page when no offset is supplied. Order by a unique key so successive pages have a stable order.
+```sql
+set offset = max(0, coalesce(cast($offset as integer), 0));
+select 'table' as component;
+select * from my_table order by id limit 100 offset cast($offset as integer);
+
+select 'pagination' as component;
+with recursive pages as (
+    select 0 as offset
+    union all
+    select offset + 100 from pages
+    where offset + 100 < (select count(*) from my_table)
+)
+select
+    (offset/100+1) as contents,
+    sqlpage.link(sqlpage.path(), json_object('offset', offset)) as link,
+    offset = cast($offset as integer) as active
+from pages;
+```
+
+For more advanced usage, the [pagination guide](blog.sql?post=How+to+use+the+pagination+component) provides a complete tutorial.
+
+## Top-level parameters
 
  - **circle** (BOOLEAN): Whether to use circle version of the pagination.
  - **class** (TEXT)
@@ -18,7 +54,7 @@
  - **previous_link** (URL): A target URL to which the user should be directed to get to the previous page. If none, the link is not displayed.
  - **previous_title** (TEXT): The text displayed on the button to go to the previous page.
 
-## Row level attributes
+## Row-level parameters
 
  - **contents** (INTEGER, required): Page number.
  - **active** (BOOLEAN): Whether the link is active or not. Defaults to false.

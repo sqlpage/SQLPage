@@ -16,7 +16,7 @@ where exists (select 1 from example where component = $component);
 select 'dynamic' as component, json_array(
     json_object(
         'component', 'docs-example', 'number', number, 'title', title,
-        'description_md', description, 'source', source, 'demo_link', path,
+        'description_md', description, 'source', source,
         'preview', preview
     ),
     coalesce(sqlpage.run_sql(case when preview then path end), '[]'),

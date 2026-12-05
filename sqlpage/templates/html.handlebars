@@ -1,9 +1,13 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Insert your own HTML markup into the page.
+
+Use this component for custom layouts or external content. If you include user-generated content, escape it before inserting it as HTML to prevent cross-site scripting (XSS).
+
+## Top-level parameters
 
  - **html** (TEXT): Raw HTML content to include in the page. This will not be sanitized or escaped. If you include content from an untrusted source, your page will be vulnerable to cross-site scripting attacks.
 
-## Row level attributes
+## Row-level parameters
 
  - **html** (TEXT): Raw HTML content to include in the page. This will not be sanitized or escaped. If you include content from an untrusted source, your page will be vulnerable to cross-site scripting attacks.
  - **post_html** (TEXT): Raw HTML content to include after the text content. This will not be sanitized or escaped. If you include content from an untrusted source, your page will be vulnerable to cross-site scripting attacks.

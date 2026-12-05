@@ -1,5 +1,12 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Turn query results into a sortable, searchable table.
+
+Unlike most others, this component does not have a fixed set of item properties, any property that is used will be rendered directly as a column in the table.
+Tables can contain rich text, including images, links, and icons. Table rows can be styled with a background color, and the table can be made striped, hoverable, and bordered.
+
+Advanced users can apply custom styles to table columns using a CSS class with the same name as the column, and to table rows using the `_sqlpage_css_class` property.
+
+## Top-level parameters
 
  - **align_center** (TEXT): Name of a column the contents of which should be center-aligned. This argument can be repeated multiple times to align multiple columns to the center.
  - **align_right** (TEXT): Name of a column the contents of which should be right-aligned. This argument can be repeated multiple times to align multiple columns to the right. Introduced in v0.15.0.
@@ -34,7 +41,7 @@
  - **striped_rows** (BOOLEAN): Whether to add zebra-striping to any table row.
  - **title** (TEXT): A title displayed above the table.
 
-## Row level attributes
+## Row-level parameters
 
  - **_sqlpage_actions** (JSON): Sets custom action buttons for this specific row in addition to any defined at the table level, The value of this property should be a JSON array of objects, each object defining a button with the following properties: `name` (the text to display on the button), `icon` (the tabler icon name or image link to display on the button), `link` (the URL to navigate to when the button is clicked, possibly containing the `{id}` placeholder that will be replaced by the value of the `_sqlpage_id` property for that row), and `tooltip` (optional text to display when hovering over the button). Added in v0.39.0
  - **_sqlpage_color** (COLOR): Sets the background color of the row. Added in v0.8.0.

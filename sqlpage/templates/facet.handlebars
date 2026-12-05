@@ -1,5 +1,35 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Let readers choose filters for a dataset.
+
+Navigation links for filtering a dataset by a category, status, owner, or other attribute.
+
+Use facets for categories, statuses, owners, or other attributes. **Filter the data in your SQL query** using the URL parameter selected by the user.
+
+Use it alongside a [table](?component=table), [list](?component=list), or [card](?component=card). The links use GET parameters, so the selected filter can be bookmarked and shared.
+
+Set `compact` to display the facets in a dropdown, which is useful for a moderate number of choices or on narrow screens. Use `selected_facet` to show the active facet in the closed dropdown. `all_link` and `all_title` add a link that clears the filter.
+
+The following portable pattern filters a table by category. `sqlpage.link` preserves the current page path while safely generating the URL.
+
+```sql
+select 'table' as component;
+select title, category
+from my_table
+where $category is null or category = $category;
+
+select 'facet' as component,
+    'Category' as description,
+    sqlpage.link(sqlpage.path(), json_object('category', null)) as all_link,
+    $category is null as all_active;
+select category as title,
+    sqlpage.link(sqlpage.path(), json_object('category', category)) as link,
+    category = $category as active
+from my_table
+group by category
+order by category;
+```
+
+## Top-level parameters
 
  - **all_active** (BOOLEAN): Whether the link that clears the filter is active. Defaults to false.
  - **all_link** (URL): URL that clears the filter. If omitted, no All link is displayed.
@@ -12,7 +42,7 @@
  - **id** (TEXT)
  - **selected_facet** (TEXT): An alias for `dropdown_title`.
 
-## Row level attributes
+## Row-level parameters
 
  - **link** (URL, required): URL for the facet.
  - **title** (TEXT, required): Facet title.

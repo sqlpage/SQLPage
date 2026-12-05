@@ -1,5 +1,9 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Plot query results as line, area, bar, or pie charts.
+
+Return data points in the rows that follow the component.
+
+## Top-level parameters
 
  - **type** (TEXT, required): The type of chart. One of: "line", "area", "bar", "column", "pie", "scatter", "bubble", "heatmap", "rangeBar", or "treemap". "column" is a synonym of "bar".
  - **class** (TEXT)
@@ -26,7 +30,7 @@
  - **ytitle** (TEXT): Title of the y axis, displayed to its left.
  - **ztitle** (TEXT): Title of the z axis, displayed in tooltips.
 
-## Row level attributes
+## Row-level parameters
 
  - **x** (REAL, required): The value of the point on the horizontal axis. Numeric values use continuous, proportionate positioning; text values are evenly spaced categories. Set the top-level time property for dates and timestamps.
  - **y** (REAL, required): The value of the point on the vertical axis

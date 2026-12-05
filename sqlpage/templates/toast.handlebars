@@ -1,5 +1,11 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Show a brief notification above the page.
+
+Each top-level `toast` row creates one notification, and consecutive toasts at the same position are queued in a shared stack.
+
+Ordinary notifications use `role="status"` and `aria-live="polite"`. Colored variants retain a readable contrasting foreground. Automatic dismissal and the manual close control are configured independently.
+
+## Top-level parameters
 
  - **class** (TEXT)
  - **color** (COLOR): Optional Tabler color. The default is the neutral toast appearance; colored variants use the matching contrasting foreground utility.

@@ -1,5 +1,15 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Export query rows as a downloadable CSV file.
+
+Each column from the items in the component will map to a column in the resulting CSV.
+
+When `csv` is used as a **header component** (without a [shell](?component=shell)), it will trigger a download of the CSV file directly on page load.
+Use this approach for large files to stream the data to the browser.
+
+When used inside a page (after calling the shell component), this will add a button to the page that lets the user download the CSV file.
+The button will need to load the entire contents of the CSV file in memory, inside the browser, even if the user does not click on it.
+
+## Top-level parameters
 
  - **title** (TEXT, required): The text displayed on the download button.
  - **bom** (BOOLEAN): Whether to include a Byte Order Mark (a special character indicating the character encoding) at the beginning of the file. This is useful for Excel compatibility.

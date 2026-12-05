@@ -6,7 +6,7 @@ CREATE TABLE reference_category (
 
 CREATE TABLE component (
     name TEXT PRIMARY KEY,
-    description TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
     icon TEXT,
     introduced_in_version TEXT,
     catalog_category TEXT REFERENCES reference_category(id),
@@ -32,6 +32,7 @@ CREATE TABLE example (
     description TEXT NOT NULL,
     path TEXT UNIQUE,
     source TEXT,
-    preview BOOLEAN NOT NULL,
+    preview BOOLEAN AS (path IS NOT NULL AND path NOT LIKE '%.standalone.sql'),
+    CHECK ((path IS NULL) = (source IS NULL)),
     PRIMARY KEY (component, number)
 );

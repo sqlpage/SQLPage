@@ -9,8 +9,8 @@
     "format": "biome format --write .",
     "fix": "biome check --fix --unsafe .",
     "presite:test": "npm run site:build",
-    "site:build": "node scripts/site-build.mjs",
-    "site:test": "node --test tests/js/component_documentation.checks.ts",
+    "site:build": "cargo run --locked --example build-site",
+    "site:test": "cargo test --locked --example build-site",
     "site": "npm run build && npm run site:build && cd target/official-site && cargo run --locked --manifest-path ../../Cargo.toml"
   },
   "repository": {

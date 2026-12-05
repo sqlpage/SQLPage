@@ -1,5 +1,16 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Set the page layout, navigation, branding, and footer.
+
+It generates the complete HTML document including the `<head>` section with metadata, title, and stylesheets,
+as well as the navigation bar, main content area, and footer.
+
+If you don't explicitly call the shell component at the top of your SQL file, SQLPage will automatically
+add a default shell component before your first try to display data on the page.
+
+Use the shell component to customize page-wide settings like the page title, navigation menu, theme, fonts,
+and to include custom visual styles (with CSS) or interactive behavior (with JavaScript) that should be loaded on the page.
+
+## Top-level parameters
 
  - **class** (TEXT): class attribute added to the page's html element. It can be used to apply custom styling to the whole page through css.
  - **css** (URL): The URL of a CSS file to load and apply to the page.

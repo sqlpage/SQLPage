@@ -1,5 +1,17 @@
-{{!-- @doc
-## Top level attributes
+{{!--
+Display a sign-in form for a username and password.
+
+Customize the input icons, password reset link, title, logo, and submit button. Add a remember-me checkbox if the application maintains the user's session with a cookie.
+
+Use the destination page to check the submitted credentials with [`authentication`](component.sql?component=authentication) and set a session cookie with [`cookie`](component.sql?component=cookie).
+
+A few things to know :
+- The form uses the POST method to transmit information to the destination page,
+- The user's username and password are entered into fields with the names `username` and `password`,
+- To obtain the values of username and password, you must use the variables `:username` and `:password`,
+- When you set the `remember_me_text` property, the variable `:remember` becomes available after form submission to check if the user checked the "remember me" checkbox.
+
+## Top-level parameters
 
  - **password** (TEXT, required): Label and placeholder for the password field.
  - **username** (TEXT, required): Label and placeholder for the user account identifier text field.

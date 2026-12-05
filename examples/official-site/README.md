@@ -20,7 +20,7 @@ After `npm run build`, run `npm run site:build` to prepare the site under
 `target/official-site/`.
 Run SQLPage from that directory, or run
 `docker compose -f examples/official-site/docker-compose.yml up --build` from
-the repository root.
+the repository root. Demo login sessions survive a server restart and reset when the site is rebuilt.
 
 Add `theme=light` or `theme=dark` to a component reference URL to preview its
 live examples using SQLPage's stock theme. For example, visit
@@ -28,30 +28,34 @@ live examples using SQLPage's stock theme. For example, visit
 
 ## Component reference
 
-Document a component's attributes in a Markdown list at the start of its `sqlpage/templates/<component>.handlebars` file. Use `## Top level attributes` for the first row and `## Row level attributes` for subsequent rows. Omit empty sections.
+Document Handlebars component parameters in the first comment of `sqlpage/templates/<component>.handlebars`. Start with a short summary paragraph, then give the complete overview, followed by `## Top-level parameters` and `## Row-level parameters`. Omit empty sections. For the nine components implemented in Rust, put the overview and parameter list in that component's `README.md` under `reference/components/` using the same structure.
 
 ```handlebars
-{{!-- @doc
-## Top level attributes
+{{!--
+Display source code with syntax highlighting.
+
+The code component renders text as escaped, highlighted source.
+
+## Top-level parameters
 
  - **id** (TEXT)
  - **class** (TEXT)
 
-## Row level attributes
+## Row-level parameters
 
  - **contents** (TEXT, required): A block of source code.
  - **language** (TEXT): Language used for syntax highlighting.
 --}}
 ```
 
-Attributes are optional by default. Add `, required` after the type for a required attribute. For additional paragraphs, leave a blank line and indent the text to align with the bold name. The standard `id` and `class` entries inherit their HTML descriptions. Give them a description when their behavior differs.
+Parameters are optional by default. Add `, required` after the type for a required parameter. The standard `id` and `class` parameters inherit their HTML descriptions. Give them a description when their behavior differs.
 
-Each component has a directory under `reference/components/`. Put its examples there. For components rendered in Rust, `attributes.md` in that directory holds the attribute list. Component overviews and catalog entries live in `sqlpage/migrations/82_reference_catalog.sql`.
+Put each component's examples in its directory under `reference/components/`. Set its icon, category, and the version that introduced it in `sqlpage/migrations/82_reference_catalog.sql`.
 
-Name each example with a zero-padded number and a short, hyphenated title. Keep its number when editing so links such as `#example-2` continue to work. A runnable example's path is also its standalone URL.
+Name each example with a zero-padded number and a short, hyphenated title. Keep its number when editing so links such as `#example-2` remain stable. A runnable example's file path is also its direct URL.
 
-- **[`code/01-display-html-source.sql`](reference/components/code/01-display-html-source.sql)** runs inline and has an **Open demo** link. Start with a block comment containing a title and optional Markdown. The SQL after the comment supplies the copyable source, the preview and the standalone page.
-- **[`shell/01-dark-shell-with-navigation-menus.standalone.sql`](reference/components/shell/01-dark-shell-with-navigation-menus.standalone.sql)** runs only when the reader opens the demo. Use this form when the example controls the page shell or the HTTP response.
+- **[`code/01-display-html-source.sql`](reference/components/code/01-display-html-source.sql)** runs inline. Start with a block comment containing a title and optional Markdown. The SQL after the comment supplies the copyable source, preview, and direct URL.
+- **[`shell/01-dark-shell-with-navigation-menus.standalone.sql`](reference/components/shell/01-dark-shell-with-navigation-menus.standalone.sql)** runs only when its direct URL is opened. Use this form when the example controls the page shell or HTTP response.
 - **[`cookie/01-set-and-read-a-cookie.md`](reference/components/cookie/01-set-and-read-a-cookie.md)** displays a walkthrough. Start with a `# Title` and use fenced code blocks for SQL that needs an application database, changes state, or spans multiple files.
 
 ```sql
@@ -62,7 +66,7 @@ select 'code' as component;
 select 'html' as language, '<h1>Hello</h1>' as contents;
 ```
 
-Run `npm run site:test` to build and check the reference, or `npm run site` to preview it.
+Run `npm run site:test` to build the site, check its search index and published SQL, and run the documentation parser tests. Run `npm run site` to preview the site.
 
 ## Landing page
 
