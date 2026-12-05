@@ -38,7 +38,8 @@ Here are the available configuration options and their default values:
 | `https_certificate_email`                     | contact@<https_domain>                                      | The email address to use when requesting a certificate.                                                                                                                                                                                                |
 | `https_certificate_cache_dir`                 | ./sqlpage/https          | A writeable directory where to cache the certificates, so that SQLPage can serve https traffic immediately when it restarts. The default ignores `web_root` and `configuration_directory`.                                                             |
 | `https_acme_directory_url`                    | https://acme-v02.api.letsencrypt.org/directory              | The URL of the ACME directory to use when requesting a certificate.                                                                                                                                                                                    |
-| `environment`                                 | development                                                 | The environment in which SQLPage is running. Can be either `development` or `production`. Development HTML error reports include SQL source, request parameters, form values or request body, and request headers. Cookie and authorization headers are omitted. Uploaded files are identified by field, name, and size. Production error pages show a support reference you can look up in the server logs. Production also caches SQL files in memory to avoid reloading them from disk. |
+| `development_report_key_sha256`                | none                                                        | Base64-encoded SHA-256 digest of a developer key. In development, requests bearing the matching `X-SQLPage-Report-Key` include Cookie, Authorization and Proxy-Authorization values in the copied report. Set this header only on your own diagnostic requests over HTTPS or loopback. SQLPage consumes the key before executing SQL. See [copying a development report](#copying-a-development-report). |
+| `environment`                                 | development                                                 | The environment in which SQLPage is running. Can be either `development` or `production`. Development HTML error reports include SQL source, request parameters, form values or request body, and request headers. The copy action includes each request header. Credential values are redacted unless the request supplies the configured developer key. Uploaded files are identified by field, name, and size. Production error pages show a support reference you can look up in the server logs. Production also caches SQL files in memory to avoid reloading them from disk. |
 | `cache_stale_duration_ms`                     | 1000 (prod), 0 (dev)                                        | The duration in milliseconds that a file can be cached before its freshness is checked against the filesystem. Defaults to 1000ms (1 second) in production and 0ms in development. |
 | `content_security_policy`                     | `script-src 'self' 'nonce-{NONCE}'`                          | The [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) to set in the HTTP headers. If you get CSP errors in the browser console, you can set this to the empty string to disable CSP. If you want a custom CSP that contains a nonce, include the `'nonce-{NONCE}'` directive in your configuration string and it will be populated with a random value per request.                                                                                                           |
 | `smtp_host`                                  |                                                              | SMTP server host used by the `sqlpage.send_mail` function. Set with `SMTP_HOST` in the environment. |
@@ -188,6 +189,17 @@ DATABASE_URL="postgres://my_user@localhost:5432/my_database?sslmode=verify-ca&ss
 DATABASE_PASSWORD="my_secure_password"
 SQLITE_EXTENSIONS="mod_spatialite crypto define regexp"
 ```
+
+## Copying a development report
+
+To include credential headers on a developer request, generate a random key and configure its digest before starting SQLPage.
+
+```sh
+key=$(openssl rand -hex 32)
+export SQLPAGE_DEVELOPMENT_REPORT_KEY_SHA256=$(printf %s "$key" | openssl dgst -sha256 -binary | openssl base64 -A)
+```
+
+Send `X-SQLPage-Report-Key` with the original key on the request you are debugging. You can also configure a reverse proxy to supply this header on an authenticated developer route. **Copy report** includes the credential values and the original form body, including uploaded files. Binary bodies use base64. Form capture is bounded to twice `max_uploaded_file_size`. Larger form bodies are marked as omitted. Review the report before sharing it.
 
 ## Custom components
 

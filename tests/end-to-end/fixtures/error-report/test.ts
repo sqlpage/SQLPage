@@ -73,3 +73,29 @@ test("a denied clipboard leaves the report in place", async ({ page }) => {
     alert.getByRole("button", { name: "Request and runtime" }),
   ).toHaveAttribute("aria-expanded", "false");
 });
+
+test("selection fallback copies from a component that handles its own click", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  await page.goto("/error-report/tokenizer.sql?filter=sample");
+  const button = page.getByRole("button", { name: "Copy error report" });
+  await button.evaluate((element) => {
+    element.addEventListener("click", (event) => event.stopPropagation());
+  });
+  await button.click();
+  await expect(page.getByRole("status")).toHaveText("Copied");
+  await expect(button).toBeFocused();
+  // Paste into an independent editor to check what the browser actually copied.
+  await page.evaluate(() => {
+    const editor = document.createElement("textarea");
+    document.body.append(editor);
+    editor.focus();
+  });
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(page.getByRole("textbox")).toHaveValue(
+    /GET \/error-report\/tokenizer.sql\?filter=sample/,
+  );
+});

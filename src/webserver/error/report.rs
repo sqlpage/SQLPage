@@ -6,9 +6,12 @@ use super::super::database::{
     sql::dialect::parser_dialect,
 };
 use super::super::http::RequestContext;
+use super::super::http_request_info::DiagnosticForm;
+use actix_web::HttpMessage as _;
 use serde::Serialize;
 use std::fmt::Write as _;
 use std::path::Path;
+use std::rc::Rc;
 
 #[derive(Debug)]
 pub(crate) struct LateHeader(pub String);
@@ -35,7 +38,11 @@ pub(super) struct Report {
     hint: Option<String>,
     sent_sql: Option<String>,
     causes: Vec<String>,
-    fields: Vec<(String, String)>,
+    request: Option<String>,
+    runtime: String,
+    database: String,
+    headers: Vec<(String, String)>,
+    body: Vec<(String, String)>,
     copy_text: String,
 }
 
@@ -104,19 +111,50 @@ impl Report {
                 }
             }
         }
-        if let Some(ctx) = context {
-            report.fields = ctx.request.diagnostic_fields(&ctx.uri);
-        }
-        report.fields.push((
-            "Runtime".into(),
-            format!("SQLPage {}", env!("CARGO_PKG_VERSION")),
-        ));
-        report.fields.push((
-            "Database".into(),
-            format!("{} ({:?} driver)", db.dbms_name, db.kind),
-        ));
+        report.runtime = format!("SQLPage {}", env!("CARGO_PKG_VERSION"));
+        let driver = if db.kind == sqlx::any::AnyKind::Odbc {
+            "ODBC"
+        } else {
+            "native"
+        };
+        report.database = format!("{} ({driver} driver)", db.dbms_name);
         report.copy_text = report.plain_text();
+        if let Some(ctx) = context {
+            report.add_request(ctx);
+        }
         report
+    }
+
+    fn add_request(&mut self, ctx: &RequestContext) {
+        let req = &ctx.http_request;
+        let request = format!("{} {}", req.method(), req.uri());
+        let _ = write!(self.copy_text, "\n\n{request} {:?}", req.version());
+        self.request = Some(request);
+        let mut headers: Vec<_> = req.headers().iter().collect();
+        headers.sort_by_key(|(name, _)| name.as_str());
+        for (name, value) in headers {
+            let sensitive = matches!(
+                name.as_str(),
+                "cookie" | "authorization" | "proxy-authorization"
+            );
+            let value = if sensitive && !ctx.copy_credentials {
+                "[redacted]".into()
+            } else {
+                String::from_utf8_lossy(value.as_bytes())
+            };
+            let _ = write!(self.copy_text, "\n{name}: {value}");
+            if !sensitive {
+                self.headers.push((name.to_string(), value.into_owned()));
+            }
+        }
+        self.body = ctx.request.diagnostic_body();
+        if let Some(form) = req.extensions().get::<Rc<DiagnosticForm>>() {
+            form.append_to_report(&mut self.copy_text);
+        } else {
+            for (label, value) in &self.body {
+                let _ = write!(self.copy_text, "\n\n{label}\n{value}");
+            }
+        }
     }
 
     fn source(
@@ -156,10 +194,11 @@ impl Report {
         if !self.causes.is_empty() {
             let _ = write!(report, "\n\n{}", self.causes.join("\n"));
         }
-        report.push('\n');
-        for (label, value) in &self.fields {
-            let _ = write!(report, "\n{label}: {value}");
-        }
+        let _ = write!(
+            report,
+            "\n\nRuntime: {}\nDatabase: {}",
+            self.runtime, self.database
+        );
         report
     }
 }

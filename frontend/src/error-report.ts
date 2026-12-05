@@ -1,36 +1,55 @@
-// Event delegation also handles errors appended to a streamed or embedded page.
-document.addEventListener("click", async (event) => {
-  const button =
-    event.target instanceof Element &&
-    event.target.closest("button[data-copy-error]");
-  if (!button) return;
-  const card = button.closest("[data-sqlpage-error]");
-  const report = card?.querySelector<HTMLTemplateElement>(
-    "template[data-error-report]",
-  );
-  const status = card?.querySelector("[role=status]");
-  if (!report || !status) return;
-  const text = report.content.textContent ?? "";
+// Some HTTP origins only support copying the current selection. Keep the
+// selected control inside the card so a modal's focus trap doesn't steal it.
+function copySelection(text: string, button: HTMLButtonElement): boolean {
+  const field = document.createElement("textarea");
+  field.className = "visually-hidden";
+  field.readOnly = true;
+  field.value = text;
+  button.after(field);
   try {
-    await navigator.clipboard.writeText(text);
-    status.textContent = "Copied";
+    field.focus({ preventScroll: true });
+    field.select();
+    return document.execCommand("copy");
   } catch {
-    // HTTP development servers may have only the synchronous clipboard API.
-    let copied = false;
-    const onCopy = (e: ClipboardEvent) => {
-      if (!e.clipboardData) return;
-      e.clipboardData.setData("text/plain", text);
-      e.preventDefault();
-      copied = true;
-    };
-    document.addEventListener("copy", onCopy);
+    return false;
+  } finally {
+    field.remove();
+    button.focus({ preventScroll: true });
+  }
+}
+
+async function copyReport(text: string, button: HTMLButtonElement) {
+  if (navigator.clipboard?.writeText) {
     try {
-      document.execCommand("copy");
+      await navigator.clipboard.writeText(text);
+      return true;
     } catch {
-      copied = false;
-    } finally {
-      document.removeEventListener("copy", onCopy);
-      status.textContent = copied ? "Copied" : "Clipboard unavailable";
+      // The document may have selection access only.
     }
   }
-});
+  return copySelection(text, button);
+}
+
+// Capture handles clicks inside components that stop propagation, including
+// cards inserted after initialization by a streaming or embedded SQL page.
+document.addEventListener(
+  "click",
+  async (event) => {
+    const button =
+      event.target instanceof Element &&
+      event.target.closest("[data-copy-error]");
+    if (!(button instanceof HTMLButtonElement)) return;
+    const card = button.closest("[data-sqlpage-error]");
+    const report = card?.querySelector<HTMLTemplateElement>(
+      "template[data-error-report]",
+    );
+    const status = card?.querySelector("[role=status]");
+    if (!report || !status) return;
+    const text = report.content.textContent;
+    status.textContent =
+      text && (await copyReport(text, button))
+        ? "Copied"
+        : "Clipboard unavailable";
+  },
+  { capture: true },
+);

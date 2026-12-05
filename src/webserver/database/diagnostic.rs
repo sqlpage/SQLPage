@@ -148,7 +148,7 @@ pub(crate) fn excerpt(
             }
             SourceLine {
                 number,
-                marked: matches!(location, SqlLocation::Token(p) if p.line == number as u64),
+                marked: matches!(location, SqlLocation::Token(p) | SqlLocation::StatementStart(p) if p.line == number as u64),
                 parts,
             }
         })

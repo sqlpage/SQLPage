@@ -58,7 +58,8 @@ pub enum ResponseFormat {
 #[derive(Clone)]
 pub struct RequestContext {
     pub request: std::rc::Rc<super::http_request_info::RequestInfo>,
-    pub uri: String,
+    pub(crate) http_request: actix_web::HttpRequest,
+    pub(crate) copy_credentials: bool,
     pub reference: Option<tracing_actix_web::RequestId>,
     pub is_embedded: bool,
     pub source_path: PathBuf,
@@ -72,6 +73,7 @@ impl RequestContext {
         req: &ServiceRequest,
         file: &SqlFile,
         execution: &super::http_request_info::ExecutionContext,
+        copy_credentials: bool,
     ) -> Self {
         let request = execution.request.clone();
         let response_format = Accept::parse(req)
@@ -82,7 +84,8 @@ impl RequestContext {
                 .extensions()
                 .get::<tracing_actix_web::RequestId>()
                 .copied(),
-            uri: req.uri().to_string(),
+            http_request: req.request().clone(),
+            copy_credentials,
             is_embedded: request.url_params.contains_key("_sqlpage_embed"),
             source_path: file.source_path.clone(),
             content_security_policy: ContentSecurityPolicy::with_random_nonce(),
@@ -239,6 +242,22 @@ enum ResponseWithWriter<S> {
     },
 }
 
+fn take_report_key(req: &mut ServiceRequest, config: &AppConfig) -> bool {
+    // Consume the operator key before SQLPage exposes request headers to SQL or logging.
+    let key = req.headers_mut().remove("x-sqlpage-report-key").next();
+    if config.environment.is_prod() {
+        return false;
+    }
+    key.zip(config.development_report_key_sha256.as_deref())
+        .is_some_and(|(key, digest)| {
+            use base64::Engine as _;
+            use sha2::{Digest, Sha256};
+            !key.is_empty()
+                && base64::engine::general_purpose::STANDARD.encode(Sha256::digest(key.as_bytes()))
+                    == digest
+        })
+}
+
 async fn render_sql(
     srv_req: &mut ServiceRequest,
     sql_file: Arc<SqlFile>,
@@ -250,6 +269,13 @@ async fn render_sql(
         .clone()
         .into_inner();
 
+    let copy_credentials = take_report_key(srv_req, &app_state.config);
+    if copy_credentials {
+        super::http_request_info::DiagnosticForm::capture(
+            srv_req,
+            app_state.config.max_uploaded_file_size.saturating_mul(2),
+        );
+    }
     let exec_ctx = {
         let content_type = srv_req
             .headers()
@@ -284,7 +310,7 @@ async fn render_sql(
     exec_ctx.request().server_timing.record("parse_req");
 
     let (resp_send, resp_recv) = tokio::sync::oneshot::channel::<HttpResponse>();
-    let request_context = RequestContext::new(srv_req, &sql_file, &exec_ctx);
+    let request_context = RequestContext::new(srv_req, &sql_file, &exec_ctx, copy_credentials);
     let source_path = &request_context.source_path;
     let exec_span = tracing::info_span!(
         "sqlpage.file",
@@ -330,7 +356,15 @@ async fn render_sql(
         },
         exec_span,
     ));
-    resp_recv.await.map_err(ErrorInternalServerError)
+    let mut response = resp_recv.await.map_err(ErrorInternalServerError)?;
+    // A later streamed row can fail after the page sends its response headers.
+    if copy_credentials {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("private, no-store"),
+        );
+    }
+    Ok(response)
 }
 
 fn request_span_route(request: &ServiceRequest) -> Cow<'_, str> {

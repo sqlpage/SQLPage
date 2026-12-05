@@ -107,7 +107,7 @@ async fn test_routing_with_db_fs() {
     store_file_in_db(
         &state,
         "on_db.sql",
-        b"select ''text'' as component, ''Hi from db !'' AS contents;",
+        b"select 'text' as component, 'Hi from db !' AS contents;",
     )
     .await;
 

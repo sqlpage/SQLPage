@@ -90,20 +90,9 @@ pub struct RequestInfo {
 
 impl RequestInfo {
     /// Build the development report lazily, after the response disclosure check.
-    pub(crate) fn diagnostic_fields(&self, uri: &str) -> Vec<(String, String)> {
+    pub(crate) fn diagnostic_body(&self) -> Vec<(String, String)> {
         use base64::Engine as _;
-        let mut fields = vec![("Request".into(), format!("{} {uri}", self.method))];
-        let mut headers: Vec<_> = self.headers.iter().collect();
-        headers.sort_unstable_by_key(|(name, _)| *name);
-        for (name, value) in headers {
-            // Session and transport credentials must retain their browser access protections.
-            if !matches!(
-                name.as_str(),
-                "cookie" | "authorization" | "proxy-authorization"
-            ) {
-                fields.push((name.clone(), value.to_string()));
-            }
-        }
+        let mut fields = Vec::new();
         if !self.post_variables.is_empty() {
             fields.push((
                 "Form data".into(),
@@ -112,8 +101,10 @@ impl RequestInfo {
         }
         if let Some(body) = &self.raw_body {
             match std::str::from_utf8(body) {
-                Ok(text) => fields.push(("Request body".into(), text.into())),
-                Err(_) => fields.push((
+                Ok(text) if !text.contains('\0') => {
+                    fields.push(("Request body".into(), text.into()));
+                }
+                _ => fields.push((
                     "Request body (base64)".into(),
                     base64::engine::general_purpose::STANDARD.encode(body),
                 )),
@@ -130,6 +121,58 @@ impl RequestInfo {
             ));
         }
         fields
+    }
+}
+
+/// Keep the submitted encoding for an operator's report while the normal form
+/// parser enforces upload limits and streams files to disk.
+pub(crate) struct DiagnosticForm(RefCell<Option<Vec<u8>>>);
+
+impl DiagnosticForm {
+    pub(crate) fn capture(req: &mut ServiceRequest, limit: usize) {
+        use futures_util::TryStreamExt as _;
+        let content_type = req
+            .headers()
+            .get(CONTENT_TYPE)
+            .map_or(&[][..], |v| v.as_bytes());
+        if !content_type.starts_with(b"application/x-www-form-urlencoded")
+            && !content_type.starts_with(b"multipart/form-data")
+        {
+            return;
+        }
+        let form = Rc::new(Self(RefCell::new(Some(Vec::new()))));
+        req.extensions_mut().insert(Rc::clone(&form));
+        let stream = req.take_payload().inspect_ok(move |chunk| {
+            let mut capture = form.0.borrow_mut();
+            if let Some(bytes) = capture.as_mut() {
+                if chunk.len() <= limit - bytes.len() {
+                    bytes.extend_from_slice(chunk);
+                } else {
+                    *capture = None;
+                }
+            }
+        });
+        req.set_payload(actix_web::dev::Payload::Stream {
+            payload: Box::pin(stream),
+        });
+    }
+
+    pub(crate) fn append_to_report(&self, report: &mut String) {
+        use base64::Engine as _;
+        report.push_str("\n\n");
+        match self.0.borrow().as_deref() {
+            Some(bytes) => {
+                if let Ok(text) = std::str::from_utf8(bytes)
+                    && !text.contains('\0')
+                {
+                    report.push_str(text);
+                } else {
+                    report.push_str("Request body (base64)\n");
+                    base64::engine::general_purpose::STANDARD.encode_string(bytes, report);
+                }
+            }
+            None => report.push_str("[Request body exceeds the development report capture limit]"),
+        }
     }
 }
 

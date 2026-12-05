@@ -53,19 +53,70 @@ async fn production_html_reports_only_a_support_reference() {
 }
 
 #[actix_web::test]
-async fn development_report_includes_request_data_and_preserves_session_credentials() {
-    let request = crate::common::request_for("/tests/errors/syntax_error.sql?filter=active")
-        .method(actix_web::http::Method::POST)
-        .insert_header(("Cookie", "session=private-cookie-value"))
-        .insert_header(("Authorization", "Bearer private-bearer-value"))
-        .set_form([("department", "example-team")]);
-    let response = crate::common::response_from(request).await.unwrap();
-    let body = crate::common::read_body_string(response).await;
-    assert!(
-        body.contains("example-team") && body.contains("filter"),
-        "{body}"
-    );
-    assert!(!body.contains("private-cookie-value") && !body.contains("private-bearer-value"));
+async fn development_report_copies_credential_headers_only_for_the_operator() {
+    use base64::Engine as _;
+    use sha2::{Digest, Sha256};
+    use sqlpage::app_config::DevOrProd::{Development, Production};
+
+    let key = "test-operator-key";
+    for (environment, supplied_key, full_report) in [
+        (Development, "", false),
+        (Development, "wrong-key", false),
+        (Development, key, true),
+        (Production, key, false),
+    ] {
+        let config = sqlpage::app_config::AppConfig {
+            environment,
+            development_report_key_sha256: Some(
+                base64::engine::general_purpose::STANDARD.encode(Sha256::digest(key)),
+            ),
+            ..test_config()
+        };
+        let request = crate::common::request_for("/tests/errors/syntax_error.sql?filter=active")
+            .method(actix_web::http::Method::POST)
+            .insert_header(("Cookie", "session=private-cookie-value"))
+            .insert_header(("Authorization", "Bearer private-bearer-value"))
+            .insert_header(("Proxy-Authorization", "Basic private-proxy-value"))
+            .insert_header(("X-SQLPage-Report-Key", supplied_key))
+            .append_header(("X-Example", "first"))
+            .append_header(("X-Example", "second"))
+            .set_form([("department", "example-team"), ("encoded", "A B")]);
+        let response =
+            crate::common::send_request(request, make_app_data_from_config(config).await.unwrap())
+                .await
+                .unwrap();
+        if full_report {
+            assert_eq!(
+                response.headers().get("cache-control").unwrap(),
+                "private, no-store"
+            );
+        }
+        let body = crate::common::read_body_string(response).await;
+        assert!(!body.contains("x-sqlpage-report-key") && !body.contains(key));
+        if environment == Development {
+            let (page, copy) = body.split_once("<template data-error-report>").unwrap();
+            assert!(copy.contains("example-team") && copy.contains("filter"));
+            assert_eq!(copy.contains("A+B"), full_report);
+            assert!(copy.contains("x-example: first") && copy.contains("x-example: second"));
+            for value in [
+                "private-cookie-value",
+                "private-bearer-value",
+                "private-proxy-value",
+            ] {
+                assert!(!page.contains(value));
+                assert_eq!(copy.contains(value), full_report);
+            }
+        } else {
+            for value in [
+                "example-team",
+                "private-cookie-value",
+                "private-bearer-value",
+                "private-proxy-value",
+            ] {
+                assert!(!body.contains(value));
+            }
+        }
+    }
 }
 
 /// Regression test for a cache privilege-escalation bug.

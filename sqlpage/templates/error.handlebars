@@ -1,24 +1,24 @@
 {{!--
 Display a page or query error.
 --}}{{#if report}}
-<article class="alert alert-danger d-block bg-body text-body mt-2" role="alert" data-sqlpage-error>
+<article class="card container-narrow my-3 p-3 p-sm-4" role="alert" data-sqlpage-error>
     <div class="d-flex align-items-center gap-2 mb-1">
-        <span class="alert-icon text-danger m-0">{{icon_img 'alert-circle'}}</span>
+        <span class="text-danger">{{icon_img 'alert-circle'}}</span>
         <span class="subheader">{{report.stage}}</span>
         <span class="ms-auto small text-secondary" role="status"></span>
-        <button type="button" class="btn btn-sm btn-icon btn-ghost-secondary" data-copy-error
-                aria-label="Copy error report" title="Copy error report">{{icon_img 'copy'}}</button>
+        <button type="button" class="btn btn-sm btn-action flex-shrink-0 gap-2 px-2" data-copy-error
+                aria-label="Copy error report">{{icon_img 'copy'}} Copy report</button>
     </div>
-    <h2 class="alert-heading h3 fw-semibold text-body text-break">{{report.title}}</h2>
+    <h2 class="h3 mb-3 text-body text-break">{{report.title}}</h2>
     {{#if report.lines}}
     <figure class="card overflow-hidden mb-3">
         <figcaption class="card-header bg-body-tertiary d-flex flex-wrap align-items-center gap-2 py-2 px-3">
-            {{icon_img 'file'}} <strong class="font-monospace text-break">{{report.file}}</strong>
+            <span class="d-flex align-items-center gap-2 text-break">{{icon_img 'file'}} <strong class="font-monospace">{{report.file}}</strong></span>
             <span class="ms-auto small text-secondary">{{report.location}}</span>
         </figcaption>
         <div class="py-2">
         {{#each report.lines}}
-            <div class="d-flex align-items-baseline gap-3 px-3 py-1 {{#if marked}}bg-danger-lt{{/if}}">
+            <div class="d-flex align-items-baseline gap-3 px-3 {{#if marked}}bg-danger-lt{{/if}}">
                 <span class="font-monospace text-secondary small text-end w-2 flex-shrink-0 user-select-none" aria-hidden="true">{{number}}</span>
                 <pre class="bg-transparent text-body text-break m-0 p-0" style="white-space: pre-wrap"><code>{{#each parts}}{{#if marked}}<mark class="text-danger fw-bold text-decoration-underline p-0">{{text}}</mark>{{else}}<span class="{{class}}">{{text}}</span>{{/if}}{{/each}}</code></pre>
             </div>
@@ -26,7 +26,7 @@ Display a page or query error.
         </div>
     </figure>
     {{else}}{{#if report.file}}<p class="small text-secondary text-break">{{report.file}}</p>{{/if}}{{/if}}
-    {{#if report.hint}}<p class="alert-description">{{report.hint}}</p>{{/if}}
+    {{#if report.hint}}<p class="text-secondary">{{report.hint}}</p>{{/if}}
     <div class="accordion accordion-tabs">
         <div class="accordion-item overflow-hidden">
             <h3 class="accordion-header">
@@ -39,15 +39,35 @@ Display a page or query error.
             </h3>
             <div class="accordion-collapse collapse" id="{{details_id}}">
                 <div class="accordion-body border-top bg-body-tertiary px-3 py-3">
-                    <dl class="datagrid mb-0">{{#each report.fields}}
-                        <div class="datagrid-item">
-                            <dt class="datagrid-title">{{this.[0]}}</dt>
-                            <dd class="datagrid-content text-body text-break">{{this.[1]}}</dd>
-                        </div>
-                    {{/each}}</dl>
+                    <dl class="row gy-2 mb-0 align-items-baseline">
+                        {{#if report.request}}
+                        <dt class="col-sm-3 text-secondary fw-normal">Request</dt>
+                        <dd class="col-sm-9 mb-0 text-body font-monospace text-break">{{report.request}}</dd>
+                        {{/if}}
+                        <dt class="col-sm-3 text-secondary fw-normal">Runtime</dt>
+                        <dd class="col-sm-9 mb-0 text-body">{{report.runtime}}</dd>
+                        <dt class="col-sm-3 text-secondary fw-normal">Database</dt>
+                        <dd class="col-sm-9 mb-0 text-body">{{report.database}}</dd>
+                    </dl>
+                    {{#if report.headers}}
+                    <button class="btn btn-link btn-sm px-0 mt-2" type="button" data-bs-toggle="collapse"
+                            data-bs-target="#{{details_id}}-headers" aria-expanded="false" aria-controls="{{details_id}}-headers">Request headers</button>
+                    <div class="collapse" id="{{details_id}}-headers">
+                        <dl class="list-group list-group-flush mb-0">{{#each report.headers}}
+                            <div class="list-group-item px-0 py-2 bg-transparent">
+                                <dt class="small text-secondary font-monospace text-break">{{this.[0]}}</dt>
+                                <dd class="mb-0 font-monospace text-break">{{this.[1]}}</dd>
+                            </div>
+                        {{/each}}</dl>
+                    </div>
+                    {{/if}}
+                    {{#each report.body}}
+                        <div class="border-top mt-2 pt-2"><div class="subheader">{{this.[0]}}</div>
+                            <pre class="m-0 p-0 text-body bg-transparent text-break" style="white-space: pre-wrap">{{this.[1]}}</pre></div>
+                    {{/each}}
                     {{#if report.sent_sql}}
                         <div class="border-top mt-3 pt-3"><div class="subheader">SQL sent to database</div>
-                            <code class="d-block text-body text-break">{{report.sent_sql}}</code></div>
+                            <pre class="m-0 p-0 text-body bg-transparent text-break" style="white-space: pre-wrap"><code>{{report.sent_sql}}</code></pre></div>
                     {{/if}}
                     {{#each report.causes}}<p class="mt-2 mb-0 text-break">{{this}}</p>{{/each}}
                 </div>
