@@ -36,7 +36,7 @@
 - Keyboard users can now Tab to a dismissible alert’s Close button and press Enter or Space to dismiss it. ([#1612](https://github.com/sqlpage/SQLPage/issues/1612))
 - The search field of the `shell` now uses `search_placeholder` as its accessible name, so screen readers announce the customized text instead of the fixed English "Search". ([#1628](https://github.com/sqlpage/SQLPage/issues/1628))
 
-- Modals can set a header `color`, and `visible` opens that dialog once when the page loads. The page address stays unchanged, and closing it does not open it again when later content loads.
+- Modals accept `visible`, which opens that dialog once when the page loads. The page address stays unchanged, and closing it does not open it again when later content loads.
 
 ## v0.48.0 (2026-11-12)
 

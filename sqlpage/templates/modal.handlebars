@@ -11,7 +11,6 @@ Modals are closed by default. Open one from a button or link targeting its ID.
  - **class** (TEXT): Class attribute added to the container in HTML. It can be used to apply custom styling to this item through css.
  - **close** (TEXT): The text to display in the Close button.
  - **close_label** (TEXT): The same as `close`. Use it on databases where `close` is a reserved word, such as SQL Server.
- - **color** (COLOR): Optional Tabler color for the modal header. The header uses that background and the same contrasting foreground as a colored toast, with white mapped to the light foreground. The body and footer stay as they are.
  - **embed** (TEXT): Embed remote content in an iframe.
  - **embed_mode** (TEXT): Use "iframe" to display embedded content within an iframe.
  - **height** (INTEGER): Height of the modal content, in pixels. Overflow content scrolls.
@@ -34,8 +33,8 @@ Modals are closed by default. Open one from a button or link targeting its ID.
     aria-labelledby="{{id}}-title"{{~#if visible}} data-modal-visible{{/if}}>
     <div role="document" class="modal-dialog {{#if small}} modal-sm{{/if}}{{#if large}} modal-lg{{/if}}{{#if scrollable}} modal-dialog-scrollable{{/if}}">
         <div class="modal-content">
-            <div class="modal-header{{~#if color}} bg-{{color}} text-{{#if (eq color 'white')}}light{{else}}{{color}}{{/if}}-fg{{/if}}">
-                <h5 class="modal-title{{~#if color}} text-reset{{/if}}" id="{{id}}-title">{{title}}</h5>
+            <div class="modal-header">
+                <h5 class="modal-title" id="{{id}}-title">{{title}}</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{default (default close_label close) "close"}}"></button>
             </div>
             <div class="modal-body">
