@@ -89,7 +89,7 @@ test("unknown functions show their name and location, including in an included f
   }
 });
 
-test("a computed column error retains the authored statement and native detail", async ({
+test("a computed column error highlights the failing call and keeps the native detail", async ({
   page,
 }) => {
   await page.goto("/error-report/computed.sql");
@@ -98,14 +98,48 @@ test("a computed column error retains the authored statement and native detail",
   ).toBeVisible();
   const alert = page.getByRole("alert");
   await expect(
-    alert.getByRole("heading", { name: /regex_match/ }),
+    alert.getByRole("heading", {
+      name: "Could not compile regular expression",
+    }),
   ).toBeVisible();
-  await expect(alert.getByText("Lines 4–5")).toBeVisible();
+  await expect(alert.getByText("Line 5, column 13")).toBeVisible();
+  await expect(alert.locator("mark")).toHaveText("regex_match");
   await expect(alert.locator("figure")).toContainText(
     "sqlpage.regex_match(pattern, 'test')",
   );
   await alert.getByRole("button", { name: "Technical details" }).click();
   await expect(alert.getByText(/unclosed character class/)).toBeVisible();
+});
+
+test("a failed function argument highlights the inner call before binding", async ({
+  page,
+}) => {
+  const response = await page.goto("/error-report/function-binding.sql");
+  expect(response?.status()).toBe(500);
+  const alert = page.getByRole("alert");
+  await expect(
+    alert.getByRole("heading", {
+      name: 'Unable to parse "nope" as a positive integer',
+    }),
+  ).toBeVisible();
+  await expect(alert.getByText("Line 3, column 17")).toBeVisible();
+  await expect(alert.locator("mark")).toHaveText("random_string");
+});
+
+test("run_sql preserves the failing function's location in the child file", async ({
+  page,
+}) => {
+  const response = await page.goto("/error-report/function-include.sql");
+  expect(response?.status()).toBe(500);
+  const alert = page.getByRole("alert");
+  await expect(
+    alert.getByRole("heading", {
+      name: "Could not compile regular expression",
+    }),
+  ).toBeVisible();
+  await expect(alert.locator("figcaption")).toContainText("computed.sql");
+  await expect(alert.getByText("Line 5, column 13")).toBeVisible();
+  await expect(alert.locator("mark")).toHaveText("regex_match");
 });
 
 test("a denied clipboard leaves the report in place", async ({ page }) => {

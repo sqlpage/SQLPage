@@ -9,7 +9,9 @@ use sqlparser::dialect::Dialect;
 use sqlparser::keywords::Keyword;
 use sqlparser::tokenizer::{Location, Span, Token, Tokenizer, Whitespace};
 
+use super::error_highlighting::NiceDatabaseError;
 use super::sql::{SourceSpan, SqlFile};
+use super::sqlpage_functions::functions::SqlPageFunctionName;
 
 #[derive(Debug, Clone)]
 pub(crate) enum SqlLocation {
@@ -84,6 +86,25 @@ impl SqlSource {
             text: file.source.clone(),
             location,
         }
+    }
+
+    pub(super) fn is_attached_to(error: &anyhow::Error) -> bool {
+        error.is::<CachedFileError>() || error.is::<Self>() || error.is::<NiceDatabaseError>()
+    }
+}
+
+/// Context captured where a `SQLPage` function is evaluated, before the
+/// enclosing statement adds its own context.
+#[derive(Debug)]
+pub(crate) struct FunctionFailure {
+    pub(crate) function: SqlPageFunctionName,
+    pub(crate) message: String,
+    pub(super) name_span: Span,
+}
+
+impl fmt::Display for FunctionFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "In {}", self.function)
     }
 }
 

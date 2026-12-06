@@ -8,8 +8,8 @@ use std::pin::Pin;
 use tracing::Instrument;
 
 use super::csv_import::run_csv_import;
-use super::diagnostic::{CachedFileError, SqlSource};
-use super::error_highlighting::{NiceDatabaseError, display_stmt_db_error};
+use super::diagnostic::{CachedFileError, FunctionFailure, SqlLocation, SqlSource};
+use super::error_highlighting::display_stmt_db_error;
 use super::sql::{
     DatabaseQuery, FileStatement, Query, QueryBody, SourceSpan, SqlFile, StaticSimpleSelect,
 };
@@ -328,10 +328,17 @@ fn with_stmt_position(
     query_position: SourceSpan,
     error: anyhow::Error,
 ) -> anyhow::Error {
-    if error.is::<CachedFileError>() || error.is::<SqlSource>() || error.is::<NiceDatabaseError>() {
+    if SqlSource::is_attached_to(&error) {
         error
     } else {
-        error.context(SqlSource::new(file, query_position.into()))
+        let location = error
+            .downcast_ref::<FunctionFailure>()
+            .filter(|failure| failure.name_span.start.line > 0)
+            .map_or_else(
+                || query_position.into(),
+                |failure| SqlLocation::TokenSpan(failure.name_span),
+            );
+        error.context(SqlSource::new(file, location))
     }
 }
 

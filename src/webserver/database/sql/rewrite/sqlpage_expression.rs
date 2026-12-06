@@ -12,7 +12,7 @@ use sqlparser::ast::{
 
 use crate::webserver::database::diagnostic::SqlLocation;
 use crate::webserver::database::sqlpage_expr::{
-    NoRowInput, SqlPageExpr, StandaloneExpr, VariableRef, VariableSource,
+    FunctionCall, NoRowInput, SqlPageExpr, StandaloneExpr, VariableRef, VariableSource,
 };
 use crate::webserver::database::sqlpage_functions::functions::SqlPageFunctionName;
 use crate::webserver::database::{DbInfo, SupportedDatabase};
@@ -125,14 +125,14 @@ pub(super) fn build_sqlpage_expr<Context: SqlPageExpressionContext>(
                 Ok,
             ),
         SqlExpr::Function(function) => {
-            if let Some(function_name) = recognize_sqlpage_function(&function)? {
+            if let Some(call) = recognize_sqlpage_function(&function)? {
                 let arguments = expression_arguments(&function, false)?
                     .into_iter()
                     .cloned()
                     .map(|argument| build_sqlpage_expr(database, context, argument))
                     .collect::<anyhow::Result<Vec<_>>>()?;
                 Ok(SqlPageExpr::Call {
-                    function: function_name,
+                    call,
                     arguments: arguments.into_boxed_slice(),
                 })
             } else if let Some(kind) = emulated_function(&function) {
@@ -193,7 +193,7 @@ pub(super) fn build_emulated<Input>(
 /// Recognizes and validates an unquoted `sqlpage.<name>` call.
 pub(super) fn recognize_sqlpage_function(
     function: &Function,
-) -> anyhow::Result<Option<SqlPageFunctionName>> {
+) -> anyhow::Result<Option<FunctionCall>> {
     let ObjectName(parts) = &function.name;
     if !is_sqlpage_func(parts) {
         return Ok(None);
@@ -230,9 +230,12 @@ pub(super) fn recognize_sqlpage_function(
             function.name
         );
     }
-    SqlPageFunctionName::from_str(&name.value)
-        .with_context(|| SqlLocation::TokenSpan(name.span))
-        .map(Some)
+    let function = SqlPageFunctionName::from_str(&name.value)
+        .with_context(|| SqlLocation::TokenSpan(name.span))?;
+    Ok(Some(FunctionCall {
+        function,
+        name_span: name.span,
+    }))
 }
 
 pub(super) fn is_sqlpage_func(parts: &[ObjectNamePart]) -> bool {

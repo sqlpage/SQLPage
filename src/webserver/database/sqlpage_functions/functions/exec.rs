@@ -1,6 +1,6 @@
 use std::borrow::Cow;
+use std::io::ErrorKind;
 
-use anyhow::Context;
 use tracing::Instrument;
 
 use crate::diagnostic::Diagnostic;
@@ -28,13 +28,18 @@ pub(super) async fn exec<'a>(
         .output()
         .instrument(exec_span)
         .await
-        .with_context(|| {
-            let mut s = format!("Unable to execute command: {program_name}");
-            for arg in args {
-                s.push(' ');
-                s.push_str(&arg);
-            }
-            s
+        .map_err(|error| {
+            let diagnostic = match error.kind() {
+                ErrorKind::NotFound => Diagnostic::new(format!(
+                    "Missing executable or interpreter for {program_name:?}"
+                ))
+                .hint("Check the executable path and any interpreter path it declares."),
+                ErrorKind::PermissionDenied => Diagnostic::new(format!(
+                    "Permission denied starting command {program_name:?}"
+                )),
+                _ => Diagnostic::new(format!("Could not start command {program_name:?}")),
+            };
+            anyhow::Error::new(error).context(diagnostic)
         })?;
     if !res.status.success() {
         return Err(

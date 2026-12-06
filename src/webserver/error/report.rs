@@ -1,7 +1,9 @@
 //! HTML error fields and the plain-text clipboard report are built from the same facts.
 use super::super::database::{
     DbInfo, SupportedDatabase,
-    diagnostic::{CachedFileError, ParseFailure, SourceLine, SqlLocation, SqlSource, excerpt},
+    diagnostic::{
+        CachedFileError, FunctionFailure, ParseFailure, SourceLine, SqlLocation, SqlSource, excerpt,
+    },
     error_highlighting::NiceDatabaseError,
     sql::dialect::parser_dialect,
 };
@@ -39,15 +41,24 @@ fn from_error_chain(
     let source_label = source.map(ToString::to_string);
     let authored = error.downcast_ref::<Diagnostic>();
     let authored_text = authored.map(ToString::to_string);
+    let function_failure = error.downcast_ref::<FunctionFailure>();
+    let function_context = function_failure.map(ToString::to_string);
+    let function_message = function_failure
+        .filter(|_| authored.is_none())
+        .map(|failure| failure.message.as_str());
     // These contexts already have their own presentation. Keep every other cause
     // verbatim, including multiline dependency messages.
     let mut messages = error.chain().map(ToString::to_string).filter(|text| {
         Some(text) != source_label.as_ref()
             && Some(text) != location.as_ref()
             && Some(text) != authored_text.as_ref()
+            && Some(text) != function_context.as_ref()
+            && Some(text.as_str()) != function_message
     });
     let diagnostic = authored.cloned().unwrap_or_else(|| {
-        Diagnostic::from_text(&messages.next().unwrap_or_default(), "Error details")
+        let message =
+            function_message.map_or_else(|| messages.next().unwrap_or_default(), str::to_owned);
+        Diagnostic::from_text(&message, "Error details")
     });
     let mut causes = Vec::new();
     for cause in messages {
@@ -94,7 +105,9 @@ impl Report {
             "native"
         };
         let mut report = Self {
-            stage: "SQLPage".into(),
+            stage: error
+                .downcast_ref::<FunctionFailure>()
+                .map_or_else(|| "SQLPage".into(), |failure| failure.function.to_string()),
             diagnostic,
             file: context.map(|ctx| ctx.source_path.display().to_string()),
             location: None,

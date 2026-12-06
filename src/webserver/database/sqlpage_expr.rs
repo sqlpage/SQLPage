@@ -8,7 +8,9 @@ use std::borrow::Cow;
 
 use anyhow::Context as _;
 use serde_json::Value;
+use sqlparser::tokenizer::Span;
 
+use super::diagnostic::{FunctionFailure, SqlSource};
 use super::execute_queries::DbConn;
 use super::sqlpage_functions::functions::SqlPageFunctionName;
 use crate::webserver::http_request_info::ExecutionContext;
@@ -23,7 +25,7 @@ pub(crate) enum SqlPageExpr<Input> {
     Variable(VariableRef),
     Input(Input),
     Call {
-        function: SqlPageFunctionName,
+        call: FunctionCall,
         arguments: Box<[Self]>,
     },
     Concat {
@@ -34,6 +36,21 @@ pub(crate) enum SqlPageExpr<Input> {
     JsonObject(Box<[(Self, Self)]>),
     JsonArray(Box<[Self]>),
 }
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FunctionCall {
+    pub(super) function: SqlPageFunctionName,
+    pub(super) name_span: Span,
+}
+
+impl PartialEq for FunctionCall {
+    fn eq(&self, other: &Self) -> bool {
+        // The source location is metadata. It has no effect on evaluation.
+        self.function == other.function
+    }
+}
+
+impl Eq for FunctionCall {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConcatNullBehavior {
@@ -196,10 +213,7 @@ impl<Input> SqlPageExpr<Input> {
             }),
             Self::Variable(variable) => Ok(variable.evaluate(request)),
             Self::Input(input) => inputs.take(input).map(SqlPageValue::into_lifetime),
-            Self::Call {
-                function,
-                arguments,
-            } => {
+            Self::Call { call, arguments } => {
                 let mut values = Vec::with_capacity(arguments.len());
                 for argument in arguments {
                     values.push(
@@ -208,10 +222,21 @@ impl<Input> SqlPageExpr<Input> {
                             .into_function_argument(),
                     );
                 }
-                let result = function
+                let result = call
+                    .function
                     .evaluate(request, db_connection, values)
                     .await
-                    .with_context(|| format!("Error in function call {function}"))?;
+                    .map_err(|error| {
+                        if SqlSource::is_attached_to(&error) {
+                            return error;
+                        }
+                        let context = FunctionFailure {
+                            function: call.function,
+                            message: error.to_string(),
+                            name_span: call.name_span,
+                        };
+                        error.context(context)
+                    })?;
                 Ok(result.map_or(SqlPageValue::Null, SqlPageValue::Text))
             }
             Self::Concat {
@@ -271,11 +296,8 @@ impl<Input> SqlPageExpr<Input> {
 
     pub(crate) fn contains_function(&self, expected: SqlPageFunctionName) -> bool {
         match self {
-            Self::Call {
-                function,
-                arguments,
-            } => {
-                *function == expected
+            Self::Call { call, arguments } => {
+                call.function == expected
                     || arguments
                         .iter()
                         .any(|argument| argument.contains_function(expected))

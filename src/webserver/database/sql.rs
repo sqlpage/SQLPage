@@ -246,7 +246,7 @@ fn expression_to_query(expression: Expr) -> Statement {
 mod tests {
     use super::*;
     use crate::webserver::database::sqlpage_expr::{
-        ConcatNullBehavior, RowInputId, SqlPageExpr, VariableRef, VariableSource,
+        ConcatNullBehavior, FunctionCall, RowInputId, SqlPageExpr, VariableRef, VariableSource,
     };
     use crate::webserver::database::sqlpage_functions::functions::SqlPageFunctionName;
     use sqlparser::dialect::{MsSqlDialect, MySqlDialect, PostgreSqlDialect};
@@ -303,7 +303,10 @@ mod tests {
         arguments: [SqlPageExpr<Input>; N],
     ) -> SqlPageExpr<Input> {
         SqlPageExpr::Call {
-            function,
+            call: FunctionCall {
+                function,
+                name_span: sqlparser::tokenizer::Span::empty(),
+            },
             arguments: Box::new(arguments),
         }
     }

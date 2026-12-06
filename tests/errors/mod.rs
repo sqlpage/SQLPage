@@ -15,6 +15,29 @@ async fn syntax_error_precedes_redirect() {
 }
 
 #[actix_web::test]
+async fn command_start_failure_shows_the_command_and_the_native_cause() {
+    let mut config = test_config();
+    config.allow_exec = true;
+    let response = response_with(
+        "/tests/end-to-end/fixtures/error-report/function-exec.sql",
+        config,
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body = crate::common::read_body_string(response).await;
+    let report = crate::common::copied_error_report(&body).unwrap();
+    assert!(
+        report.starts_with(
+            "Missing executable or interpreter for \"./sqlpage-diagnostic-command-that-does-not-exist\"\n"
+        ),
+        "{report}"
+    );
+    assert!(report.contains("Line 3, column 13"), "{report}");
+    assert!(report.contains(" (os error "), "{report}");
+}
+
+#[actix_web::test]
 async fn production_html_reports_only_a_support_reference() {
     let mut config = test_config();
     config.environment = sqlpage::app_config::DevOrProd::Production;
