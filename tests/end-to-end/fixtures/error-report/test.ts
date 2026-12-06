@@ -23,6 +23,57 @@ test("tokenizer failures show the original position and copy the report", async 
   await expect(alert.getByRole("textbox")).toHaveCount(0);
 });
 
+test("source line numbers stay whole when source text wraps", async ({
+  page,
+}) => {
+  const response = await page.goto("/error-report/line-numbers.sql");
+  expect(response?.status()).toBe(500);
+  const source = page.getByRole("alert").locator("figure");
+  await expect(source.locator("figcaption")).toContainText(
+    "Statement starts on line 11",
+  );
+  const numbers = source.getByText(/^\d+$/);
+
+  for (const width of [1200, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(numbers).toHaveText(["9", "10", "11", "12"]);
+    const numberFragments = await numbers.evaluateAll((elements) =>
+      elements.map((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getClientRects().length;
+      }),
+    );
+    expect(numberFragments).toEqual([1, 1, 1, 1]);
+  }
+  await expect(source.locator("pre").nth(1)).toHaveText("");
+  expect(
+    await source
+      .locator("pre")
+      .first()
+      .evaluate((element) => {
+        const lineHeight = Number.parseFloat(
+          getComputedStyle(element).lineHeight,
+        );
+        return element.getBoundingClientRect().height > lineHeight;
+      }),
+  ).toBe(true);
+  const clipped = await source.evaluate((figure) => {
+    const rightEdge = figure.getBoundingClientRect().right;
+    return Array.from(figure.querySelectorAll("pre")).some((line) => {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      return Array.from(range.getClientRects()).some(
+        (box) => box.right > rightEdge,
+      );
+    });
+  });
+  expect(clipped).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+});
+
 test("late redirects keep preceding content and disclose the request", async ({
   page,
 }) => {

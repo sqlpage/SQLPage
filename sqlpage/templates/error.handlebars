@@ -7,13 +7,19 @@ Display a page or query error.
         <span class="d-flex align-items-center gap-2 text-break">{{icon_img 'file'}} <strong class="font-monospace">{{file}}</strong></span>
         <span class="ms-auto small text-secondary">{{location}}</span>
     </figcaption>
-    <div class="py-2">
-    {{#each lines}}
-        <div class="d-flex align-items-baseline gap-3 px-3 {{#if marked}}bg-danger-lt{{/if}}">
-            <span class="font-monospace text-secondary small text-end w-2 flex-shrink-0 user-select-none" aria-hidden="true">{{number}}</span>
-            <pre class="bg-transparent text-body text-break m-0 p-0" style="white-space: pre-wrap"><code>{{#each parts}}{{#if marked}}<mark class="text-danger fw-bold text-decoration-underline p-0">{{text}}</mark>{{else}}<span class="{{class}}{{#if in_statement}} bg-danger-lt{{/if}}">{{text}}</span>{{/if}}{{/each}}</code></pre>
-        </div>
-    {{/each}}
+    <div class="overflow-auto py-2">
+        <table class="table-auto w-100" role="presentation">
+            <tbody>
+            {{#each lines}}
+                <tr class="align-top {{#if marked}}bg-danger-lt{{/if}}">
+                    <td class="font-monospace text-secondary small text-end text-nowrap user-select-none px-3" aria-hidden="true">{{number}}</td>
+                    <td class="w-100 pe-3">
+                        <pre class="bg-transparent text-body m-0 p-0" style="white-space: pre-wrap"><code style="overflow-wrap: anywhere">{{#each parts}}{{#if marked}}<mark class="text-danger fw-bold text-decoration-underline p-0">{{text}}</mark>{{else}}<span class="{{class}}{{#if in_statement}} bg-danger-lt{{/if}}">{{text}}</span>{{/if}}{{/each}}</code></pre>
+                    </td>
+                </tr>
+            {{/each}}
+            </tbody>
+        </table>
     </div>
 </figure>
 {{/inline}}
