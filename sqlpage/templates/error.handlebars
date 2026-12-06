@@ -32,7 +32,14 @@ Display a page or query error.
     </figure>
     {{else}}{{#if report.file}}<p class="small text-secondary text-break">{{report.file}}</p>{{/if}}{{/if}}
     {{#if report.hint}}<p class="text-secondary">{{report.hint}}</p>{{/if}}
-    {{#if report.help}}<p><a href="{{report.help.url}}">{{report.help.label}}</a></p>{{/if}}
+    {{#if report.help}}
+    <div class="mb-3">
+        <a class="d-inline-flex align-items-center gap-1 py-1 small text-body-secondary text-decoration-underline link-offset-2" href="{{report.help.url}}">
+            <span class="text-break">{{report.help.label}}</span>
+            <span class="d-inline-flex flex-shrink-0" aria-hidden="true">{{icon_img 'arrow-right' 14}}</span>
+        </a>
+    </div>
+    {{/if}}
     <div class="accordion accordion-tabs">
         <div class="accordion-item overflow-hidden">
             <h3 class="accordion-header">
