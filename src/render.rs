@@ -42,9 +42,10 @@
 //! [SQLPage documentation](https://sql-page.com/documentation.sql).
 
 use crate::AppState;
+use crate::diagnostic::Diagnostic;
 use crate::templates::SplitTemplate;
 use crate::webserver::ErrorWithStatus;
-use crate::webserver::error::{ClientError, LateHeader, html_data};
+use crate::webserver::error::{ClientError, html_data};
 use crate::webserver::http::{RequestContext, ResponseFormat};
 use crate::webserver::response_writer::{AsyncResponseWriter, ResponseWriter};
 use actix_web::body::MessageBody;
@@ -514,7 +515,9 @@ impl AnyRenderBodyContext {
     pub async fn handle_error(&mut self, error: &anyhow::Error) -> anyhow::Result<()> {
         // The full error is always logged server-side, regardless of the
         // environment and of which format the client requested.
-        log::error!("SQL error: {error:?}");
+        if !matches!(self.renderer, BodyRenderer::Html(_)) {
+            log::error!("{error:#}");
+        }
         // Reduce the raw error to its client-safe form ONCE, here, before it
         // reaches any format renderer. In production this strips the source
         // path, the SQL statement, the raw database error, and the backtrace.
@@ -844,9 +847,9 @@ impl<W: Write> HtmlRenderContext<W> {
         data: &JsonValue,
     ) -> anyhow::Result<()> {
         if Self::is_shell_component(component_name) {
-            bail!(
-                "There cannot be more than a single shell per page. You are trying to open the {component_name} component, but a shell component is already opened for the current page. You can fix this by removing the extra shell component, or by moving this component to the top of the SQL file, before any other component that displays data."
-            );
+            return Err(Diagnostic::new("There cannot be more than a single shell per page")
+                .hint(format!("Use {component_name} as the first component that displays content, or remove it."))
+                .into());
         }
 
         if component_name == "log" {
@@ -860,7 +863,13 @@ impl<W: Write> HtmlRenderContext<W> {
         match self.open_component_with_data(component_name, &data).await {
             Ok(_) => Ok(()),
             Err(err) => match HeaderComponent::try_from(component_name) {
-                Ok(_) => Err(LateHeader(component_name.into()).into()),
+                Ok(_) => Err(Diagnostic::new(format!(
+                    "The {component_name} component came after page content"
+                ))
+                .hint(format!(
+                    "Move the {component_name} before the first component that displays content."
+                ))
+                .into()),
                 Err(()) => Err(err),
             },
         }

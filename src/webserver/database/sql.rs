@@ -14,7 +14,7 @@
 //! `SQLPage` expressions. This module therefore owns parsing and statement
 //! classification, but not query execution or database-row decoding.
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use async_trait::async_trait;
 use sqlparser::ast::helpers::attached_token::AttachedToken;
@@ -39,12 +39,12 @@ pub(crate) mod dialect;
 mod rewrite;
 mod statement;
 
+#[cfg(test)]
+pub(super) use statement::OutputColumn;
 pub use statement::SqlFile;
 pub(super) use statement::{
     DatabaseQuery, FileStatement, Query, QueryBody, SourceSpan, StaticSimpleSelect, VariableName,
 };
-#[cfg(test)]
-pub(super) use statement::{OutputColumn, SourceLocation};
 
 impl SqlFile {
     #[must_use]
@@ -61,8 +61,12 @@ impl SqlFile {
             source_path.display(),
             dialect
         );
-        let statements = parse_sql(database, dialect.as_ref(), sql)
-            .unwrap_or_else(|error| vec![FileStatement::Error(error.into())]);
+        let statements = parse_sql(database, dialect.as_ref(), sql).unwrap_or_else(|error| {
+            vec![FileStatement::Error {
+                location: error.location.clone(),
+                cause: Arc::new(error.into()),
+            }]
+        });
         Self {
             statements: statements.into_boxed_slice(),
             source_path: source_path.to_path_buf(),
@@ -86,7 +90,7 @@ fn parse_sql(
     database: &DbInfo,
     dialect: &dyn Dialect,
     sql: &str,
-) -> anyhow::Result<Vec<FileStatement>> {
+) -> Result<Vec<FileStatement>, ParseFailure> {
     log::trace!("Parsing {} SQL: {sql}", database.dbms_name);
     let tokens = Tokenizer::new(dialect, sql)
         .tokenize_with_location()
@@ -109,12 +113,26 @@ fn parse_sql(
             },
             location: SqlLocation::StatementStart(start),
         })?;
+        let end = parser.get_current_token().span.end.max(start);
         let mut semicolon = false;
         while parser.consume_token(&SemiColon) {
             semicolon = true;
         }
-        let statement = rewrite_statement(statement, database, semicolon);
-        let failed = matches!(statement, FileStatement::Error(_));
+        let span = SourceSpan {
+            start: start.into(),
+            end: end.into(),
+        };
+        let statement =
+            rewrite_statement(statement, database, semicolon, span).unwrap_or_else(|error| {
+                FileStatement::Error {
+                    location: error
+                        .downcast_ref::<SqlLocation>()
+                        .cloned()
+                        .unwrap_or_else(|| span.into()),
+                    cause: Arc::new(error),
+                }
+            });
+        let failed = matches!(statement, FileStatement::Error { .. });
         statements.push(statement);
         if failed {
             break;
@@ -127,21 +145,23 @@ fn rewrite_statement(
     mut statement: Statement,
     database: &DbInfo,
     semicolon: bool,
-) -> FileStatement {
-    if let Some(statement) = extract_set_variable(&mut statement, database) {
+    span: SourceSpan,
+) -> anyhow::Result<FileStatement> {
+    if let Some(statement) = extract_set_variable(&mut statement, database, span) {
         return statement;
     }
-    if let Some(csv_import) = extract_csv_copy_statement(&mut statement) {
-        return FileStatement::CsvImport(csv_import);
+    if let Some(import) = extract_csv_copy_statement(&mut statement) {
+        return Ok(FileStatement::CsvImport { import, span });
     }
 
-    match rewrite::rewrite_query(statement, database, semicolon) {
-        Ok(query) => FileStatement::Query(query),
-        Err(error) => FileStatement::Error(error.into()),
-    }
+    rewrite::rewrite_query(statement, database, semicolon, span).map(FileStatement::Query)
 }
 
-fn extract_set_variable(statement: &mut Statement, database: &DbInfo) -> Option<FileStatement> {
+fn extract_set_variable(
+    statement: &mut Statement,
+    database: &DbInfo,
+    span: SourceSpan,
+) -> Option<anyhow::Result<FileStatement>> {
     let Statement::Set(Set::SingleAssignment {
         variable: ObjectName(name),
         values,
@@ -164,13 +184,12 @@ fn extract_set_variable(statement: &mut Statement, database: &DbInfo) -> Option<
     let expression = std::mem::replace(value, Expr::value(Value::Null));
     let value_statement = expression_to_query(expression);
     Some(
-        match rewrite::rewrite_query(value_statement, database, false) {
-            Ok(value) => FileStatement::SetVariable {
+        rewrite::rewrite_query(value_statement, database, false, span).map(|value| {
+            FileStatement::SetVariable {
                 target: VariableName(target),
                 value,
-            },
-            Err(error) => FileStatement::Error(error.into()),
-        },
+            }
+        }),
     )
 }
 
@@ -432,7 +451,8 @@ mod tests {
 
     #[test]
     fn row_value_cannot_cross_database_only_parent() {
-        let FileStatement::Error(error) = one("select upper(sqlpage.url_encode(value)) from t")
+        let FileStatement::Error { cause: error, .. } =
+            one("select upper(sqlpage.url_encode(value)) from t")
         else {
             panic!("expected rewrite error");
         };
@@ -540,7 +560,7 @@ mod tests {
 
     #[test]
     fn database_cannot_order_by_computed_column() {
-        let FileStatement::Error(error) =
+        let FileStatement::Error { cause: error, .. } =
             one("select sqlpage.url_encode(value) as encoded from t order by encoded")
         else {
             panic!("expected rewrite error");
@@ -550,7 +570,7 @@ mod tests {
 
     #[test]
     fn database_cannot_order_by_ordinal_with_computed_columns() {
-        let FileStatement::Error(error) =
+        let FileStatement::Error { cause: error, .. } =
             one("select a, sqlpage.url_encode(b) as encoded, c from t order by 3")
         else {
             panic!("expected rewrite error");
@@ -560,7 +580,7 @@ mod tests {
 
     #[test]
     fn database_cannot_group_by_computed_column() {
-        let FileStatement::Error(error) = one(
+        let FileStatement::Error { cause: error, .. } = one(
             "select coalesce(sqlpage.url_encode(name), '') as enc, count(*) from users group by enc",
         ) else {
             panic!("expected rewrite error");
@@ -570,7 +590,7 @@ mod tests {
 
     #[test]
     fn database_cannot_group_by_ordinal_with_computed_columns() {
-        let FileStatement::Error(error) =
+        let FileStatement::Error { cause: error, .. } =
             one("select a, sqlpage.url_encode(b) as encoded from t group by 1")
         else {
             panic!("expected rewrite error");
@@ -580,7 +600,7 @@ mod tests {
 
     #[test]
     fn database_cannot_filter_by_computed_column_in_having() {
-        let FileStatement::Error(error) = one(
+        let FileStatement::Error { cause: error, .. } = one(
             "select sqlpage.url_encode(name) as enc, count(*) from users group by name having enc <> ''",
         ) else {
             panic!("expected rewrite error");
@@ -590,7 +610,7 @@ mod tests {
 
     #[test]
     fn database_cannot_filter_by_computed_column_in_where() {
-        let FileStatement::Error(error) =
+        let FileStatement::Error { cause: error, .. } =
             one("select sqlpage.url_encode(name) as enc from users where enc <> ''")
         else {
             panic!("expected rewrite error");
@@ -600,7 +620,7 @@ mod tests {
 
     #[test]
     fn database_cannot_group_by_computed_column_in_expression() {
-        let FileStatement::Error(error) =
+        let FileStatement::Error { cause: error, .. } =
             one("select sqlpage.url_encode(name) as enc, count(*) from users group by lower(enc)")
         else {
             panic!("expected rewrite error");
@@ -780,7 +800,8 @@ mod tests {
             sql_for(SupportedDatabase::Postgres, "select distinct a from t"),
             "SELECT DISTINCT a FROM t"
         );
-        let FileStatement::Error(err) = one("select distinct sqlpage.url_encode(a) as x from t")
+        let FileStatement::Error { cause: err, .. } =
+            one("select distinct sqlpage.url_encode(a) as x from t")
         else {
             panic!("expected an error");
         };
@@ -793,7 +814,7 @@ mod tests {
              sqlpage.link(sqlpage.path(), json_object('category', category)) as link, \
              category = $category as active from my_table group by category order by category");
         assert!(
-            !matches!(stmt, FileStatement::Error(_)),
+            !matches!(stmt, FileStatement::Error { .. }),
             "the documented facet query must parse"
         );
     }
@@ -1126,7 +1147,7 @@ mod tests {
             "select sqlpage.url_encode(a) ignore nulls from t",
             "select sqlpage.url_encode(a) within group (order by a) from t",
         ] {
-            let FileStatement::Error(error) = one(src) else {
+            let FileStatement::Error { cause: error, .. } = one(src) else {
                 panic!("expected a rewrite error for `{src}`");
             };
             assert!(

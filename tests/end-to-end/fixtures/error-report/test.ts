@@ -64,6 +64,50 @@ test("database errors distinguish authored SQL from the statement sent", async (
   ).toBeVisible();
 });
 
+test("unknown functions show their name and location, including in an included file", async ({
+  page,
+}) => {
+  for (const file of ["unknown", "include"]) {
+    const response = await page.goto(`/error-report/${file}.sql`);
+    expect(response?.status()).toBe(500);
+    const alert = page.getByRole("alert");
+    await expect(
+      alert.getByRole("heading", {
+        name: "Unknown SQLPage function sqlpage.no_such_function",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      alert.getByRole("link", { name: "SQLPage function reference" }),
+    ).toBeVisible();
+    await expect(alert.getByText("Line 3, column 13")).toBeVisible();
+    await expect(alert.locator("mark")).toHaveText("no_such_function");
+    await expect(alert.locator("figcaption")).toContainText("unknown.sql");
+    await expect(alert.locator("figure")).toContainText(
+      "sqlpage.no_such_function()",
+    );
+  }
+});
+
+test("a computed column error retains the authored statement and native detail", async ({
+  page,
+}) => {
+  await page.goto("/error-report/computed.sql");
+  await expect(
+    page.getByText("Before the error", { exact: true }),
+  ).toBeVisible();
+  const alert = page.getByRole("alert");
+  await expect(
+    alert.getByRole("heading", { name: /regex_match/ }),
+  ).toBeVisible();
+  await expect(alert.getByText("Lines 4–5")).toBeVisible();
+  await expect(alert.locator("figure")).toContainText(
+    "sqlpage.regex_match(pattern, 'test')",
+  );
+  await alert.getByRole("button", { name: "Technical details" }).click();
+  await expect(alert.getByText(/unclosed character class/)).toBeVisible();
+});
+
 test("a denied clipboard leaves the report in place", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined });

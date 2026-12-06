@@ -32,7 +32,7 @@ use self::projection_partitioning::{
     PRIVATE_ROW_INPUT_PREFIX, PartitionedProjection, ProjectionPartitioner,
     detect_public_json_columns,
 };
-use super::statement::{DatabaseQuery, OutputColumn, Query, QueryBody, SourceLocation, SourceSpan};
+use super::statement::{DatabaseQuery, OutputColumn, Query, QueryBody, SourceSpan};
 use crate::webserver::database::DbInfo;
 use crate::webserver::database::sqlpage_expr::RowExpr;
 
@@ -42,8 +42,8 @@ pub(super) fn rewrite_query(
     mut statement: SqlStatement,
     database: &DbInfo,
     semicolon: bool,
+    source_span: SourceSpan,
 ) -> anyhow::Result<Query> {
-    let source_span = source_span(&statement);
     if let Some(static_select) = static_simple_select::try_plan(&mut statement, database)? {
         return Ok(Query {
             body: QueryBody::StaticSimpleSelect(static_select),
@@ -137,16 +137,4 @@ fn partition_and_lower_top_level_projection(
     };
     computed_column_validation::reject_references(query, &computed_columns)?;
     Ok(computed_columns)
-}
-
-fn source_span(value: &impl sqlparser::ast::Spanned) -> SourceSpan {
-    let span = value.span();
-    let location = |location: sqlparser::tokenizer::Location| SourceLocation {
-        line: usize::try_from(location.line).unwrap_or(0),
-        column: usize::try_from(location.column).unwrap_or(0),
-    };
-    SourceSpan {
-        start: location(span.start),
-        end: location(span.end),
-    }
 }

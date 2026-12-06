@@ -7,11 +7,14 @@ use std::sync::Arc;
 use serde::Serialize;
 use sqlparser::dialect::Dialect;
 use sqlparser::keywords::Keyword;
-use sqlparser::tokenizer::{Location, Token, Tokenizer, Whitespace};
+use sqlparser::tokenizer::{Location, Span, Token, Tokenizer, Whitespace};
+
+use super::sql::{SourceSpan, SqlFile};
 
 #[derive(Debug, Clone)]
 pub(crate) enum SqlLocation {
     Token(Location),
+    TokenSpan(Span),
     StatementStart(Location),
     Lines(usize, usize),
 }
@@ -19,7 +22,7 @@ pub(crate) enum SqlLocation {
 impl SqlLocation {
     fn lines(&self) -> (usize, usize) {
         match *self {
-            Self::Token(p) | Self::StatementStart(p) => {
+            Self::Token(p) | Self::TokenSpan(Span { start: p, .. }) | Self::StatementStart(p) => {
                 let line = usize::try_from(p.line).unwrap_or(1);
                 (line.saturating_sub(2).max(1), line.saturating_add(1))
             }
@@ -28,10 +31,18 @@ impl SqlLocation {
     }
 }
 
+impl From<SourceSpan> for SqlLocation {
+    fn from(span: SourceSpan) -> Self {
+        Self::Lines(span.start.line, span.end.line)
+    }
+}
+
 impl fmt::Display for SqlLocation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Token(p) => write!(f, "Line {}, column {}", p.line, p.column),
+            Self::Token(p) | Self::TokenSpan(Span { start: p, .. }) => {
+                write!(f, "Line {}, column {}", p.line, p.column)
+            }
             Self::StatementStart(p) => write!(f, "Statement starts on line {}", p.line),
             Self::Lines(start, end) if start == end => write!(f, "Line {start}"),
             Self::Lines(start, end) => write!(f, "Lines {start}–{end}"),
@@ -47,7 +58,7 @@ pub(crate) struct ParseFailure {
 
 impl fmt::Display for ParseFailure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} ({})", self.title, self.location)
+        f.write_str(&self.title)
     }
 }
 
@@ -56,13 +67,40 @@ impl std::error::Error for ParseFailure {}
 #[derive(Debug, Clone)]
 pub(crate) struct CachedFileError {
     pub cause: Arc<anyhow::Error>,
+    pub source: SqlSource,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct SqlSource {
     pub path: PathBuf,
     pub text: Arc<str>,
+    pub location: SqlLocation,
+}
+
+impl SqlSource {
+    pub(super) fn new(file: &SqlFile, location: SqlLocation) -> Self {
+        Self {
+            path: file.source_path.clone(),
+            text: file.source.clone(),
+            location,
+        }
+    }
+}
+
+impl fmt::Display for SqlSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} ({})", self.path.display(), self.location)
+    }
 }
 
 impl fmt::Display for CachedFileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {}", self.path.display(), self.cause)
+        if self.cause.is::<SqlLocation>() {
+            // The cause already supplies the location.
+            self.source.path.display().fmt(f)
+        } else {
+            self.source.fmt(f)
+        }
     }
 }
 
@@ -132,7 +170,11 @@ pub(crate) fn excerpt(
                     )) => "text-secondary",
                     _ => "",
                 };
-                let marked = matches!(location, SqlLocation::Token(p) if *p == point);
+                let marked = match location {
+                    SqlLocation::Token(p) => *p == point,
+                    SqlLocation::TokenSpan(span) => span.start <= point && point < span.end,
+                    _ => false,
+                };
                 if let Some(last) = parts.last_mut()
                     && last.class == class
                     && last.marked == marked
@@ -148,7 +190,7 @@ pub(crate) fn excerpt(
             }
             SourceLine {
                 number,
-                marked: matches!(location, SqlLocation::Token(p) | SqlLocation::StatementStart(p) if p.line == number as u64),
+                marked: matches!(location, SqlLocation::Token(p) | SqlLocation::TokenSpan(Span { start: p, .. }) | SqlLocation::StatementStart(p) if p.line == number as u64),
                 parts,
             }
         })

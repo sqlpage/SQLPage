@@ -1,41 +1,27 @@
 //! HTML error fields and the plain-text clipboard report are built from the same facts.
 use super::super::database::{
     DbInfo, SupportedDatabase,
-    diagnostic::{CachedFileError, ParseFailure, SourceLine, SqlLocation, excerpt},
+    diagnostic::{CachedFileError, ParseFailure, SourceLine, SqlLocation, SqlSource, excerpt},
     error_highlighting::NiceDatabaseError,
     sql::dialect::parser_dialect,
 };
 use super::super::http::RequestContext;
 use super::super::http_request_info::DiagnosticForm;
+use crate::diagnostic::Diagnostic;
 use actix_web::HttpMessage as _;
 use serde::Serialize;
 use std::fmt::Write as _;
 use std::path::Path;
 use std::rc::Rc;
 
-#[derive(Debug)]
-pub(crate) struct LateHeader(pub String);
-
-impl std::fmt::Display for LateHeader {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "The {} component cannot be used after data has already been sent to the client's browser",
-            self.0
-        )
-    }
-}
-
-impl std::error::Error for LateHeader {}
-
-#[derive(Default, Serialize)]
+#[derive(Serialize)]
 pub(super) struct Report {
     stage: String,
-    title: String,
+    #[serde(flatten)]
+    diagnostic: Diagnostic,
     file: Option<String>,
     location: Option<String>,
     lines: Vec<SourceLine>,
-    hint: Option<String>,
     sent_sql: Option<String>,
     causes: Vec<String>,
     request: Option<String>,
@@ -45,46 +31,102 @@ pub(super) struct Report {
     copy_text: String,
 }
 
+fn from_error_chain(
+    error: &anyhow::Error,
+    source: Option<&SqlSource>,
+) -> (Diagnostic, Vec<String>) {
+    let location = error.downcast_ref::<SqlLocation>().map(ToString::to_string);
+    let source_label = source.map(ToString::to_string);
+    let authored = error.downcast_ref::<Diagnostic>();
+    let authored_text = authored.map(ToString::to_string);
+    // These contexts already have their own presentation. Keep every other cause
+    // verbatim, including multiline dependency messages.
+    let mut messages = error.chain().map(ToString::to_string).filter(|text| {
+        Some(text) != source_label.as_ref()
+            && Some(text) != location.as_ref()
+            && Some(text) != authored_text.as_ref()
+    });
+    let diagnostic = authored.cloned().unwrap_or_else(|| {
+        Diagnostic::from_text(&messages.next().unwrap_or_default(), "Error details")
+    });
+    let mut causes = Vec::new();
+    for cause in messages {
+        if cause != diagnostic.title && !causes.contains(&cause) {
+            causes.push(cause);
+        }
+    }
+    (diagnostic, causes)
+}
+
 impl Report {
     pub(super) fn new(
         error: &anyhow::Error,
         db: &DbInfo,
         context: Option<&RequestContext>,
     ) -> Self {
+        let cached = error.downcast_ref::<CachedFileError>();
+        let source = cached
+            .map(|cached| &cached.source)
+            .or_else(|| error.downcast_ref::<SqlSource>());
+        let error = cached.map_or(error, |cached| cached.cause.as_ref());
+        let (diagnostic, causes) = if let Some(parse) = error.downcast_ref::<ParseFailure>() {
+            (
+                Diagnostic::from_text(&parse.title, "Parser message"),
+                Vec::new(),
+            )
+        } else if let Some(problem) = error.downcast_ref::<NiceDatabaseError>() {
+            let message = match &problem.db_err {
+                sqlx::error::Error::Database(native) => {
+                    std::borrow::Cow::Borrowed(native.message())
+                }
+                other => std::borrow::Cow::Owned(other.to_string()),
+            };
+            (
+                Diagnostic::from_text(&message, "Database message"),
+                Vec::new(),
+            )
+        } else {
+            from_error_chain(error, source)
+        };
+        let driver = if db.kind == sqlx::any::AnyKind::Odbc {
+            "ODBC"
+        } else {
+            "native"
+        };
         let mut report = Self {
             stage: "SQLPage".into(),
-            title: error.to_string(),
+            diagnostic,
             file: context.map(|ctx| ctx.source_path.display().to_string()),
-            ..Self::default()
+            location: None,
+            lines: Vec::new(),
+            sent_sql: None,
+            causes,
+            request: None,
+            runtime: format!("SQLPage {}", env!("CARGO_PKG_VERSION")),
+            database: format!("{} ({driver} driver)", db.dbms_name),
+            body: Vec::new(),
+            copy_text: String::new(),
         };
-        if let Some(source) = error
-            .chain()
-            .find_map(|e| e.downcast_ref::<CachedFileError>())
-            && let Some(parse) = source.cause.downcast_ref::<ParseFailure>()
-        {
+        if let Some(source) = source {
+            report.source(&source.path, Some(&source.text), Some(&source.location), db);
+        }
+        if let Some(parse) = error.downcast_ref::<ParseFailure>() {
             report.stage = match parse.location {
                 SqlLocation::Token(_) => "SQLPage tokenizer",
                 _ => "SQLPage parser",
             }
             .into();
-            report.title.clone_from(&parse.title);
-            report.source(&source.path, Some(&source.text), Some(&parse.location), db);
-        } else if let Some(problem) = error
-            .chain()
-            .find_map(|e| e.downcast_ref::<NiceDatabaseError>())
-        {
+        } else if let Some(problem) = error.downcast_ref::<NiceDatabaseError>() {
             report.stage = db.database_type.display_name().into();
-            if let sqlx::error::Error::Database(native) = &problem.db_err {
-                native.message().clone_into(&mut report.title);
-                if let Some(code) = native.code() {
-                    let _ = write!(report.stage, " / {code}");
-                    if db.database_type == SupportedDatabase::Sqlite && code == "1299" {
-                        report.hint =
-                            Some("SQLite requires a non-NULL value for this column.".into());
-                    }
+            if let sqlx::error::Error::Database(native) = &problem.db_err
+                && let Some(code) = native.code()
+            {
+                let _ = write!(report.stage, " / {code}");
+                if db.database_type == SupportedDatabase::Sqlite && code == "1299" {
+                    report.diagnostic = report
+                        .diagnostic
+                        .hint("SQLite requires a non-NULL value for this column.");
                 }
-            } else {
-                report.title = problem.db_err.to_string();
             }
             report.sent_sql = Some(problem.query.clone());
             let location = problem.location();
@@ -94,29 +136,7 @@ impl Report {
                 location.as_ref(),
                 db,
             );
-        } else if let Some(header) = error.downcast_ref::<LateHeader>() {
-            report.stage = "SQLPage component".into();
-            report.title = format!("The {} component came after page content", header.0);
-            report.hint = Some(format!(
-                "Move the {} before the first component that displays content.",
-                header.0
-            ));
-        } else {
-            // Keep contexts which would otherwise be lost, including the native cause.
-            for cause in error.chain().skip(1) {
-                let text = cause.to_string();
-                if !report.title.contains(&text) && !report.causes.contains(&text) {
-                    report.causes.push(text);
-                }
-            }
         }
-        report.runtime = format!("SQLPage {}", env!("CARGO_PKG_VERSION"));
-        let driver = if db.kind == sqlx::any::AnyKind::Odbc {
-            "ODBC"
-        } else {
-            "native"
-        };
-        report.database = format!("{} ({driver} driver)", db.dbms_name);
         report.copy_text = report.plain_text();
         if let Some(ctx) = context {
             report.add_request(ctx);
@@ -168,16 +188,14 @@ impl Report {
     }
 
     fn plain_text(&self) -> String {
-        let mut report = format!("{}\nSource: {}", self.title, self.stage);
+        let mut report = format!("{}\nSource: {}", self.diagnostic.title, self.stage);
         if let Some(file) = &self.file {
             let _ = write!(report, "\nFile: {file}");
             if let Some(location) = &self.location {
                 let _ = write!(report, " ({location})");
             }
         }
-        if let Some(hint) = &self.hint {
-            let _ = write!(report, "\n{hint}");
-        }
+        let _ = self.diagnostic.write_advice(&mut report);
         if !self.lines.is_empty() {
             report.push_str("\n\nSource SQL");
             for line in &self.lines {
@@ -187,6 +205,7 @@ impl Report {
         if let Some(sql) = &self.sent_sql {
             let _ = write!(report, "\n\nSQL sent to database\n{sql}");
         }
+        let _ = self.diagnostic.write_details(&mut report);
         if !self.causes.is_empty() {
             let _ = write!(report, "\n\n{}", self.causes.join("\n"));
         }

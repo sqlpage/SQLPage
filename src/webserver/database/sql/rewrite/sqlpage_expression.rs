@@ -10,6 +10,7 @@ use sqlparser::ast::{
     ValueWithSpan,
 };
 
+use crate::webserver::database::diagnostic::SqlLocation;
 use crate::webserver::database::sqlpage_expr::{
     NoRowInput, SqlPageExpr, StandaloneExpr, VariableRef, VariableSource,
 };
@@ -229,7 +230,9 @@ pub(super) fn recognize_sqlpage_function(
             function.name
         );
     }
-    Ok(Some(SqlPageFunctionName::from_str(&name.value)?))
+    SqlPageFunctionName::from_str(&name.value)
+        .with_context(|| SqlLocation::TokenSpan(name.span))
+        .map(Some)
 }
 
 pub(super) fn is_sqlpage_func(parts: &[ObjectNamePart]) -> bool {

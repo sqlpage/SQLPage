@@ -8,14 +8,14 @@ use std::pin::Pin;
 use tracing::Instrument;
 
 use super::csv_import::run_csv_import;
-use super::error_highlighting::{display_stmt_db_error, display_stmt_error, is_positioned_error};
+use super::diagnostic::{CachedFileError, SqlSource};
+use super::error_highlighting::{NiceDatabaseError, display_stmt_db_error};
 use super::sql::{
     DatabaseQuery, FileStatement, Query, QueryBody, SourceSpan, SqlFile, StaticSimpleSelect,
 };
 use super::sqlpage_expr::{NoInputs, RowInputs};
 use crate::dynamic_component::parse_dynamic_rows;
 use crate::utils::add_value_to_map;
-use crate::webserver::ErrorWithStatus;
 use crate::webserver::http_request_info::ExecutionContext;
 use crate::webserver::single_or_vec::SingleOrVec;
 
@@ -208,24 +208,29 @@ pub fn stream_query_results_with_conn<'a>(
     async_stream::try_stream! {
         for res in &sql_file.statements {
             match res {
-                FileStatement::CsvImport(csv_import) => {
-                    let connection = take_connection(&request.app_state.db, db_connection, request).await?;
-                    log::debug!("Executing CSV import: {csv_import:?}");
-                    run_csv_import(connection, csv_import, request).await.with_context(|| format!("Failed to import the CSV file {:?} into the table {:?}", csv_import.uploaded_file, csv_import.table_name))?;
+                FileStatement::CsvImport { import, span } => {
+                    let connection = take_connection(&request.app_state.db, db_connection, request)
+                        .await
+                        .map_err(|error| with_stmt_position(sql_file, *span, error))?;
+                    log::debug!("Executing CSV import: {import:?}");
+                    run_csv_import(connection, import, request)
+                        .await
+                        .with_context(|| format!("Failed to import the CSV file {:?} into the table {:?}", import.uploaded_file, import.table_name))
+                        .map_err(|error| with_stmt_position(sql_file, *span, error))?;
                 },
                 FileStatement::Query(statement) => match &statement.body {
                   QueryBody::StaticSimpleSelect(query) => {
                     let row = execute_static_simple_select(query, request, db_connection)
                         .await
-                        .map_err(|error| with_stmt_position(source_file, statement.source_span, error))?;
+                        .map_err(|error| with_stmt_position(sql_file, statement.source_span, error))?;
                     for item in parse_dynamic_rows(DbItem::Row(row)) {
-                        yield item;
+                        yield at_statement(item, sql_file, statement.source_span);
                     }
                   }
                   QueryBody::Database(stmt) => {
                     let query = bind_query(stmt, request, db_connection)
                         .await
-                        .map_err(|error| with_stmt_position(source_file, statement.source_span, error))?;
+                        .map_err(|error| with_stmt_position(sql_file, statement.source_span, error))?;
                     request.server_timing.record("bind_params");
                     log::trace!("Executing query {:?}", query.sql);
                     let (query_span, mut query_metrics) = create_query_metrics(request, source_file, statement.source_span, &query);
@@ -234,7 +239,9 @@ pub fn stream_query_results_with_conn<'a>(
                     let buffer_rows = stmt.must_buffer_rows();
                     let mut deferred_query_results = Vec::new();
                     {
-                        let connection = take_connection(&request.app_state.db, db_connection, request).await?;
+                        let connection = take_connection(&request.app_state.db, db_connection, request)
+                            .await
+                            .map_err(|error| with_stmt_position(sql_file, statement.source_span, error))?;
                         let mut stream = connection.fetch_many(query);
                         loop {
                         let Some(result) = next_query_event(
@@ -260,7 +267,7 @@ pub fn stream_query_results_with_conn<'a>(
                                 break;
                             }
                             for db_item in parse_dynamic_rows(query_result.into_db_item()) {
-                                yield db_item;
+                                yield at_statement(db_item, sql_file, statement.source_span);
                             }
                         }
                         }
@@ -281,14 +288,14 @@ pub fn stream_query_results_with_conn<'a>(
                                 break;
                             }
                             for db_item in parse_dynamic_rows(query_result.into_db_item()) {
-                                yield db_item;
+                                yield at_statement(db_item, sql_file, statement.source_span);
                             }
                         }
                     }
                     if let Some(error) = error {
                         let connection = take_connection(&request.app_state.db, db_connection, request).await?;
                         let error = record_error_and_rollback(connection, &query_metrics, returned_rows, error).await;
-                        yield DbItem::Error(error);
+                        yield DbItem::Error(with_stmt_position(sql_file, statement.source_span, error));
                     } else {
                         query_metrics.record_success(returned_rows);
                     }
@@ -297,31 +304,34 @@ pub fn stream_query_results_with_conn<'a>(
                 FileStatement::SetVariable { target, value} => {
                     execute_set_variable_query(db_connection, request, target, value, sql_file).await
                     .with_context(|| format!("Failed to set variable {}", target.0))
-                    .map_err(|error| with_stmt_position(source_file, value.source_span, error))?;
+                    .map_err(|error| with_stmt_position(sql_file, value.source_span, error))?;
                 },
-                FileStatement::Error(cause) => yield DbItem::Error(anyhow::Error::new(super::diagnostic::CachedFileError {
-                    cause: cause.clone(), path: source_file.clone(), text: sql_file.source.clone(),
-                })),
+                FileStatement::Error { cause, location } => yield DbItem::Error(CachedFileError {
+                    cause: cause.clone(),
+                    source: SqlSource::new(sql_file, location.clone()),
+                }.into()),
             }
         }
     }
     .map(|res| res.unwrap_or_else(DbItem::Error))
 }
 
+fn at_statement(item: DbItem, file: &SqlFile, span: SourceSpan) -> DbItem {
+    match item {
+        DbItem::Error(error) => DbItem::Error(with_stmt_position(file, span, error)),
+        item => item,
+    }
+}
+
 fn with_stmt_position(
-    source_file: &Path,
+    file: &SqlFile,
     query_position: SourceSpan,
     error: anyhow::Error,
 ) -> anyhow::Error {
-    if error.downcast_ref::<ErrorWithStatus>().is_some()
-        || error
-            .downcast_ref::<super::diagnostic::CachedFileError>()
-            .is_some()
-        || is_positioned_error(&error)
-    {
+    if error.is::<CachedFileError>() || error.is::<SqlSource>() || error.is::<NiceDatabaseError>() {
         error
     } else {
-        display_stmt_error(source_file, query_position, error)
+        error.context(SqlSource::new(file, query_position.into()))
     }
 }
 

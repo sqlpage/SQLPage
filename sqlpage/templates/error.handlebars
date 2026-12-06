@@ -32,13 +32,14 @@ Display a page or query error.
     </figure>
     {{else}}{{#if report.file}}<p class="small text-secondary text-break">{{report.file}}</p>{{/if}}{{/if}}
     {{#if report.hint}}<p class="text-secondary">{{report.hint}}</p>{{/if}}
+    {{#if report.help}}<p><a href="{{report.help.url}}">{{report.help.label}}</a></p>{{/if}}
     <div class="accordion accordion-tabs">
         <div class="accordion-item overflow-hidden">
             <h3 class="accordion-header">
                 <button type="button" class="accordion-button collapsed py-2 px-3" data-bs-toggle="collapse"
                         data-bs-target="#{{details_id}}" aria-expanded="false" aria-controls="{{details_id}}">
                     <span class="accordion-button-icon">{{icon_img 'terminal-2'}}</span>
-                    {{#if report.sent_sql}}SQL, request and runtime{{else}}{{#if report.causes}}Technical details{{else}}Request and runtime{{/if}}{{/if}}
+                    {{#if report.sent_sql}}SQL, request and runtime{{else}}{{#if (or report.causes report.details)}}Technical details{{else}}Request and runtime{{/if}}{{/if}}
                     <span class="accordion-button-toggle">{{icon_img 'chevron-down'}}</span>
                 </button>
             </h3>
@@ -62,7 +63,13 @@ Display a page or query error.
                         <div class="border-top mt-3 pt-3"><div class="subheader">SQL sent to database</div>
                             <pre class="m-0 p-0 text-body bg-transparent text-break" style="white-space: pre-wrap"><code>{{report.sent_sql}}</code></pre></div>
                     {{/if}}
-                    {{#each report.causes}}<p class="mt-2 mb-0 text-break">{{this}}</p>{{/each}}
+                    {{#each report.details}}
+                        <div class="border-top mt-3 pt-3"><div class="subheader">{{label}}</div>
+                            <pre class="m-0 p-0 text-body bg-transparent text-break" style="white-space: pre-wrap">{{text}}</pre></div>
+                    {{/each}}
+                    {{#each report.causes}}
+                        <pre class="mt-2 mb-0 p-0 text-body bg-transparent text-break" style="white-space: pre-wrap">{{this}}</pre>
+                    {{/each}}
                 </div>
             </div>
         </div>

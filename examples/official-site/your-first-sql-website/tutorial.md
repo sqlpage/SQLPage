@@ -30,7 +30,7 @@ In this case, we use the [`list` component](/component.sql?component=list) to di
 The second line defines the data that will populate the component.
 All the components you can use and their properties are documented in [SQLPage's online documentation](/components.sql).
 
-If a SQL file fails, the development error page shows the diagnostic and the available source location. **Copy report** puts the SQL, request headers and database details on your clipboard. The button shows **Copied** when it succeeds. If clipboard access is unavailable, **Save report** downloads the same text. Developers can include credential headers on their own requests using the `development_report_key_sha256` setting. On a production site, visitors see a support reference you can search for in the server logs.
+If a SQL file fails, the development error page shows the error and the available source location. An unknown SQLPage function points to its name in the file and links to the function reference. When only the failing statement is known, the report shows its line range. **Copy report** puts the SQL, request headers and database details on your clipboard. The button shows **Copied** when it succeeds. If clipboard access is unavailable, **Save report** downloads the same text. Developers can include credential headers on their own requests using the `development_report_key_sha256` setting. On a production site, visitors see a support reference you can search for in the server logs.
 
 ## Your database schema
 

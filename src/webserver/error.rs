@@ -2,8 +2,8 @@
 //! HTML reports add source and request data only in development.
 
 mod report;
+use super::database::diagnostic::{CachedFileError, SqlSource};
 use super::http::{RequestContext, ResponseFormat};
-pub(crate) use report::LateHeader;
 use std::path::PathBuf;
 
 use crate::AppState;
@@ -65,7 +65,11 @@ impl ClientError {
             }
         } else {
             Self {
-                message: error.to_string(),
+                message: if error.is::<SqlSource>() || error.is::<CachedFileError>() {
+                    format!("{error:#}")
+                } else {
+                    error.to_string()
+                },
                 backtrace: get_backtrace_as_strings(error),
                 query_number,
                 note: Some(DEV_ERROR_NOTE),
@@ -120,6 +124,7 @@ pub(crate) fn html_data(
         data["reference"] = json!(reference);
         data["partial"] = json!(partial);
     } else {
+        log::error!("{error:#}");
         data["report"] = json!(report::Report::new(error, &state.db.info, context));
         data["embedded"] = json!(context.is_some_and(|ctx| ctx.is_embedded));
         data["details_id"] = json!(format!("sqlpage-error-{:016x}", rand::random::<u64>()));
@@ -206,6 +211,7 @@ fn error_response(
     if let Some(ctx) = context
         && ctx.response_format != ResponseFormat::Html
     {
+        log::error!("{e:#}");
         let client = ClientError::new(e, state.config.environment, None);
         let row = json!({"error": client.message()});
         return match ctx.response_format {
@@ -248,14 +254,12 @@ pub(super) fn send_anyhow_error(
     state: &AppState,
     context: &RequestContext,
 ) {
-    log::error!("An error occurred before starting to send the response body: {e:#}");
     resp_send
         .send(error_response(e, state, Some(context)))
         .unwrap_or_else(|_| log::error!("could not send headers"));
 }
 
 pub(super) fn anyhow_err_to_actix(e: anyhow::Error, state: &AppState) -> actix_web::Error {
-    log::error!("{e:#}");
     let resp = anyhow_err_to_actix_resp(&e, state);
     actix_web::error::InternalError::from_response(e, resp).into()
 }

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use super::super::csv_import::CsvImport;
+use super::super::diagnostic::SqlLocation;
 use super::super::sqlpage_expr::{RowExpr, StandaloneExpr};
 use super::super::sqlpage_functions::functions::SqlPageFunctionName;
 
@@ -18,9 +19,18 @@ pub struct SqlFile {
 #[derive(Debug)]
 pub(in crate::webserver::database) enum FileStatement {
     Query(Query),
-    SetVariable { target: VariableName, value: Query },
-    CsvImport(CsvImport),
-    Error(std::sync::Arc<anyhow::Error>),
+    SetVariable {
+        target: VariableName,
+        value: Query,
+    },
+    CsvImport {
+        import: CsvImport,
+        span: SourceSpan,
+    },
+    Error {
+        cause: std::sync::Arc<anyhow::Error>,
+        location: SqlLocation,
+    },
 }
 
 /// A query and its original source location.
@@ -92,4 +102,13 @@ pub(in crate::webserver::database) struct SourceSpan {
 pub(in crate::webserver::database) struct SourceLocation {
     pub line: usize,
     pub column: usize,
+}
+
+impl From<sqlparser::tokenizer::Location> for SourceLocation {
+    fn from(location: sqlparser::tokenizer::Location) -> Self {
+        Self {
+            line: usize::try_from(location.line).unwrap_or(usize::MAX),
+            column: usize::try_from(location.column).unwrap_or(usize::MAX),
+        }
+    }
 }
