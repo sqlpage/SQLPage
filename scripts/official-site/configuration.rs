@@ -93,3 +93,6 @@ fn format_type(schema: &Value, kind: &Value) -> Result<String> {
         _ => kind.to_owned(),
     })
 }
+
+#[cfg(test)]
+mod tests;

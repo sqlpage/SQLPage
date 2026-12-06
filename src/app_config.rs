@@ -355,7 +355,8 @@ pub struct AppConfig {
 
     /// Path prefixes that require OIDC authentication, relative to `site_prefix`.
     /// For example, use `["/admin", "/users/settings"]` to require login for both prefixes.
-    /// Public prefixes take precedence over protected prefixes.
+    /// Begin each prefix with `/`. The server normalizes decoded dot segments and repeated separators
+    /// and recognizes ASCII case aliases on case-insensitive storage. Public prefixes take precedence.
     /// Use a space-separated list for environment variables.
     #[serde(default = "default_oidc_protected_paths")]
     pub oidc_protected_paths: Vec<String>,
