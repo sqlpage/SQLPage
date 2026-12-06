@@ -3,6 +3,7 @@ import { expect, test } from "../../fixture.ts";
 test("opens a modal once on load", async ({ page }) => {
   const modal = page.locator("#notice");
   await expect(modal).toBeVisible();
+  await expect(page).toHaveURL(/\/modal-visible\/$/);
   await expect(modal.getByText("It works !")).toBeVisible();
   await expect(modal.locator(".modal-body")).toHaveAttribute(
     "class",
@@ -24,6 +25,7 @@ test("opens a modal once on load", async ({ page }) => {
     document.dispatchEvent(new CustomEvent("fragment-loaded"));
   });
   await expect(modal).toBeHidden();
+  await expect(page).toHaveURL(/\/modal-visible\/$/);
 });
 
 test("header close button dismisses a modal opened on load", async ({
