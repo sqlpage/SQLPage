@@ -2,14 +2,16 @@
 use super::super::database::{
     DbInfo, SupportedDatabase,
     diagnostic::{
-        CachedFileError, FunctionFailure, ParseFailure, SourceLine, SqlLocation, SqlSource, excerpt,
+        CachedFileError, FunctionFailure, ParseFailure, SourceLine, SqlLocation, SqlSource,
+        excerpt, full_source,
     },
-    error_highlighting::NiceDatabaseError,
+    error_highlighting::{DriverQueryPosition, NiceDatabaseError},
     sql::dialect::parser_dialect,
 };
 use super::super::http::RequestContext;
 use super::super::http_request_info::DiagnosticForm;
 use crate::diagnostic::Diagnostic;
+use crate::templates::TemplateFailure;
 use actix_web::HttpMessage as _;
 use serde::Serialize;
 use std::fmt::Write as _;
@@ -24,7 +26,11 @@ pub(super) struct Report {
     file: Option<String>,
     location: Option<String>,
     lines: Vec<SourceLine>,
+    source_heading: &'static str,
+    caller: Option<SourceExcerpt>,
     sent_sql: Option<String>,
+    sent_source: Option<SourceExcerpt>,
+    internal_sql: Option<SourceExcerpt>,
     causes: Vec<String>,
     request: Option<String>,
     runtime: String,
@@ -33,9 +39,26 @@ pub(super) struct Report {
     copy_text: String,
 }
 
+#[derive(Serialize)]
+struct SourceExcerpt {
+    file: String,
+    location: String,
+    lines: Vec<SourceLine>,
+}
+
+impl SourceExcerpt {
+    fn write_to(&self, out: &mut String) {
+        let _ = write!(out, "\n\n{} ({})", self.file, self.location);
+        for line in &self.lines {
+            let _ = write!(out, "\n{}", line.text());
+        }
+    }
+}
+
 fn from_error_chain(
     error: &anyhow::Error,
     source: Option<&SqlSource>,
+    primary: Option<Diagnostic>,
 ) -> (Diagnostic, Vec<String>) {
     let location = error.downcast_ref::<SqlLocation>().map(ToString::to_string);
     let source_label = source.map(ToString::to_string);
@@ -46,18 +69,32 @@ fn from_error_chain(
     let function_message = function_failure
         .filter(|_| authored.is_none())
         .map(|failure| failure.message.as_str());
+    let template = error.downcast_ref::<TemplateFailure>();
+    let template_context = template.map(ToString::to_string);
     // These contexts already have their own presentation. Keep every other cause
     // verbatim, including multiline dependency messages.
-    let mut messages = error.chain().map(ToString::to_string).filter(|text| {
-        Some(text) != source_label.as_ref()
-            && Some(text) != location.as_ref()
-            && Some(text) != authored_text.as_ref()
-            && Some(text) != function_context.as_ref()
-            && Some(text.as_str()) != function_message
-    });
-    let diagnostic = authored.cloned().unwrap_or_else(|| {
-        let message =
-            function_message.map_or_else(|| messages.next().unwrap_or_default(), str::to_owned);
+    let mut messages = error
+        .chain()
+        .filter(|cause| {
+            !cause.is::<NiceDatabaseError>()
+                && (template.is_none()
+                    || !(cause.is::<handlebars::TemplateError>()
+                        || cause.is::<handlebars::RenderError>()))
+        })
+        .map(ToString::to_string)
+        .filter(|text| {
+            Some(text) != source_label.as_ref()
+                && Some(text) != location.as_ref()
+                && Some(text) != authored_text.as_ref()
+                && Some(text) != function_context.as_ref()
+                && Some(text) != template_context.as_ref()
+                && Some(text.as_str()) != function_message
+        });
+    let diagnostic = primary.or_else(|| authored.cloned()).unwrap_or_else(|| {
+        let message = template
+            .map(|failure| failure.message.as_str())
+            .or(function_message)
+            .map_or_else(|| messages.next().unwrap_or_default(), str::to_owned);
         Diagnostic::from_text(&message, "Error details")
     });
     let mut causes = Vec::new();
@@ -92,12 +129,13 @@ impl Report {
                 }
                 other => std::borrow::Cow::Owned(other.to_string()),
             };
-            (
-                Diagnostic::from_text(&message, "Database message"),
-                Vec::new(),
+            from_error_chain(
+                error,
+                source,
+                Some(Diagnostic::from_text(&message, "Database message")),
             )
         } else {
-            from_error_chain(error, source)
+            from_error_chain(error, source, None)
         };
         let driver = if db.kind == sqlx::any::AnyKind::Odbc {
             "ODBC"
@@ -112,7 +150,11 @@ impl Report {
             file: context.map(|ctx| ctx.source_path.display().to_string()),
             location: None,
             lines: Vec::new(),
+            source_heading: "Source SQL",
+            caller: None,
             sent_sql: None,
+            sent_source: None,
+            internal_sql: None,
             causes,
             request: None,
             runtime: format!("SQLPage {}", env!("CARGO_PKG_VERSION")),
@@ -120,7 +162,9 @@ impl Report {
             body: Vec::new(),
             copy_text: String::new(),
         };
-        if let Some(source) = source {
+        if let Some(template) = error.downcast_ref::<TemplateFailure>() {
+            report.add_template(template, source, db);
+        } else if let Some(source) = source {
             report.source(&source.path, Some(&source.text), Some(&source.location), db);
         }
         if let Some(parse) = error.downcast_ref::<ParseFailure>() {
@@ -130,31 +174,90 @@ impl Report {
             }
             .into();
         } else if let Some(problem) = error.downcast_ref::<NiceDatabaseError>() {
-            report.stage = db.database_type.display_name().into();
-            if let sqlx::error::Error::Database(native) = &problem.db_err
-                && let Some(code) = native.code()
-            {
-                let _ = write!(report.stage, " / {code}");
-                if db.database_type == SupportedDatabase::Sqlite && code == "1299" {
-                    report.diagnostic = report
-                        .diagnostic
-                        .hint("SQLite requires a non-NULL value for this column.");
-                }
+            if source.is_none() {
+                let location = problem.location();
+                report.source(
+                    &problem.source_file,
+                    problem.source.as_deref(),
+                    location.as_ref(),
+                    db,
+                );
             }
-            report.sent_sql = Some(problem.query.clone());
-            let location = problem.location();
-            report.source(
-                &problem.source_file,
-                problem.source.as_deref(),
-                location.as_ref(),
-                db,
-            );
+            report.add_database_query(problem, db);
         }
         report.copy_text = report.plain_text();
         if let Some(ctx) = context {
             report.add_request(ctx);
         }
         report
+    }
+
+    fn add_template(
+        &mut self,
+        template: &TemplateFailure,
+        source: Option<&SqlSource>,
+        db: &DbInfo,
+    ) {
+        self.stage = "Handlebars".into();
+        self.source_heading = "Source template";
+        self.file = Some(template.path.display().to_string());
+        if let Some((line, column)) = template.position {
+            let location = SqlLocation::Token(sqlparser::tokenizer::Location::new(
+                line as u64,
+                column as u64,
+            ));
+            self.location = Some(location.to_string());
+            self.lines = excerpt(&template.source, None, &location);
+        }
+        if let Some(source) = source {
+            let dialect = parser_dialect(db.database_type);
+            self.caller = Some(SourceExcerpt {
+                file: source.path.display().to_string(),
+                location: source.location.to_string(),
+                lines: excerpt(&source.text, Some(dialect.as_ref()), &source.location),
+            });
+        }
+    }
+
+    fn add_database_query(&mut self, problem: &NiceDatabaseError, db: &DbInfo) {
+        self.stage = db.database_type.display_name().into();
+        if let sqlx::error::Error::Database(native) = &problem.db_err {
+            if let Some(code) = native.code() {
+                let _ = write!(self.stage, " / {code}");
+                if db.database_type == SupportedDatabase::Sqlite && code == "1299" {
+                    self.diagnostic.hint =
+                        Some("SQLite requires a non-NULL value for this column.".into());
+                }
+            }
+            if let Some(context) = native
+                .try_downcast_ref::<sqlx::postgres::PgDatabaseError>()
+                .and_then(sqlx::postgres::PgDatabaseError::r#where)
+            {
+                self.diagnostic = self
+                    .diagnostic
+                    .clone()
+                    .detail("PostgreSQL context", context);
+            }
+        }
+        self.sent_sql = Some(problem.query.clone());
+        let dialect = parser_dialect(db.database_type);
+        match problem.driver_position() {
+            Some(DriverQueryPosition::Sent(location)) => {
+                self.sent_source = Some(SourceExcerpt {
+                    file: "SQL sent to database".into(),
+                    location: location.to_string(),
+                    lines: full_source(&problem.query, dialect.as_ref(), &location),
+                });
+            }
+            Some(DriverQueryPosition::Internal { query, location }) => {
+                self.internal_sql = Some(SourceExcerpt {
+                    file: "SQL generated inside PostgreSQL".into(),
+                    location: location.to_string(),
+                    lines: full_source(query, dialect.as_ref(), &location),
+                });
+            }
+            None => {}
+        }
     }
 
     fn add_request(&mut self, ctx: &RequestContext) {
@@ -196,7 +299,8 @@ impl Report {
         self.file = Some(path.display().to_string());
         self.location = location.map(ToString::to_string);
         if let Some((text, location)) = text.zip(location) {
-            self.lines = excerpt(text, parser_dialect(db.database_type).as_ref(), location);
+            let dialect = parser_dialect(db.database_type);
+            self.lines = excerpt(text, Some(dialect.as_ref()), location);
         }
     }
 
@@ -210,13 +314,22 @@ impl Report {
         }
         let _ = self.diagnostic.write_advice(&mut report);
         if !self.lines.is_empty() {
-            report.push_str("\n\nSource SQL");
+            let _ = write!(report, "\n\n{}", self.source_heading);
             for line in &self.lines {
                 let _ = write!(report, "\n{}", line.text());
             }
         }
-        if let Some(sql) = &self.sent_sql {
+        if let Some(caller) = &self.caller {
+            report.push_str("\n\nSQL that rendered this component");
+            caller.write_to(&mut report);
+        }
+        if let Some(frame) = &self.sent_source {
+            frame.write_to(&mut report);
+        } else if let Some(sql) = &self.sent_sql {
             let _ = write!(report, "\n\nSQL sent to database\n{sql}");
+        }
+        if let Some(frame) = &self.internal_sql {
+            frame.write_to(&mut report);
         }
         let _ = self.diagnostic.write_details(&mut report);
         if !self.causes.is_empty() {

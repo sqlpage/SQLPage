@@ -92,14 +92,14 @@ pub(in crate::webserver::database) struct VariableName(pub String);
 
 /// A location in the SQL source.
 #[derive(Debug, PartialEq, Clone, Copy)]
-pub(in crate::webserver::database) struct SourceSpan {
+pub(crate) struct SourceSpan {
     pub start: SourceLocation,
     pub end: SourceLocation,
 }
 
 /// A line and column in the SQL source.
 #[derive(Debug, PartialEq, Clone, Copy)]
-pub(in crate::webserver::database) struct SourceLocation {
+pub(crate) struct SourceLocation {
     pub line: usize,
     pub column: usize,
 }

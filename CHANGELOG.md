@@ -2,7 +2,7 @@
 
 ## unreleased
 
-- Development error pages show the failing SQL and its location for parsing, rewriting, and execution errors, with a copyable diagnostic report. Function errors highlight the failing call and lead with the reason it failed. Unknown SQLPage functions link to the function reference. Production error pages give visitors a reference to share with the site owner.
+- Development error pages highlight the failing SQL expression or statement and include a copyable report. Template errors show the template location and the SQL that produced the affected component. SQLite and PostgreSQL error positions in generated SQL appear with the query sent to the database. Production error pages give visitors a reference to share with the site owner.
 - A table row action without a link leaves its cell empty. ([#1709](https://github.com/sqlpage/SQLPage/pull/1709))
 - SQLPage reports syntax errors before running any statements in the affected SQL file. ([#1706](https://github.com/sqlpage/SQLPage/discussions/1706))
 - OIDC logs focus on configuration and failures. SQLPage omits tokens, cookie values, user claims, and callback and logout query strings from OIDC diagnostics.

@@ -18,24 +18,49 @@ pub(crate) enum SqlLocation {
     Token(Location),
     TokenSpan(Span),
     StatementStart(Location),
-    Lines(usize, usize),
+    StatementSpan(Span),
 }
 
 impl SqlLocation {
+    pub(super) fn for_span(span: Span) -> Option<Self> {
+        (span.start.line > 0 && span.start.column > 0 && span.end > span.start)
+            .then_some(Self::TokenSpan(span))
+    }
+
+    pub(super) fn at_span(error: anyhow::Error, span: Span) -> anyhow::Error {
+        if !error.is::<Self>()
+            && let Some(location) = Self::for_span(span)
+        {
+            return error.context(location);
+        }
+        error
+    }
+
     fn lines(&self) -> (usize, usize) {
         match *self {
-            Self::Token(p) | Self::TokenSpan(Span { start: p, .. }) | Self::StatementStart(p) => {
+            Self::Token(p) | Self::StatementStart(p) => {
                 let line = usize::try_from(p.line).unwrap_or(1);
                 (line.saturating_sub(2).max(1), line.saturating_add(1))
             }
-            Self::Lines(start, end) => (start, end),
+            Self::TokenSpan(span) => {
+                let start = usize::try_from(span.start.line).unwrap_or(1);
+                let end = usize::try_from(span.end.line).unwrap_or(start);
+                (start.saturating_sub(2).max(1), end.saturating_add(1))
+            }
+            Self::StatementSpan(span) => (
+                usize::try_from(span.start.line).unwrap_or(1),
+                usize::try_from(span.end.line).unwrap_or(1),
+            ),
         }
     }
 }
 
 impl From<SourceSpan> for SqlLocation {
     fn from(span: SourceSpan) -> Self {
-        Self::Lines(span.start.line, span.end.line)
+        Self::StatementSpan(Span::new(
+            Location::new(span.start.line as u64, span.start.column as u64),
+            Location::new(span.end.line as u64, span.end.column as u64),
+        ))
     }
 }
 
@@ -46,8 +71,10 @@ impl fmt::Display for SqlLocation {
                 write!(f, "Line {}, column {}", p.line, p.column)
             }
             Self::StatementStart(p) => write!(f, "Statement starts on line {}", p.line),
-            Self::Lines(start, end) if start == end => write!(f, "Line {start}"),
-            Self::Lines(start, end) => write!(f, "Lines {start}–{end}"),
+            Self::StatementSpan(span) if span.start.line == span.end.line => {
+                write!(f, "Line {}", span.start.line)
+            }
+            Self::StatementSpan(span) => write!(f, "Lines {}–{}", span.start.line, span.end.line),
         }
     }
 }
@@ -80,7 +107,7 @@ pub(crate) struct SqlSource {
 }
 
 impl SqlSource {
-    pub(super) fn new(file: &SqlFile, location: SqlLocation) -> Self {
+    pub(crate) fn new(file: &SqlFile, location: SqlLocation) -> Self {
         Self {
             path: file.source_path.clone(),
             text: file.source.clone(),
@@ -89,7 +116,23 @@ impl SqlSource {
     }
 
     pub(super) fn is_attached_to(error: &anyhow::Error) -> bool {
-        error.is::<CachedFileError>() || error.is::<Self>() || error.is::<NiceDatabaseError>()
+        error.is::<CachedFileError>()
+            || error.is::<Self>()
+            || error
+                .downcast_ref::<NiceDatabaseError>()
+                .is_some_and(|db| db.source.is_some())
+    }
+
+    pub(crate) fn attach(
+        error: anyhow::Error,
+        file: &SqlFile,
+        location: SqlLocation,
+    ) -> anyhow::Error {
+        if Self::is_attached_to(&error) {
+            error
+        } else {
+            error.context(Self::new(file, location))
+        }
     }
 }
 
@@ -143,6 +186,7 @@ struct SourcePart {
     class: &'static str,
     text: String,
     marked: bool,
+    in_statement: bool,
 }
 
 impl SourceLine {
@@ -153,13 +197,31 @@ impl SourceLine {
 
 pub(crate) fn excerpt(
     source: &str,
+    dialect: Option<&dyn Dialect>,
+    location: &SqlLocation,
+) -> Vec<SourceLine> {
+    source_lines(source, dialect, location, location.lines())
+}
+
+pub(crate) fn full_source(
+    source: &str,
     dialect: &dyn Dialect,
     location: &SqlLocation,
 ) -> Vec<SourceLine> {
-    let (start, end) = location.lines();
+    source_lines(source, Some(dialect), location, (1, usize::MAX))
+}
+
+fn source_lines(
+    source: &str,
+    dialect: Option<&dyn Dialect>,
+    location: &SqlLocation,
+    (start, end): (usize, usize),
+) -> Vec<SourceLine> {
     let mut tokens = Vec::new();
     // At a lexical error the successfully tokenized prefix is still available.
-    let _ = Tokenizer::new(dialect, source).tokenize_with_location_into_buf(&mut tokens);
+    if let Some(dialect) = dialect {
+        let _ = Tokenizer::new(dialect, source).tokenize_with_location_into_buf(&mut tokens);
+    }
     let mut tokens = tokens.iter().peekable();
     source
         .split('\n')
@@ -174,9 +236,17 @@ pub(crate) fn excerpt(
                 while tokens.peek().is_some_and(|t| t.span.end <= point) {
                     tokens.next();
                 }
+                let marked = match location {
+                    SqlLocation::Token(p) => *p == point,
+                    SqlLocation::TokenSpan(span) => span.start <= point && point < span.end,
+                    _ => false,
+                };
+                let in_statement = matches!(location,
+                    SqlLocation::StatementSpan(span) if span.start <= point && point < span.end
+                );
                 let class = match tokens
                     .peek()
-                    .filter(|t| t.span.start <= point)
+                    .filter(|t| !marked && t.span.start <= point)
                     .map(|t| &t.token)
                 {
                     Some(Token::Word(w)) if w.keyword != Keyword::NoKeyword => {
@@ -191,14 +261,10 @@ pub(crate) fn excerpt(
                     )) => "text-secondary",
                     _ => "",
                 };
-                let marked = match location {
-                    SqlLocation::Token(p) => *p == point,
-                    SqlLocation::TokenSpan(span) => span.start <= point && point < span.end,
-                    _ => false,
-                };
                 if let Some(last) = parts.last_mut()
                     && last.class == class
                     && last.marked == marked
+                    && last.in_statement == in_statement
                 {
                     last.text.push(ch);
                 } else {
@@ -206,12 +272,21 @@ pub(crate) fn excerpt(
                         class,
                         text: ch.to_string(),
                         marked,
+                        in_statement,
                     });
                 }
             }
             SourceLine {
                 number,
-                marked: matches!(location, SqlLocation::Token(p) | SqlLocation::TokenSpan(Span { start: p, .. }) | SqlLocation::StatementStart(p) if p.line == number as u64),
+                marked: match location {
+                    SqlLocation::Token(p) | SqlLocation::StatementStart(p) => {
+                        p.line == number as u64
+                    }
+                    SqlLocation::TokenSpan(span) => {
+                        span.start.line == number as u64 || parts.iter().any(|part| part.marked)
+                    }
+                    SqlLocation::StatementSpan(_) => false,
+                },
                 parts,
             }
         })

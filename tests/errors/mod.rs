@@ -38,6 +38,25 @@ async fn command_start_failure_shows_the_command_and_the_native_cause() {
 }
 
 #[actix_web::test]
+async fn null_json_object_keys_point_to_the_key_expression() {
+    let app = crate::common::make_app_data().await;
+    for path in [
+        "/tests/errors/json_object_null_key.sql",
+        "/tests/errors/json_object_null_row_key.sql",
+    ] {
+        let response = response_with_data(path, app.clone()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = crate::common::read_body_string(response).await;
+        let report = crate::common::copied_error_report(&body).unwrap();
+        assert!(
+            report.starts_with("JSON object keys cannot be NULL\n"),
+            "{report}"
+        );
+        assert!(report.contains("Line 2, column 5"), "{report}");
+    }
+}
+
+#[actix_web::test]
 async fn production_html_reports_only_a_support_reference() {
     let mut config = test_config();
     config.environment = sqlpage::app_config::DevOrProd::Production;

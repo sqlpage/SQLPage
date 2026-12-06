@@ -41,9 +41,10 @@ mod statement;
 
 #[cfg(test)]
 pub(super) use statement::OutputColumn;
+pub(crate) use statement::SourceSpan;
 pub use statement::SqlFile;
 pub(super) use statement::{
-    DatabaseQuery, FileStatement, Query, QueryBody, SourceSpan, StaticSimpleSelect, VariableName,
+    DatabaseQuery, FileStatement, Query, QueryBody, StaticSimpleSelect, VariableName,
 };
 
 impl SqlFile {
@@ -147,21 +148,28 @@ fn rewrite_statement(
     semicolon: bool,
     span: SourceSpan,
 ) -> anyhow::Result<FileStatement> {
-    if let Some(statement) = extract_set_variable(&mut statement, database, span) {
-        return statement;
+    if let Some((target, value)) = extract_set_variable(&mut statement) {
+        let body = rewrite::rewrite_query(value, database, false)?;
+        return Ok(FileStatement::SetVariable {
+            target,
+            value: Query {
+                body,
+                source_span: span,
+            },
+        });
     }
     if let Some(import) = extract_csv_copy_statement(&mut statement) {
         return Ok(FileStatement::CsvImport { import, span });
     }
 
-    rewrite::rewrite_query(statement, database, semicolon, span).map(FileStatement::Query)
+    let body = rewrite::rewrite_query(statement, database, semicolon)?;
+    Ok(FileStatement::Query(Query {
+        body,
+        source_span: span,
+    }))
 }
 
-fn extract_set_variable(
-    statement: &mut Statement,
-    database: &DbInfo,
-    span: SourceSpan,
-) -> Option<anyhow::Result<FileStatement>> {
+fn extract_set_variable(statement: &mut Statement) -> Option<(VariableName, Statement)> {
     let Statement::Set(Set::SingleAssignment {
         variable: ObjectName(name),
         values,
@@ -182,15 +190,7 @@ fn extract_set_variable(
         target.remove(0);
     }
     let expression = std::mem::replace(value, Expr::value(Value::Null));
-    let value_statement = expression_to_query(expression);
-    Some(
-        rewrite::rewrite_query(value_statement, database, false, span).map(|value| {
-            FileStatement::SetVariable {
-                target: VariableName(target),
-                value,
-            }
-        }),
-    )
+    Some((VariableName(target), expression_to_query(expression)))
 }
 
 fn expression_to_query(expression: Expr) -> Statement {
@@ -246,10 +246,12 @@ fn expression_to_query(expression: Expr) -> Statement {
 mod tests {
     use super::*;
     use crate::webserver::database::sqlpage_expr::{
-        ConcatNullBehavior, FunctionCall, RowInputId, SqlPageExpr, VariableRef, VariableSource,
+        ConcatNullBehavior, FunctionCall, JsonObjectKey, RowInputId, SqlPageExpr, VariableRef,
+        VariableSource,
     };
     use crate::webserver::database::sqlpage_functions::functions::SqlPageFunctionName;
     use sqlparser::dialect::{MsSqlDialect, MySqlDialect, PostgreSqlDialect};
+    use sqlparser::tokenizer::Span;
     use sqlx::any::AnyKind;
 
     fn database(database_type: SupportedDatabase) -> DbInfo {
@@ -275,6 +277,22 @@ mod tests {
 
     fn one(sql: &str) -> FileStatement {
         one_for(SupportedDatabase::Postgres, sql)
+    }
+
+    fn assert_rewrite_error_at(sql: &str, message: &str, line: u64, column: u64) {
+        let FileStatement::Error { cause, location } = one(sql) else {
+            panic!("expected rewrite error for {sql:?}");
+        };
+        assert!(format!("{cause:#}").contains(message), "{cause:#}");
+        let SqlLocation::TokenSpan(span) = location else {
+            panic!("expected a span for {sql:?}, got {location:?}");
+        };
+        assert_eq!(
+            (span.start.line, span.start.column),
+            (line, column),
+            "{sql}"
+        );
+        assert!(span.end > span.start, "{span:?}");
     }
 
     fn one_for(database_type: SupportedDatabase, sql: &str) -> FileStatement {
@@ -305,7 +323,7 @@ mod tests {
         SqlPageExpr::Call {
             call: FunctionCall {
                 function,
-                name_span: sqlparser::tokenizer::Span::empty(),
+                name_span: Span::empty(),
             },
             arguments: Box::new(arguments),
         }
@@ -330,7 +348,7 @@ mod tests {
     }
 
     fn row(index: usize) -> SqlPageExpr<RowInputId> {
-        SqlPageExpr::Input(RowInputId::new(index))
+        SqlPageExpr::Input(RowInputId::new(index, Span::empty()))
     }
 
     fn text<Input>(value: &str) -> SqlPageExpr<Input> {
@@ -338,7 +356,13 @@ mod tests {
     }
 
     fn assert_json_object_colon_arguments_work(parse: fn(&str) -> FileStatement) {
-        let json_object = SqlPageExpr::JsonObject(Box::new([(text("a"), text("b"))]));
+        let json_object = SqlPageExpr::JsonObject(Box::new([(
+            JsonObjectKey {
+                expression: text("a"),
+                span: Span::empty(),
+            },
+            text("b"),
+        )]));
 
         let FileStatement::Query(Query {
             body: QueryBody::StaticSimpleSelect(query),
@@ -454,12 +478,12 @@ mod tests {
 
     #[test]
     fn row_value_cannot_cross_database_only_parent() {
-        let FileStatement::Error { cause: error, .. } =
-            one("select upper(sqlpage.url_encode(value)) from t")
-        else {
-            panic!("expected rewrite error");
-        };
-        assert!(format!("{error:#}").contains("required before the query"));
+        assert_rewrite_error_at(
+            "select upper(sqlpage.url_encode(\n    value)) from t",
+            "required before the query",
+            2,
+            5,
+        );
     }
 
     #[test]
@@ -563,72 +587,72 @@ mod tests {
 
     #[test]
     fn database_cannot_order_by_computed_column() {
-        let FileStatement::Error { cause: error, .. } =
-            one("select sqlpage.url_encode(value) as encoded from t order by encoded")
-        else {
-            panic!("expected rewrite error");
-        };
-        assert!(error.to_string().contains("ORDER BY"));
+        assert_rewrite_error_at(
+            "select sqlpage.url_encode(value) as encoded from t\norder by encoded",
+            "ORDER BY",
+            2,
+            10,
+        );
     }
 
     #[test]
     fn database_cannot_order_by_ordinal_with_computed_columns() {
-        let FileStatement::Error { cause: error, .. } =
-            one("select a, sqlpage.url_encode(b) as encoded, c from t order by 3")
-        else {
-            panic!("expected rewrite error");
-        };
-        assert!(error.to_string().contains("ORDER BY"));
+        assert_rewrite_error_at(
+            "select a, sqlpage.url_encode(b) as encoded, c from t\norder by 3",
+            "ORDER BY",
+            2,
+            10,
+        );
     }
 
     #[test]
     fn database_cannot_group_by_computed_column() {
-        let FileStatement::Error { cause: error, .. } = one(
-            "select coalesce(sqlpage.url_encode(name), '') as enc, count(*) from users group by enc",
-        ) else {
-            panic!("expected rewrite error");
-        };
-        assert!(error.to_string().contains("GROUP BY"));
+        assert_rewrite_error_at(
+            "select coalesce(sqlpage.url_encode(name), '') as enc, count(*) from users\ngroup by enc",
+            "GROUP BY",
+            2,
+            10,
+        );
     }
 
     #[test]
     fn database_cannot_group_by_ordinal_with_computed_columns() {
-        let FileStatement::Error { cause: error, .. } =
-            one("select a, sqlpage.url_encode(b) as encoded from t group by 1")
-        else {
-            panic!("expected rewrite error");
-        };
-        assert!(error.to_string().contains("GROUP BY"));
+        assert_rewrite_error_at(
+            "select a, sqlpage.url_encode(b) as encoded from t\ngroup by 1",
+            "GROUP BY",
+            2,
+            10,
+        );
     }
 
     #[test]
     fn database_cannot_filter_by_computed_column_in_having() {
-        let FileStatement::Error { cause: error, .. } = one(
-            "select sqlpage.url_encode(name) as enc, count(*) from users group by name having enc <> ''",
-        ) else {
-            panic!("expected rewrite error");
-        };
-        assert!(error.to_string().contains("HAVING"));
+        assert_rewrite_error_at(
+            "select sqlpage.url_encode(name) as enc, count(*) from users group by name\nhaving enc <> ''",
+            "HAVING",
+            2,
+            8,
+        );
     }
 
     #[test]
     fn database_cannot_filter_by_computed_column_in_where() {
-        let FileStatement::Error { cause: error, .. } =
-            one("select sqlpage.url_encode(name) as enc from users where enc <> ''")
-        else {
-            panic!("expected rewrite error");
-        };
-        assert!(error.to_string().contains("WHERE"));
+        assert_rewrite_error_at(
+            "select sqlpage.url_encode(name) as enc from users\nwhere enc <> ''",
+            "WHERE",
+            2,
+            7,
+        );
     }
 
     #[test]
     fn database_cannot_group_by_computed_column_in_expression() {
-        let FileStatement::Error { cause: error, .. } =
-            one("select sqlpage.url_encode(name) as enc, count(*) from users group by lower(enc)")
-        else {
-            panic!("expected rewrite error");
-        };
-        assert!(error.to_string().contains("GROUP BY"));
+        assert_rewrite_error_at(
+            "select sqlpage.url_encode(name) as enc, count(*) from users\ngroup by lower(enc)",
+            "GROUP BY",
+            2,
+            16,
+        );
     }
 
     #[test]
@@ -803,12 +827,12 @@ mod tests {
             sql_for(SupportedDatabase::Postgres, "select distinct a from t"),
             "SELECT DISTINCT a FROM t"
         );
-        let FileStatement::Error { cause: err, .. } =
-            one("select distinct sqlpage.url_encode(a) as x from t")
-        else {
-            panic!("expected an error");
-        };
-        assert!(err.to_string().contains("DISTINCT"), "{err}");
+        assert_rewrite_error_at(
+            "select distinct\n    sqlpage.url_encode(a) as x from t",
+            "DISTINCT",
+            2,
+            13,
+        );
     }
 
     #[test]
@@ -1145,18 +1169,39 @@ mod tests {
     #[test]
     fn modifiers_on_a_sqlpage_function_are_rejected() {
         for src in [
-            "select sqlpage.url_encode(a) over () from t",
-            "select sqlpage.url_encode(a) filter (where a > 1) from t",
-            "select sqlpage.url_encode(a) ignore nulls from t",
-            "select sqlpage.url_encode(a) within group (order by a) from t",
+            "select\n    sqlpage.url_encode(a) over () from t",
+            "select\n    sqlpage.url_encode(a) filter (where a > 1) from t",
+            "select\n    sqlpage.url_encode(a) ignore nulls from t",
+            "select\n    sqlpage.url_encode(a) within group (order by a) from t",
         ] {
-            let FileStatement::Error { cause: error, .. } = one(src) else {
-                panic!("expected a rewrite error for `{src}`");
-            };
-            assert!(
-                error.to_string().contains("Modifiers are not supported"),
-                "`{src}` produced: {error}"
-            );
+            assert_rewrite_error_at(src, "Modifiers are not supported", 2, 13);
         }
+    }
+
+    #[test]
+    fn invalid_function_arguments_point_to_the_argument_when_available() {
+        assert_rewrite_error_at(
+            "select sqlpage.url_encode(\n    arg => 'x') as x",
+            "Named and wildcard function arguments are not supported",
+            2,
+            5,
+        );
+        assert_rewrite_error_at(
+            "select\n    sqlpage.url_encode(*) as x",
+            "Named and wildcard function arguments are not supported",
+            2,
+            5,
+        );
+    }
+
+    #[test]
+    fn invalid_static_expressions_point_to_the_failing_token() {
+        assert_rewrite_error_at(
+            "select\n    json_object('key') as x",
+            "JSON_OBJECT requires an even number of arguments",
+            2,
+            5,
+        );
+        assert_rewrite_error_at("select\n    .1 as x", "Invalid numeric SQL literal", 2, 5);
     }
 }

@@ -147,8 +147,12 @@ pub(crate) fn get_backtrace_as_strings(error: &anyhow::Error) -> Vec<String> {
 
 fn error_to_html_string(app_state: &AppState, data: Value) -> anyhow::Result<String> {
     let mut out = StringOutput::new();
-    let shell_template = app_state.all_templates.get_static_template("shell")?;
-    let error_template = app_state.all_templates.get_static_template("error")?;
+    let shell_template = app_state
+        .all_templates
+        .get_sourced_static_template("shell")?;
+    let error_template = app_state
+        .all_templates
+        .get_sourced_static_template("error")?;
     let registry = &app_state.all_templates.handlebars;
     let shell_ctx = handlebars::Context::null();
     // Reduce the error to its client-safe form before rendering. In production
@@ -159,22 +163,30 @@ fn error_to_html_string(app_state: &AppState, data: Value) -> anyhow::Result<Str
 
     // Open the shell component
     shell_template
+        .parts
         .before_list
-        .render(registry, &shell_ctx, rc, &mut out)?;
+        .render(registry, &shell_ctx, rc, &mut out)
+        .map_err(|error| shell_template.render_error(error))?;
 
     // Open the error component
     error_template
+        .parts
         .before_list
-        .render(registry, &err_ctx, rc, &mut out)?;
+        .render(registry, &err_ctx, rc, &mut out)
+        .map_err(|error| error_template.render_error(error))?;
     // Close the error component
     error_template
+        .parts
         .after_list
-        .render(registry, &err_ctx, rc, &mut out)?;
+        .render(registry, &err_ctx, rc, &mut out)
+        .map_err(|error| error_template.render_error(error))?;
 
     // Close the shell component
     shell_template
+        .parts
         .after_list
-        .render(registry, &shell_ctx, rc, &mut out)?;
+        .render(registry, &shell_ctx, rc, &mut out)
+        .map_err(|error| shell_template.render_error(error))?;
 
     Ok(out.into_string()?)
 }

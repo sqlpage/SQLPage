@@ -1,6 +1,22 @@
 {{!--
 Display a page or query error.
 --}}{{#if report}}
+{{#*inline "diagnostic-source"}}
+<figure class="card overflow-hidden mb-3">
+    <figcaption class="card-header bg-body-tertiary d-flex flex-wrap align-items-center gap-2 py-2 px-3">
+        <span class="d-flex align-items-center gap-2 text-break">{{icon_img 'file'}} <strong class="font-monospace">{{file}}</strong></span>
+        <span class="ms-auto small text-secondary">{{location}}</span>
+    </figcaption>
+    <div class="py-2">
+    {{#each lines}}
+        <div class="d-flex align-items-baseline gap-3 px-3 {{#if marked}}bg-danger-lt{{/if}}">
+            <span class="font-monospace text-secondary small text-end w-2 flex-shrink-0 user-select-none" aria-hidden="true">{{number}}</span>
+            <pre class="bg-transparent text-body text-break m-0 p-0" style="white-space: pre-wrap"><code>{{#each parts}}{{#if marked}}<mark class="text-danger fw-bold text-decoration-underline p-0">{{text}}</mark>{{else}}<span class="{{class}}{{#if in_statement}} bg-danger-lt{{/if}}">{{text}}</span>{{/if}}{{/each}}</code></pre>
+        </div>
+    {{/each}}
+    </div>
+</figure>
+{{/inline}}
 <article class="card container-narrow my-3 p-3 p-sm-4" role="alert" data-sqlpage-error data-sqlpage-js="{{static_path 'error-report.js'}}">
     <div class="d-flex align-items-center gap-2 mb-1">
         <span class="text-danger">{{icon_img 'alert-circle'}}</span>
@@ -15,21 +31,7 @@ Display a page or query error.
         </div>
     </div>
     <h2 class="h3 mb-3 text-body text-break">{{report.title}}</h2>
-    {{#if report.lines}}
-    <figure class="card overflow-hidden mb-3">
-        <figcaption class="card-header bg-body-tertiary d-flex flex-wrap align-items-center gap-2 py-2 px-3">
-            <span class="d-flex align-items-center gap-2 text-break">{{icon_img 'file'}} <strong class="font-monospace">{{report.file}}</strong></span>
-            <span class="ms-auto small text-secondary">{{report.location}}</span>
-        </figcaption>
-        <div class="py-2">
-        {{#each report.lines}}
-            <div class="d-flex align-items-baseline gap-3 px-3 {{#if marked}}bg-danger-lt{{/if}}">
-                <span class="font-monospace text-secondary small text-end w-2 flex-shrink-0 user-select-none" aria-hidden="true">{{number}}</span>
-                <pre class="bg-transparent text-body text-break m-0 p-0" style="white-space: pre-wrap"><code>{{#each parts}}{{#if marked}}<mark class="text-danger fw-bold text-decoration-underline p-0">{{text}}</mark>{{else}}<span class="{{class}}">{{text}}</span>{{/if}}{{/each}}</code></pre>
-            </div>
-        {{/each}}
-        </div>
-    </figure>
+    {{#if report.lines}}{{> diagnostic-source report}}
     {{else}}{{#if report.file}}<p class="small text-secondary text-break">{{report.file}}</p>{{/if}}{{/if}}
     {{#if report.hint}}<p class="text-secondary">{{report.hint}}</p>{{/if}}
     {{#if report.help}}
@@ -46,7 +48,7 @@ Display a page or query error.
                 <button type="button" class="accordion-button collapsed py-2 px-3" data-bs-toggle="collapse"
                         data-bs-target="#{{details_id}}" aria-expanded="false" aria-controls="{{details_id}}">
                     <span class="accordion-button-icon">{{icon_img 'terminal-2'}}</span>
-                    {{#if report.sent_sql}}SQL, request and runtime{{else}}{{#if (or report.causes report.details)}}Technical details{{else}}Request and runtime{{/if}}{{/if}}
+                    {{#if report.sent_sql}}SQL, request and runtime{{else}}{{#if (or report.causes (or report.details report.caller))}}Technical details{{else}}Request and runtime{{/if}}{{/if}}
                     <span class="accordion-button-toggle">{{icon_img 'chevron-down'}}</span>
                 </button>
             </h3>
@@ -66,9 +68,18 @@ Display a page or query error.
                         <div class="border-top mt-2 pt-2"><div class="subheader">{{this.[0]}}</div>
                             <pre class="m-0 p-0 text-body bg-transparent text-break" style="white-space: pre-wrap">{{this.[1]}}</pre></div>
                     {{/each}}
-                    {{#if report.sent_sql}}
+                    {{#if report.caller}}
+                        <div class="subheader mt-3 mb-2">SQL that rendered this component</div>
+                        {{> diagnostic-source report.caller}}
+                    {{/if}}
+                    {{#if report.sent_source}}
+                        <div class="mt-3">{{> diagnostic-source report.sent_source}}</div>
+                    {{else}}{{#if report.sent_sql}}
                         <div class="border-top mt-3 pt-3"><div class="subheader">SQL sent to database</div>
                             <pre class="m-0 p-0 text-body bg-transparent text-break" style="white-space: pre-wrap"><code>{{report.sent_sql}}</code></pre></div>
+                    {{/if}}{{/if}}
+                    {{#if report.internal_sql}}
+                        <div class="mt-3">{{> diagnostic-source report.internal_sql}}</div>
                     {{/if}}
                     {{#each report.details}}
                         <div class="border-top mt-3 pt-3"><div class="subheader">{{label}}</div>

@@ -35,6 +35,10 @@ test("late redirects keep preceding content and disclose the request", async ({
       name: "The redirect component came after page content",
     }),
   ).toBeVisible();
+  await expect(alert.locator("figcaption")).toContainText("Line 2");
+  await expect(alert.locator("figure")).toContainText(
+    "'redirect' AS component",
+  );
   await alert.getByRole("button", { name: "Request and runtime" }).click();
   await expect(
     alert.getByText("GET /error-report/late.sql?view=compact", { exact: true }),
@@ -47,6 +51,29 @@ test("late redirects keep preceding content and disclose the request", async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
+});
+
+test("the database cursor points into sent SQL without moving the authored source", async ({
+  page,
+}) => {
+  const database = process.env.FIXTURES_DATABASE_URL ?? "sqlite:";
+  test.skip(
+    !/^(sqlite|postgres|postgresql):/.test(database),
+    "This test covers native drivers that expose an error cursor",
+  );
+  await page.goto("/error-report/driver-position.sql");
+  const alert = page.getByRole("alert");
+  const authored = alert
+    .locator("figure")
+    .filter({ hasText: "driver-position.sql" });
+  await expect(authored.getByText("Lines 3–4")).toBeVisible();
+  await expect(authored).toContainText("diagnostic_missing_column");
+  await alert.getByRole("button", { name: "SQL, request and runtime" }).click();
+  const sent = alert
+    .locator("figure")
+    .filter({ hasText: "SQL sent to database" });
+  await expect(sent.getByText("Line 1, column 13")).toBeVisible();
+  await expect(sent.locator("mark")).toHaveText("d");
 });
 
 test("database errors distinguish authored SQL from the statement sent", async ({

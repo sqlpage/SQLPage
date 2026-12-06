@@ -1,7 +1,7 @@
 //! Assigns selected expressions to the database or per-row `SQLPage` evaluation.
 
 use sqlparser::ast::{
-    BinaryOperator, DataType, Expr as SqlExpr, Ident, ObjectNamePart, SelectItem, SetExpr,
+    BinaryOperator, DataType, Expr as SqlExpr, Ident, ObjectNamePart, SelectItem, SetExpr, Spanned,
     Statement as SqlStatement,
 };
 
@@ -41,12 +41,13 @@ impl SqlPageExpressionContext for PerRowContext<'_> {
     fn use_database_expr(&mut self, expression: SqlExpr) -> anyhow::Result<RowExpr> {
         let index = self.row_input_json.len();
         let decode_as_json = is_json_expression(&expression);
+        let span = expression.span();
         self.private_projection.push(SelectItem::ExprWithAlias {
             expr: expression,
             alias: Ident::with_quote('"', format!("{PRIVATE_ROW_INPUT_PREFIX}{index}")),
         });
         self.row_input_json.push(decode_as_json);
-        Ok(SqlPageExpr::Input(RowInputId::new(index)))
+        Ok(SqlPageExpr::Input(RowInputId::new(index, span)))
     }
 }
 
@@ -77,19 +78,14 @@ impl<'a> ProjectionPartitioner<'a> {
                 }
                 let kind = emulated_function(&function)
                     .expect("per-row function ownership was already classified");
-                let arguments =
-                    expression_arguments(&function, matches!(kind, EmulatedFunction::JsonObject))?
-                        .into_iter()
-                        .cloned()
-                        .map(|argument| {
-                            let projection = self.partition_projection(argument)?;
-                            self.projection_into_row_expr(projection)
-                        })
-                        .collect::<anyhow::Result<Vec<_>>>()?;
                 Ok(PartitionedProjection::PerRow(build_emulated(
                     kind,
-                    arguments,
+                    &function,
                     self.database.database_type,
+                    |argument| {
+                        let projection = self.partition_projection(argument)?;
+                        self.projection_into_row_expr(projection)
+                    },
                 )?))
             }
             SqlExpr::BinaryOp {

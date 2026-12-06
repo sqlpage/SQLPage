@@ -5,8 +5,11 @@
 use crate::render::{AnyRenderBodyContext, HeaderContext, PageContext};
 use crate::webserver::ErrorWithStatus;
 use crate::webserver::content_security_policy::ContentSecurityPolicy;
-use crate::webserver::database::execute_queries::stop_at_first_error;
-use crate::webserver::database::{DbItem, execute_queries::stream_query_results_with_conn};
+use crate::webserver::database::DbItem;
+use crate::webserver::database::execute_queries::{
+    stop_at_first_located_error, stream_located_query_results_with_conn,
+};
+use crate::webserver::database::sql::SourceSpan;
 use crate::webserver::http_request_info::extract_request_info;
 use crate::webserver::server_timing::ServerTiming;
 use crate::{AppConfig, AppState, DEFAULT_404_FILE, SqlFile};
@@ -63,6 +66,7 @@ pub struct RequestContext {
     pub reference: Option<tracing_actix_web::RequestId>,
     pub is_embedded: bool,
     pub source_path: PathBuf,
+    pub(crate) sql_file: Arc<SqlFile>,
     pub content_security_policy: ContentSecurityPolicy,
     pub server_timing: Arc<ServerTiming>,
     pub response_format: ResponseFormat,
@@ -71,7 +75,7 @@ pub struct RequestContext {
 impl RequestContext {
     fn new(
         req: &ServiceRequest,
-        file: &SqlFile,
+        file: Arc<SqlFile>,
         execution: &super::http_request_info::ExecutionContext,
         copy_credentials: bool,
     ) -> Self {
@@ -88,6 +92,7 @@ impl RequestContext {
             copy_credentials,
             is_embedded: request.url_params.contains_key("_sqlpage_embed"),
             source_path: file.source_path.clone(),
+            sql_file: file,
             content_security_policy: ContentSecurityPolicy::with_random_nonce(),
             server_timing: request.server_timing.clone(),
             response_format,
@@ -127,7 +132,11 @@ impl ResponseFormat {
     }
 }
 
-async fn stream_response(stream: impl Stream<Item = DbItem>, mut renderer: AnyRenderBodyContext) {
+async fn stream_response(
+    stream: impl Stream<Item = (DbItem, Option<SourceSpan>)>,
+    mut renderer: AnyRenderBodyContext,
+    file: &SqlFile,
+) {
     let mut stream = Box::pin(stream);
 
     if let Err(e) = &renderer.flush().await {
@@ -135,11 +144,15 @@ async fn stream_response(stream: impl Stream<Item = DbItem>, mut renderer: AnyRe
         return;
     }
 
-    while let Some(item) = stream.next().await {
+    while let Some((item, span)) = stream.next().await {
         log::trace!("Received item from database: {item:?}");
         let render_result = match item {
             DbItem::FinishedQuery => renderer.finish_query().await,
-            DbItem::Row(row) => renderer.handle_row(&row).await,
+            DbItem::Row(row) => {
+                renderer
+                    .handle_row_with_source(&row, span.map(|span| (file, span)))
+                    .await
+            }
             DbItem::Error(e) => renderer.handle_error(&e).await,
         };
         if let Err(e) = render_result
@@ -151,9 +164,7 @@ async fn stream_response(stream: impl Stream<Item = DbItem>, mut renderer: AnyRe
                 .close_with_error("Unable to complete the response".into())
                 .await;
             log::error!(
-                "An error occurred while trying to display an other error. \
-                \nRoot error: {e}\n
-                \nNested error: {nested_err}"
+                "Unable to display an error.\nRoot error: {e:#}\nNested error: {nested_err:#}"
             );
             return;
         }
@@ -173,7 +184,7 @@ async fn stream_response(stream: impl Stream<Item = DbItem>, mut renderer: AnyRe
     log::debug!("Successfully finished rendering the page");
 }
 
-async fn build_response_header_and_stream<S: Stream<Item = DbItem>>(
+async fn build_response_header_and_stream<S: Stream<Item = (DbItem, Option<SourceSpan>)>>(
     app_state: Arc<AppState>,
     database_entries: S,
     request_context: RequestContext,
@@ -183,11 +194,11 @@ async fn build_response_header_and_stream<S: Stream<Item = DbItem>>(
     let writer = ResponseWriter::new(sender);
     let mut head_context = HeaderContext::new(app_state, request_context, writer);
     let mut stream = Box::pin(database_entries);
-    while let Some(item) = stream.next().await {
+    while let Some((item, span)) = stream.next().await {
         let page_context = match item {
             DbItem::Row(data) => {
                 head_context.request_context.server_timing.record("row");
-                head_context.handle_row(data).await?
+                head_context.handle_row_with_source(data, span).await?
             }
             DbItem::FinishedQuery => {
                 log::debug!("finished query");
@@ -310,19 +321,19 @@ async fn render_sql(
     exec_ctx.request().server_timing.record("parse_req");
 
     let (resp_send, resp_recv) = tokio::sync::oneshot::channel::<HttpResponse>();
-    let request_context = RequestContext::new(srv_req, &sql_file, &exec_ctx, copy_credentials);
-    let source_path = &request_context.source_path;
+    let request_context =
+        RequestContext::new(srv_req, sql_file.clone(), &exec_ctx, copy_credentials);
     let exec_span = tracing::info_span!(
         "sqlpage.file",
-        otel.name = %sql_execution_span_name(source_path),
-        { otel::CODE_FILE_PATH } = %source_path.display(),
+        otel.name = %sql_execution_span_name(&request_context.source_path),
+        { otel::CODE_FILE_PATH } = %request_context.source_path.display(),
     );
     actix_web::rt::spawn(Instrument::instrument(
         async move {
             let mut conn = None;
             let database_entries_stream =
-                stream_query_results_with_conn(&sql_file, &exec_ctx, &mut conn);
-            let database_entries_stream = stop_at_first_error(database_entries_stream);
+                stream_located_query_results_with_conn(&sql_file, &exec_ctx, &mut conn);
+            let database_entries_stream = stop_at_first_located_error(database_entries_stream);
             let response_with_writer = build_response_header_and_stream(
                 Arc::clone(&app_state),
                 database_entries_stream,
@@ -339,7 +350,7 @@ async fn render_sql(
                         .send(http_response)
                         .unwrap_or_else(|e| log::error!("could not send headers {e:?}"));
                     Instrument::instrument(
-                        stream_response(database_entries_stream, renderer),
+                        stream_response(database_entries_stream, renderer, &sql_file),
                         tracing::info_span!("render"),
                     )
                     .await;
