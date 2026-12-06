@@ -4,7 +4,7 @@ HTTP 200
 body contains "TinyTweeter"
 body contains "Tell me your story..."
 body contains "Terms and conditions"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080
 [FormParams]
@@ -13,4 +13,4 @@ HTTP 200
 [Asserts]
 body contains "TinyTweeter"
 body contains "Hurl tiny twitter post"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"

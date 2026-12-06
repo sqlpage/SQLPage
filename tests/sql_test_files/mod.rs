@@ -281,7 +281,7 @@ fn assert_html_test(body: &str, test_file: &std::path::Path, stem: &str) {
             );
         }
     } else {
-        if let Some(error) = extract_error(body) {
+        if let Some(error) = crate::common::copied_error_report(body) {
             panic!("Error in {}: {}", test_file.display(), error);
         }
         assert!(
@@ -295,16 +295,6 @@ fn assert_html_test(body: &str, test_file: &std::path::Path, stem: &str) {
             test_file.display()
         );
     }
-}
-
-fn extract_error(body: &str) -> Option<String> {
-    body.split("<code class=\"sqlpage-error-description\">")
-        .nth(1)?
-        .split("</code>")
-        .next()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from)
 }
 
 fn json_to_string(v: &serde_json::Value) -> String {

@@ -9,8 +9,157 @@ async fn syntax_error_precedes_redirect() {
     let resp = crate::common::response_for("/tests/errors/syntax_error.sql").await;
     let body = crate::common::read_body_string(resp).await;
     assert!(body.contains("found: ) at Line: 2, Column: 13"), "{body}");
-    assert!(body.contains("SELECT (1 + );\n⬆️"), "{body}");
+    assert!(body.contains("Statement starts on line 2"), "{body}");
+    assert!(!body.contains("⬆️"), "{body}");
     assert!(body.contains("syntax_error.sql"), "{body}");
+}
+
+#[actix_web::test]
+async fn command_start_failure_shows_the_command_and_the_native_cause() {
+    let mut config = test_config();
+    config.allow_exec = true;
+    let response = response_with(
+        "/tests/end-to-end/fixtures/error-report/function-exec.sql",
+        config,
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body = crate::common::read_body_string(response).await;
+    let report = crate::common::copied_error_report(&body).unwrap();
+    assert!(
+        report.starts_with(
+            "Missing executable or interpreter for \"./sqlpage-diagnostic-command-that-does-not-exist\"\n"
+        ),
+        "{report}"
+    );
+    assert!(report.contains("Line 3, column 13"), "{report}");
+    assert!(report.contains(" (os error "), "{report}");
+}
+
+#[actix_web::test]
+async fn null_json_object_keys_point_to_the_key_expression() {
+    let app = crate::common::make_app_data().await;
+    for path in [
+        "/tests/errors/json_object_null_key.sql",
+        "/tests/errors/json_object_null_row_key.sql",
+    ] {
+        let response = response_with_data(path, app.clone()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = crate::common::read_body_string(response).await;
+        let report = crate::common::copied_error_report(&body).unwrap();
+        assert!(
+            report.starts_with("JSON object keys cannot be NULL\n"),
+            "{report}"
+        );
+        assert!(report.contains("Line 2, column 5"), "{report}");
+    }
+}
+
+#[actix_web::test]
+async fn production_html_reports_only_a_support_reference() {
+    let mut config = test_config();
+    config.environment = sqlpage::app_config::DevOrProd::Production;
+    let app = make_app_data_from_config(config).await.unwrap();
+    for (path, status, title) in [
+        (
+            "/tests/errors/syntax_error.sql",
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "This page couldn’t be displayed",
+        ),
+        (
+            "/tests/data_formats/text_error_leak.sql",
+            StatusCode::OK,
+            "The rest of this page couldn’t be displayed",
+        ),
+    ] {
+        let response =
+            response_with_data(&format!("{path}?private=unique_request_value"), app.clone())
+                .await
+                .unwrap();
+        assert_eq!(response.status(), status);
+        let body = crate::common::read_body_string(response).await;
+        assert!(
+            body.contains(title) && body.contains("Support reference"),
+            "{body}"
+        );
+        for secret in [
+            "unique_request_value",
+            path,
+            "definitely_missing_table_xyz",
+            "Copy report",
+        ] {
+            assert!(!body.contains(secret), "{body}");
+        }
+    }
+}
+
+#[actix_web::test]
+async fn development_report_copies_credential_headers_only_for_the_operator() {
+    use base64::Engine as _;
+    use sha2::{Digest, Sha256};
+    use sqlpage::app_config::DevOrProd::{Development, Production};
+
+    let key = "test-operator-key";
+    for (environment, supplied_key, full_report) in [
+        (Development, "", false),
+        (Development, "wrong-key", false),
+        (Development, key, true),
+        (Production, key, false),
+    ] {
+        let config = sqlpage::app_config::AppConfig {
+            environment,
+            development_report_key_sha256: Some(
+                base64::engine::general_purpose::STANDARD.encode(Sha256::digest(key)),
+            ),
+            ..test_config()
+        };
+        let request = crate::common::request_for("/tests/errors/syntax_error.sql?filter=active")
+            .method(actix_web::http::Method::POST)
+            .insert_header(("Cookie", "session=private-cookie-value"))
+            .insert_header(("Authorization", "Bearer private-bearer-value"))
+            .insert_header(("Proxy-Authorization", "Basic private-proxy-value"))
+            .insert_header(("X-SQLPage-Report-Key", supplied_key))
+            .append_header(("X-Example", "first"))
+            .append_header(("X-Example", "second"))
+            .set_form([("department", "example-team"), ("encoded", "A B")]);
+        let response =
+            crate::common::send_request(request, make_app_data_from_config(config).await.unwrap())
+                .await
+                .unwrap();
+        if full_report {
+            assert_eq!(
+                response.headers().get("cache-control").unwrap(),
+                "private, no-store"
+            );
+        }
+        let body = crate::common::read_body_string(response).await;
+        assert!(!body.contains("x-sqlpage-report-key") && !body.contains(key));
+        if environment == Development {
+            let copy = crate::common::copied_error_report(&body).unwrap();
+            assert!(!copy.contains(key));
+            assert!(copy.contains("example-team") && copy.contains("filter"));
+            assert_eq!(copy.contains("A+B"), full_report);
+            assert!(copy.contains("x-example: first") && copy.contains("x-example: second"));
+            for value in [
+                "private-cookie-value",
+                "private-bearer-value",
+                "private-proxy-value",
+            ] {
+                assert!(!body.contains(value));
+                assert_eq!(copy.contains(value), full_report);
+            }
+        } else {
+            for value in [
+                "example-team",
+                "private-cookie-value",
+                "private-bearer-value",
+                "private-proxy-value",
+            ] {
+                assert!(!body.contains(value));
+            }
+        }
+    }
 }
 
 /// Regression test for a cache privilege-escalation bug.

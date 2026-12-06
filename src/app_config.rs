@@ -366,6 +366,9 @@ pub struct AppConfig {
     #[serde(default)]
     pub environment: DevOrProd,
 
+    /// SHA-256 digest of the operator key for copying credential headers in development.
+    pub development_report_key_sha256: Option<String>,
+
     /// Serve the website from a sub path. For example, if you set this to `/sqlpage/`, the website will be
     /// served from `https://yourdomain.com/sqlpage/`. Defaults to `/`.
     /// This is useful if you want to serve the website on the same domain as other content, and

@@ -1,15 +1,9 @@
-//! HTTP error handling
-//!
-//! This module owns the single boundary where an internal [`anyhow::Error`]
-//! becomes the user-facing error representation. The [`ClientError`] type, built
-//! by [`ClientError::new`], is the *only* place that consults the environment
-//! (development vs production) to decide how much detail an error may expose.
-//! Every output format ([`crate::render`]) renders a `ClientError` and never
-//! inspects the environment itself, so no renderer can leak the SQL statement,
-//! the source path, the raw database error, environment values, or
-//! configuration. The full error is always logged server-side, independently of
-//! what the client receives.
+//! HTTP error responses. Machine formats use the environment-filtered message.
+//! HTML reports add source and request data only in development.
 
+mod report;
+use super::database::diagnostic::{CachedFileError, SqlSource};
+use super::http::{RequestContext, ResponseFormat};
 use std::path::PathBuf;
 
 use crate::AppState;
@@ -30,21 +24,7 @@ const PRODUCTION_ERROR_MESSAGE: &str =
 
 const DEV_ERROR_NOTE: &str = "You can hide error messages like this one from your users by setting the 'environment' configuration option to 'production'.";
 
-/// An internal error reduced to the form that is safe to send to a client.
-///
-/// This is the single boundary where a raw [`anyhow::Error`] becomes a
-/// user-facing error. It is built once, from the error and the environment, by
-/// [`ClientError::new`] (the only place that consults the environment).
-/// Renderers (JSON, NDJSON, SSE, CSV, HTML) only ever receive a `ClientError`,
-/// never the raw error, so no output format can leak the source path, the SQL
-/// statement, the raw database error, environment values, or configuration: in
-/// production every `ClientError` holds nothing but the generic message. The
-/// full error is always logged server-side, independently of what the client
-/// receives.
-///
-/// Adding a new output format is therefore safe by construction: it can only
-/// render the fields of `ClientError`, all of which are already
-/// production-safe.
+/// The client-safe message plus the fields supported by existing custom error templates.
 #[derive(Debug, Clone)]
 pub struct ClientError {
     /// One-line, client-safe message. Generic in production, detailed in
@@ -85,7 +65,11 @@ impl ClientError {
             }
         } else {
             Self {
-                message: error.to_string(),
+                message: if error.is::<SqlSource>() || error.is::<CachedFileError>() {
+                    format!("{error:#}")
+                } else {
+                    error.to_string()
+                },
                 backtrace: get_backtrace_as_strings(error),
                 query_number,
                 note: Some(DEV_ERROR_NOTE),
@@ -101,10 +85,7 @@ impl ClientError {
         &self.message
     }
 
-    /// Whether this error carries only the generic production message (i.e. it
-    /// was built in production). Lets the header path decide between rendering
-    /// the error inline and bubbling up to a top-level error response, without
-    /// itself looking at the environment.
+    /// Whether this error was reduced to the generic production message.
     #[must_use]
     pub fn is_generic(&self) -> bool {
         self.is_generic
@@ -123,6 +104,34 @@ impl ClientError {
     }
 }
 
+/// Enrich only the HTML representation. All developer data stays behind the
+/// same disclosure check as the machine-readable response.
+pub(crate) fn html_data(
+    error: &anyhow::Error,
+    state: &AppState,
+    context: Option<&RequestContext>,
+    number: Option<usize>,
+    partial: bool,
+) -> Value {
+    let client = ClientError::new(error, state.config.environment, number);
+    let mut data = client.to_html_data();
+    if client.is_generic() {
+        let reference = context.and_then(|ctx| ctx.reference).map_or_else(
+            || format!("{:016x}", rand::random::<u64>()),
+            |id| id.to_string(),
+        );
+        log::error!("Support reference {reference}: {error:#}");
+        data["reference"] = json!(reference);
+        data["partial"] = json!(partial);
+    } else {
+        log::error!("{error:#}");
+        data["report"] = json!(report::Report::new(error, &state.db.info, context));
+        data["embedded"] = json!(context.is_some_and(|ctx| ctx.is_embedded));
+        data["details_id"] = json!(format!("sqlpage-error-{:016x}", rand::random::<u64>()));
+    }
+    data
+}
+
 /// Collects the chain of error causes as strings, for the human-facing HTML
 /// backtrace shown in development.
 #[must_use]
@@ -136,44 +145,64 @@ pub(crate) fn get_backtrace_as_strings(error: &anyhow::Error) -> Vec<String> {
     backtrace
 }
 
-fn error_to_html_string(app_state: &AppState, err: &anyhow::Error) -> anyhow::Result<String> {
+fn error_to_html_string(app_state: &AppState, data: Value) -> anyhow::Result<String> {
     let mut out = StringOutput::new();
-    let shell_template = app_state.all_templates.get_static_template("shell")?;
-    let error_template = app_state.all_templates.get_static_template("error")?;
+    let shell_template = app_state
+        .all_templates
+        .get_sourced_static_template("shell")?;
+    let error_template = app_state
+        .all_templates
+        .get_sourced_static_template("error")?;
     let registry = &app_state.all_templates.handlebars;
     let shell_ctx = handlebars::Context::null();
     // Reduce the error to its client-safe form before rendering. In production
     // this hides the message, backtrace, and source detail behind the generic
     // text shown by the `error` template.
-    let data = ClientError::new(err, app_state.config.environment, None).to_html_data();
     let err_ctx = handlebars::Context::wraps(data)?;
     let rc = &mut handlebars::RenderContext::new(None);
 
     // Open the shell component
     shell_template
+        .parts
         .before_list
-        .render(registry, &shell_ctx, rc, &mut out)?;
+        .render(registry, &shell_ctx, rc, &mut out)
+        .map_err(|error| shell_template.render_error(error))?;
 
     // Open the error component
     error_template
+        .parts
         .before_list
-        .render(registry, &err_ctx, rc, &mut out)?;
+        .render(registry, &err_ctx, rc, &mut out)
+        .map_err(|error| error_template.render_error(error))?;
     // Close the error component
     error_template
+        .parts
         .after_list
-        .render(registry, &err_ctx, rc, &mut out)?;
+        .render(registry, &err_ctx, rc, &mut out)
+        .map_err(|error| error_template.render_error(error))?;
 
     // Close the shell component
     shell_template
+        .parts
         .after_list
-        .render(registry, &shell_ctx, rc, &mut out)?;
+        .render(registry, &shell_ctx, rc, &mut out)
+        .map_err(|error| shell_template.render_error(error))?;
 
     Ok(out.into_string()?)
 }
 
 pub(super) fn anyhow_err_to_actix_resp(e: &anyhow::Error, state: &AppState) -> HttpResponse {
+    error_response(e, state, None)
+}
+
+fn error_response(
+    e: &anyhow::Error,
+    state: &AppState,
+    context: Option<&RequestContext>,
+) -> HttpResponse {
     let mut resp = HttpResponseBuilder::new(StatusCode::INTERNAL_SERVER_ERROR);
     resp.insert_header((header::CONTENT_TYPE, header::ContentType::plaintext()));
+    resp.insert_header((header::CACHE_CONTROL, "no-store"));
 
     if let Some(status) = anyhow_error_status(e) {
         resp.status(status);
@@ -183,27 +212,40 @@ pub(super) fn anyhow_err_to_actix_resp(e: &anyhow::Error, state: &AppState) -> H
                 "Basic realm=\"Authentication required\", charset=\"UTF-8\"",
             ));
         }
-    } else if let Some(sqlx::error::Error::PoolTimedOut) = e.downcast_ref() {
+    }
+    if let Some(sqlx::error::Error::PoolTimedOut) = e.downcast_ref() {
         use rand::RngExt;
         resp.status(StatusCode::TOO_MANY_REQUESTS).insert_header((
             header::RETRY_AFTER,
             header::HeaderValue::from(rand::rng().random_range(1..=15)),
         ));
     }
-    match error_to_html_string(state, e) {
+    if let Some(ctx) = context
+        && ctx.response_format != ResponseFormat::Html
+    {
+        log::error!("{e:#}");
+        let client = ClientError::new(e, state.config.environment, None);
+        let row = json!({"error": client.message()});
+        return match ctx.response_format {
+            ResponseFormat::Json => resp.json([row]),
+            _ => resp
+                .content_type(ctx.response_format.content_type())
+                .body(format!("{row}\n")),
+        };
+    }
+    let data = html_data(e, state, context, None, false);
+    let fallback = data["reference"].as_str().map_or_else(
+        || data["description"].as_str().unwrap_or_default().to_owned(),
+        |reference| format!("This page couldn’t be displayed. Support reference: {reference}"),
+    );
+    match error_to_html_string(state, data) {
         Ok(body) => {
             resp.insert_header((header::CONTENT_TYPE, header::ContentType::html()));
             resp.body(body)
         }
         Err(second_err) => {
-            log::error!("Unable to render error: {e:#}");
-            resp.body(format!(
-                "A second error occurred while rendering the error page: \n\n\
-                Initial error: \n\
-                {e:#}\n\n\
-                Second error: \n\
-                {second_err:#}"
-            ))
+            log::error!("Unable to render error page: {second_err:#}");
+            resp.body(fallback)
         }
     }
 }
@@ -222,15 +264,14 @@ pub(super) fn send_anyhow_error(
     e: &anyhow::Error,
     resp_send: tokio::sync::oneshot::Sender<HttpResponse>,
     state: &AppState,
+    context: &RequestContext,
 ) {
-    log::error!("An error occurred before starting to send the response body: {e:#}");
     resp_send
-        .send(anyhow_err_to_actix_resp(e, state))
+        .send(error_response(e, state, Some(context)))
         .unwrap_or_else(|_| log::error!("could not send headers"));
 }
 
 pub(super) fn anyhow_err_to_actix(e: anyhow::Error, state: &AppState) -> actix_web::Error {
-    log::error!("{e:#}");
     let resp = anyhow_err_to_actix_resp(&e, state);
     actix_web::error::InternalError::from_response(e, resp).into()
 }

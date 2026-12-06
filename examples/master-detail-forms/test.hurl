@@ -5,7 +5,7 @@ header "Content-Type" contains "text/html"
 body contains "SQLPage Form Demo"
 body contains "Users"
 body contains "Add a new user"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/insert_user.sql?id=987654
 Content-Type: application/x-www-form-urlencoded
@@ -23,7 +23,7 @@ body contains "Masterdetail"
 body contains "hurl-masterdetail@example.com"
 body contains "Addresses"
 body contains "Add address"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/insert_address.sql?user_id=987654
 Content-Type: application/x-www-form-urlencoded
@@ -38,7 +38,7 @@ HTTP 200
 body contains "Hurl"
 body contains "Masterdetail"
 body contains "42 Hurl Street, Testville, Exampleland"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/insert_user.sql?id=987654
 Content-Type: application/x-www-form-urlencoded
@@ -55,11 +55,11 @@ body contains "Updated"
 body contains "hurl-updated-masterdetail@example.com"
 body contains "42 Hurl Street, Testville, Exampleland"
 body not contains "Masterdetail"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080
 HTTP 200
 [Asserts]
 body contains "Hurl Updated"
 body contains "hurl-updated-masterdetail@example.com"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"

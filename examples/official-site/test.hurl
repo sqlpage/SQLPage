@@ -9,7 +9,7 @@ body contains "Override any component."
 body contains "Copy files. Or don't."
 xpath "string(//button[@id='instant-tab']/@aria-selected)" == "true"
 body contains "/assets/landing/js/main.js"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/documentation.sql
 HTTP 200
@@ -17,20 +17,20 @@ HTTP 200
 body contains "SQLPage v"
 xpath "string(//main//a[normalize-space()='Components']/@href)" == "/components.sql"
 xpath "string(//main//a[normalize-space()='Functions']/@href)" == "/functions.sql"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/components.sql
 HTTP 200
 [Asserts]
 xpath "string(//main//h3/a[span='shell']/@href)" == "/component.sql?component=shell"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/component.sql?component=form
 HTTP 200
 [Asserts]
 body contains "The form component"
 body contains "Building forms in SQL"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/component.sql?component=alert
 HTTP 200
@@ -81,7 +81,7 @@ HTTP 200
 [Asserts]
 body contains "sqlpage.url_encode"
 body contains "Parameters"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/llms.txt
 HTTP 200
@@ -126,7 +126,7 @@ GET http://localhost:8080/search.sql?search=migrations
 HTTP 200
 [Asserts]
 xpath "//main//a[@href='/your-first-sql-website/migrations.sql']" count == 1
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/your-first-sql-website/
 User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)
@@ -166,13 +166,13 @@ HTTP 200
 [Asserts]
 body contains "Developer UI"
 body not contains "Roundest Pokemon"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/not-a-real-doc-page
 HTTP 404
 [Asserts]
 body contains "Not Found"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/examples/authentication/
 HTTP 302
@@ -184,7 +184,7 @@ HTTP 200
 [Asserts]
 body contains "Demo Login Form"
 body contains "admin"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/examples/authentication/create_session_token.sql
 [FormParams]
@@ -199,7 +199,7 @@ HTTP 200
 [Asserts]
 body contains "You are logged in as admin"
 body contains "Log out"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/examples/authentication/logout.sql
 HTTP 302
@@ -211,14 +211,14 @@ HTTP 200
 [Asserts]
 body contains "Acme Corp"
 body contains "data-pre-init=\"table\""
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/landing-demos/demo.sql?component=chart
 HTTP 200
 [Asserts]
 body contains "Tickets resolved"
 body contains "2026-09-30"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/landing-demos/save.sql
 [FormParams]
@@ -229,7 +229,7 @@ HTTP 200
 body contains "Hello, Ada!"
 body contains "Query crew"
 body contains "This preview is private to your submission."
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 # A fresh visitor always sees the seeded profile, never another submission.
 GET http://localhost:8080/landing-demos/demo.sql?component=form
@@ -242,7 +242,7 @@ GET http://localhost:8080/landing-demos/demo.sql?component=big_number
 HTTP 200
 [Asserts]
 body contains "98%"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/landing-demos/source.sql?component=../../configuration
 HTTP 200
@@ -261,7 +261,7 @@ HTTP 200
 [Asserts]
 body contains "component-catalog"
 xpath "string(//a[span='form']/@href)" == "/component.sql?component=form"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/landing-demos/save.sql
 [FormParams]

@@ -1,5 +1,8 @@
 use std::borrow::Cow;
 
+use anyhow::Context as _;
+
+use crate::diagnostic::Diagnostic;
 /// Returns a string containing a JSON-encoded match object, or `null` if no match was found.
 /// The match object contains one key per capture group, with the value being the matched text.
 /// For named capture groups (`(?<name>pattern)`), the key is the name.
@@ -9,7 +12,8 @@ pub(super) async fn regex_match<'a>(
     text: Option<Cow<'a, str>>,
 ) -> Result<Option<String>, anyhow::Error> {
     use serde::{Serializer, ser::SerializeMap};
-    let regex = regex::Regex::new(&pattern)?;
+    let regex = regex::Regex::new(&pattern)
+        .with_context(|| Diagnostic::new("Could not compile regular expression"))?;
     let Some(text) = text else {
         return Ok(None);
     };

@@ -5,7 +5,7 @@ body contains "Available Items"
 body contains "Selected Items"
 body contains "John Smith"
 body contains "Jane Doe"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/form_action.sql
 [FormParams]
@@ -20,4 +20,4 @@ body contains "sarah@email.com"
 body contains "Lisa Anderson"
 body contains "lisa@email.com"
 body not contains "John Smith"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"

@@ -51,19 +51,16 @@ async fn test_concurrent_requests() {
     let components = [
         "table", "form", "card", "datagrid", "hero", "list", "timeline",
     ];
-    let app_data = crate::common::make_app_data().await;
-    let reqs = (0..64)
-        .map(|i| {
-            let component = components[i % components.len()];
-            response_with_data(
-                format!("/tests/components/any_component.sql?component={component}"),
-                app_data.clone(),
-            )
-        })
-        .collect::<Vec<_>>();
-    let results = futures_util::future::join_all(reqs).await;
-    for result in results {
-        let resp = result.unwrap();
+    let app = actix_web::test::init_service(webserver::http::create_app(
+        crate::common::make_app_data().await,
+    ))
+    .await;
+    let requests = (0..64).map(async |i| {
+        let component = components[i % components.len()];
+        let request = crate::common::request_for(format!(
+            "/tests/components/any_component.sql?component={component}"
+        ));
+        let resp = actix_web::test::call_service(&app, request.to_request()).await;
         assert_eq!(resp.status(), StatusCode::OK);
         let body = crate::common::read_body_string(resp).await;
         assert!(body.starts_with("<!DOCTYPE html>"), "Expected html doctype");
@@ -72,7 +69,13 @@ async fn test_concurrent_requests() {
             "Expected to contain: It works !, but got: {body}"
         );
         assert!(!body.contains("error"));
-    }
+    });
+    tokio::time::timeout(
+        std::time::Duration::from_secs(8),
+        futures_util::future::join_all(requests),
+    )
+    .await
+    .expect("all 64 requests should complete");
 }
 
 #[actix_web::test]
@@ -107,7 +110,7 @@ async fn test_routing_with_db_fs() {
     store_file_in_db(
         &state,
         "on_db.sql",
-        b"select ''text'' as component, ''Hi from db !'' AS contents;",
+        b"select 'text' as component, 'Hi from db !' AS contents;",
     )
     .await;
 

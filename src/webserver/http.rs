@@ -5,8 +5,11 @@
 use crate::render::{AnyRenderBodyContext, HeaderContext, PageContext};
 use crate::webserver::ErrorWithStatus;
 use crate::webserver::content_security_policy::ContentSecurityPolicy;
-use crate::webserver::database::execute_queries::stop_at_first_error;
-use crate::webserver::database::{DbItem, execute_queries::stream_query_results_with_conn};
+use crate::webserver::database::DbItem;
+use crate::webserver::database::execute_queries::{
+    stop_at_first_located_error, stream_located_query_results_with_conn,
+};
+use crate::webserver::database::sql::SourceSpan;
 use crate::webserver::http_request_info::extract_request_info;
 use crate::webserver::server_timing::ServerTiming;
 use crate::{AppConfig, AppState, DEFAULT_404_FILE, SqlFile};
@@ -57,11 +60,45 @@ pub enum ResponseFormat {
 
 #[derive(Clone)]
 pub struct RequestContext {
+    pub request: std::rc::Rc<super::http_request_info::RequestInfo>,
+    pub(crate) http_request: actix_web::HttpRequest,
+    pub(crate) copy_credentials: bool,
+    pub reference: Option<tracing_actix_web::RequestId>,
     pub is_embedded: bool,
     pub source_path: PathBuf,
+    pub(crate) sql_file: Arc<SqlFile>,
     pub content_security_policy: ContentSecurityPolicy,
     pub server_timing: Arc<ServerTiming>,
     pub response_format: ResponseFormat,
+}
+
+impl RequestContext {
+    fn new(
+        req: &ServiceRequest,
+        file: Arc<SqlFile>,
+        execution: &super::http_request_info::ExecutionContext,
+        copy_credentials: bool,
+    ) -> Self {
+        let request = execution.request.clone();
+        let response_format = Accept::parse(req)
+            .map(|accept| ResponseFormat::from_accept_header(&accept))
+            .unwrap_or_default();
+        Self {
+            reference: req
+                .extensions()
+                .get::<tracing_actix_web::RequestId>()
+                .copied(),
+            http_request: req.request().clone(),
+            copy_credentials,
+            is_embedded: request.url_params.contains_key("_sqlpage_embed"),
+            source_path: file.source_path.clone(),
+            sql_file: file,
+            content_security_policy: ContentSecurityPolicy::with_random_nonce(),
+            server_timing: request.server_timing.clone(),
+            response_format,
+            request,
+        }
+    }
 }
 
 impl ResponseFormat {
@@ -95,7 +132,11 @@ impl ResponseFormat {
     }
 }
 
-async fn stream_response(stream: impl Stream<Item = DbItem>, mut renderer: AnyRenderBodyContext) {
+async fn stream_response(
+    stream: impl Stream<Item = (DbItem, Option<SourceSpan>)>,
+    mut renderer: AnyRenderBodyContext,
+    file: &SqlFile,
+) {
     let mut stream = Box::pin(stream);
 
     if let Err(e) = &renderer.flush().await {
@@ -103,11 +144,15 @@ async fn stream_response(stream: impl Stream<Item = DbItem>, mut renderer: AnyRe
         return;
     }
 
-    while let Some(item) = stream.next().await {
+    while let Some((item, span)) = stream.next().await {
         log::trace!("Received item from database: {item:?}");
         let render_result = match item {
             DbItem::FinishedQuery => renderer.finish_query().await,
-            DbItem::Row(row) => renderer.handle_row(&row).await,
+            DbItem::Row(row) => {
+                renderer
+                    .handle_row_with_source(&row, span.map(|span| (file, span)))
+                    .await
+            }
             DbItem::Error(e) => renderer.handle_error(&e).await,
         };
         if let Err(e) = render_result
@@ -116,12 +161,10 @@ async fn stream_response(stream: impl Stream<Item = DbItem>, mut renderer: AnyRe
             renderer
                 .close()
                 .await
-                .close_with_error(nested_err.to_string())
+                .close_with_error("Unable to complete the response".into())
                 .await;
             log::error!(
-                "An error occurred while trying to display an other error. \
-                \nRoot error: {e}\n
-                \nNested error: {nested_err}"
+                "Unable to display an error.\nRoot error: {e:#}\nNested error: {nested_err:#}"
             );
             return;
         }
@@ -141,7 +184,7 @@ async fn stream_response(stream: impl Stream<Item = DbItem>, mut renderer: AnyRe
     log::debug!("Successfully finished rendering the page");
 }
 
-async fn build_response_header_and_stream<S: Stream<Item = DbItem>>(
+async fn build_response_header_and_stream<S: Stream<Item = (DbItem, Option<SourceSpan>)>>(
     app_state: Arc<AppState>,
     database_entries: S,
     request_context: RequestContext,
@@ -151,11 +194,11 @@ async fn build_response_header_and_stream<S: Stream<Item = DbItem>>(
     let writer = ResponseWriter::new(sender);
     let mut head_context = HeaderContext::new(app_state, request_context, writer);
     let mut stream = Box::pin(database_entries);
-    while let Some(item) = stream.next().await {
+    while let Some((item, span)) = stream.next().await {
         let page_context = match item {
             DbItem::Row(data) => {
                 head_context.request_context.server_timing.record("row");
-                head_context.handle_row(data).await?
+                head_context.handle_row_with_source(data, span).await?
             }
             DbItem::FinishedQuery => {
                 log::debug!("finished query");
@@ -210,6 +253,22 @@ enum ResponseWithWriter<S> {
     },
 }
 
+fn take_report_key(req: &mut ServiceRequest, config: &AppConfig) -> bool {
+    // Consume the operator key before SQLPage exposes request headers to SQL or logging.
+    let key = req.headers_mut().remove("x-sqlpage-report-key").next();
+    if config.environment.is_prod() {
+        return false;
+    }
+    key.zip(config.development_report_key_sha256.as_deref())
+        .is_some_and(|(key, digest)| {
+            use base64::Engine as _;
+            use sha2::{Digest, Sha256};
+            !key.is_empty()
+                && base64::engine::general_purpose::STANDARD.encode(Sha256::digest(key.as_bytes()))
+                    == digest
+        })
+}
+
 async fn render_sql(
     srv_req: &mut ServiceRequest,
     sql_file: Arc<SqlFile>,
@@ -221,10 +280,13 @@ async fn render_sql(
         .clone()
         .into_inner();
 
-    let response_format = Accept::parse(srv_req)
-        .map(|accept| ResponseFormat::from_accept_header(&accept))
-        .unwrap_or_default();
-
+    let copy_credentials = take_report_key(srv_req, &app_state.config);
+    if copy_credentials {
+        super::http_request_info::DiagnosticForm::capture(
+            srv_req,
+            app_state.config.max_uploaded_file_size.saturating_mul(2),
+        );
+    }
     let exec_ctx = {
         let content_type = srv_req
             .headers()
@@ -259,30 +321,23 @@ async fn render_sql(
     exec_ctx.request().server_timing.record("parse_req");
 
     let (resp_send, resp_recv) = tokio::sync::oneshot::channel::<HttpResponse>();
-    let source_path: PathBuf = sql_file.source_path.clone();
+    let request_context =
+        RequestContext::new(srv_req, sql_file.clone(), &exec_ctx, copy_credentials);
     let exec_span = tracing::info_span!(
         "sqlpage.file",
-        otel.name = %sql_execution_span_name(&source_path),
-        { otel::CODE_FILE_PATH } = %source_path.display(),
+        otel.name = %sql_execution_span_name(&request_context.source_path),
+        { otel::CODE_FILE_PATH } = %request_context.source_path.display(),
     );
     actix_web::rt::spawn(Instrument::instrument(
         async move {
-            let request_info = exec_ctx.request();
-            let request_context = RequestContext {
-                is_embedded: request_info.url_params.contains_key("_sqlpage_embed"),
-                source_path,
-                content_security_policy: ContentSecurityPolicy::with_random_nonce(),
-                server_timing: Arc::clone(&request_info.server_timing),
-                response_format,
-            };
             let mut conn = None;
             let database_entries_stream =
-                stream_query_results_with_conn(&sql_file, &exec_ctx, &mut conn);
-            let database_entries_stream = stop_at_first_error(database_entries_stream);
+                stream_located_query_results_with_conn(&sql_file, &exec_ctx, &mut conn);
+            let database_entries_stream = stop_at_first_located_error(database_entries_stream);
             let response_with_writer = build_response_header_and_stream(
                 Arc::clone(&app_state),
                 database_entries_stream,
-                request_context,
+                request_context.clone(),
             )
             .await;
             match response_with_writer {
@@ -295,7 +350,7 @@ async fn render_sql(
                         .send(http_response)
                         .unwrap_or_else(|e| log::error!("could not send headers {e:?}"));
                     Instrument::instrument(
-                        stream_response(database_entries_stream, renderer),
+                        stream_response(database_entries_stream, renderer, &sql_file),
                         tracing::info_span!("render"),
                     )
                     .await;
@@ -306,13 +361,21 @@ async fn render_sql(
                         .unwrap_or_else(|e| log::error!("could not send headers {e:?}"));
                 }
                 Err(err) => {
-                    send_anyhow_error(&err, resp_send, &app_state);
+                    send_anyhow_error(&err, resp_send, &app_state, &request_context);
                 }
             }
         },
         exec_span,
     ));
-    resp_recv.await.map_err(ErrorInternalServerError)
+    let mut response = resp_recv.await.map_err(ErrorInternalServerError)?;
+    // A later streamed row can fail after the page sends its response headers.
+    if copy_credentials {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("private, no-store"),
+        );
+    }
+    Ok(response)
 }
 
 fn request_span_route(request: &ServiceRequest) -> Cow<'_, str> {
@@ -588,6 +651,7 @@ pub fn create_app(
         .service(
             web::scope(&decoded_scope)
                 .service(static_content::js())
+                .service(static_content::error_report_js())
                 .service(static_content::apexcharts_js())
                 .service(static_content::tomselect_js())
                 .service(static_content::css())

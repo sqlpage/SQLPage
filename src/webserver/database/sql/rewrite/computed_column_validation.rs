@@ -2,20 +2,28 @@
 
 use std::ops::ControlFlow;
 
+use anyhow::anyhow;
 use sqlparser::ast::{
     Expr as SqlExpr, GroupByExpr, OrderByKind, Query, Select, SelectItem, SetExpr, Value,
-    ValueWithSpan,
+    ValueWithSpan, Visit, Visitor,
 };
+use sqlparser::tokenizer::Span;
 
 use super::super::statement::OutputColumn;
-use super::sqlpage_expression::is_sqlpage_func;
+use super::sqlpage_expression::sqlpage_function_ident;
+use crate::webserver::database::diagnostic::SqlLocation;
 use crate::webserver::database::sqlpage_expr::RowExpr;
 
 pub(super) fn reject_distinct_sqlpage_projection(select: &Select) -> anyhow::Result<()> {
-    if select.distinct.is_some() && select.projection.iter().any(select_item_contains_sqlpage) {
-        anyhow::bail!(
-            "SQLPage-computed projections cannot be used with SELECT DISTINCT because DISTINCT must be evaluated by the database"
-        );
+    if select.distinct.is_some()
+        && let Some(span) = select.projection.iter().find_map(sqlpage_function_span)
+    {
+        return Err(SqlLocation::at_span(
+            anyhow!(
+                "SQLPage-computed projections cannot be used with SELECT DISTINCT because DISTINCT must be evaluated by the database"
+            ),
+            span,
+        ));
     }
     Ok(())
 }
@@ -73,28 +81,29 @@ impl ComputedColumnValidator<'_> {
         if self.0.is_empty() {
             return Ok(());
         }
-        let references_computed_column = |expression: &SqlExpr| {
+        let find_reference = |expression: &SqlExpr| {
             if reject_ordinal
-                && matches!(
-                    expression,
-                    SqlExpr::Value(ValueWithSpan {
-                        value: Value::Number(_, _),
-                        ..
-                    })
-                )
+                && let SqlExpr::Value(ValueWithSpan {
+                    value: Value::Number(_, _),
+                    span,
+                }) = expression
             {
-                return true;
+                return Some(*span);
             }
-            let mut finder = ComputedAliasFinder(self.0);
-            sqlparser::ast::Visit::visit(expression, &mut finder).is_break()
+            expression
+                .visit(&mut ComputedAliasFinder(self.0))
+                .break_value()
         };
-        if expressions.into_iter().any(references_computed_column) {
+        if let Some(span) = expressions.into_iter().find_map(find_reference) {
             let reason = match clause {
                 "GROUP BY" => "grouping is performed by the database",
                 "SORT BY" | "ORDER BY" => "ordering is performed by the database",
                 _ => "it is evaluated by the database",
             };
-            anyhow::bail!("{clause} cannot reference a SQLPage-computed column because {reason}");
+            return Err(SqlLocation::at_span(
+                anyhow!("{clause} cannot reference a SQLPage-computed column because {reason}"),
+                span,
+            ));
         }
         Ok(())
     }
@@ -102,8 +111,8 @@ impl ComputedColumnValidator<'_> {
 
 struct ComputedAliasFinder<'a>(&'a [OutputColumn<RowExpr>]);
 
-impl sqlparser::ast::Visitor for ComputedAliasFinder<'_> {
-    type Break = ();
+impl Visitor for ComputedAliasFinder<'_> {
+    type Break = Span;
 
     fn pre_visit_expr(&mut self, expression: &SqlExpr) -> ControlFlow<Self::Break> {
         if let SqlExpr::Identifier(identifier) = expression
@@ -112,25 +121,25 @@ impl sqlparser::ast::Visitor for ComputedAliasFinder<'_> {
                 .iter()
                 .any(|column| identifier.value.eq_ignore_ascii_case(&column.name))
         {
-            return ControlFlow::Break(());
+            return ControlFlow::Break(identifier.span);
         }
         ControlFlow::Continue(())
     }
 }
 
-fn select_item_contains_sqlpage(item: &SelectItem) -> bool {
+fn sqlpage_function_span(item: &SelectItem) -> Option<Span> {
     struct SqlPageFunctionFinder;
-    impl sqlparser::ast::Visitor for SqlPageFunctionFinder {
-        type Break = ();
+    impl Visitor for SqlPageFunctionFinder {
+        type Break = Span;
 
         fn pre_visit_expr(&mut self, expression: &SqlExpr) -> ControlFlow<Self::Break> {
             if let SqlExpr::Function(function) = expression
-                && is_sqlpage_func(&function.name.0)
+                && let Some(name) = sqlpage_function_ident(&function.name)
             {
-                return ControlFlow::Break(());
+                return ControlFlow::Break(name.span);
             }
             ControlFlow::Continue(())
         }
     }
-    sqlparser::ast::Visit::visit(item, &mut SqlPageFunctionFinder).is_break()
+    item.visit(&mut SqlPageFunctionFinder).break_value()
 }

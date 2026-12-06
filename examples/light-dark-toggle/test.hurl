@@ -4,7 +4,7 @@ HTTP 200
 body contains "Toggle Light / Dark Mode"
 body contains "Categories"
 body contains "☀"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/toggle.sql
 Referer: http://localhost:8080/
@@ -19,7 +19,7 @@ HTTP 200
 body contains "Biography"
 body contains "Morbi fermentum"
 body contains "data-bs-theme=\"dark\""
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/toggle.sql
 Referer: http://localhost:8080/biography.sql

@@ -3,7 +3,7 @@ HTTP 200
 [Asserts]
 body contains "Welcome to Corporate Conundrum"
 body contains "Start a New Game"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/New%20Game.sql
 HTTP 302
@@ -18,7 +18,7 @@ HTTP 200
 body contains "Players"
 body contains "Alice"
 body contains "Add a new player"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/next-question.sql?game_id={{game_id}}&player=Alice
 HTTP 302
@@ -33,13 +33,13 @@ HTTP 200
 [Asserts]
 body contains "Submit your answer"
 body contains "Your answer"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/wait.sql?game_id={{game_id}}&question_id={{question_id}}&player=Alice&answer=42
 HTTP 200
 [Asserts]
 body contains "Waiting for other players to answer"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/next-question.sql?game_id={{game_id}}&player=Alice
 HTTP 302
@@ -52,4 +52,4 @@ HTTP 200
 body contains "The game is over"
 body contains "Scores"
 body contains "Alice"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"

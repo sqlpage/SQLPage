@@ -1,6 +1,7 @@
 use anyhow::{self, Context as _};
 use serde_json::Value as JsonValue;
 
+use crate::diagnostic::Diagnostic;
 use crate::webserver::database::DbItem;
 
 pub fn parse_dynamic_rows(row: DbItem) -> impl Iterator<Item = DbItem> {
@@ -80,10 +81,11 @@ fn extract_dynamic_properties(data: &mut JsonValue) -> anyhow::Result<Option<Jso
     let component = data.get("component").and_then(|v| v.as_str());
     if component == Some("dynamic") {
         let Some(properties) = data.get_mut("properties").map(JsonValue::take) else {
-            anyhow::bail!(
-                "The dynamic component requires a property named \"properties\". \
-                Instead, it received the following: {data}"
-            );
+            return Err(Diagnostic::new(
+                "The dynamic component requires a property named \"properties\"",
+            )
+            .hint("Provide a component object or an array of component objects as properties.")
+            .into());
         };
         Ok(Some(properties))
     } else {
@@ -109,7 +111,7 @@ fn dynamic_properties_to_result_vec(
 ) -> anyhow::Result<Vec<JsonValue>> {
     if let JsonValue::String(s) = properties_obj {
         properties_obj = serde_json::from_str::<JsonValue>(&s)
-            .with_context(|| format!("Invalid json in dynamic component properties: {s}"))?;
+            .with_context(|| Diagnostic::new("Invalid JSON in dynamic component properties"))?;
     }
     match properties_obj {
         obj @ JsonValue::Object(_) => Ok(vec![obj]),
