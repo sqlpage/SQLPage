@@ -1,4 +1,4 @@
-import { expect, test } from "../../fixture.ts";
+import { expect, loadFragment, test } from "../../fixture.ts";
 
 test("opens a modal once on load", async ({ page }) => {
   const modal = page.locator("#notice");
@@ -62,6 +62,19 @@ test("opens only the later visible modal", async ({ page }) => {
   await page.goto("/modal-visible/?scenario=two");
   await expect(page.locator("#second")).toBeVisible();
   await expect(page.locator("#first")).toBeHidden();
+});
+
+test("opens only the later visible modal in a loaded fragment", async ({
+  page,
+}) => {
+  await page.goto("/modal-visible/?scenario=closed");
+  await loadFragment(page, "/modal-visible/?scenario=two");
+
+  const dialog = page.getByRole("dialog", { name: "Second" });
+  await expect(dialog.getByText("Later")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("keeps a hashed modal instead of the visible one", async ({ page }) => {
