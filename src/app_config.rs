@@ -19,7 +19,8 @@ const DEFAULT_DATABASE_FILE: &str = "sqlpage.db";
 
 const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_mins(30);
 const DEFAULT_MAX_LIFETIME: Duration = Duration::from_hours(1);
-const CERTIFICATE_CACHE_DIRECTORY: &str = "sqlpage/https";
+const DEFAULT_CONFIGURATION_DIRECTORY: &str = "./sqlpage";
+const DEFAULT_SITE_PREFIX: &str = "/";
 
 #[cfg(feature = "config-schema")]
 mod schema;
@@ -208,21 +209,26 @@ pub fn load_from_env() -> anyhow::Result<AppConfig> {
 
 /// Settings accepted in a server configuration file.
 #[derive(Debug, Deserialize, PartialEq, Clone)]
-#[cfg_attr(feature = "config-schema", derive(schemars::JsonSchema))]
-#[cfg_attr(feature = "config-schema", schemars(transform = schema::remove_unset_defaults))]
+#[serde(default = "AppConfig::runtime_defaults")]
+#[cfg_attr(
+    feature = "config-schema",
+    derive(schemars::JsonSchema),
+    schemars(
+        default = "AppConfig::portable_defaults",
+        transform = schema::remove_unset_defaults
+    )
+)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct AppConfig {
     /// Database connection URL or ODBC connection string. Percent-encode special
     /// characters in URL usernames and passwords. See [Database connection strings](https://github.com/sqlpage/SQLPage/blob/main/configuration.md#database-connection-strings).
     /// The server also recognizes an existing `sqlpage.db` in the working directory for compatibility.
-    #[serde(default = "default_database_url")]
-    #[cfg_attr(feature = "config-schema", schemars(default, extend("x-default-description" = format!(
+    #[cfg_attr(feature = "config-schema", schemars(extend("x-default-description" = format!(
         "SQLite file `{DEFAULT_DATABASE_FILE}` in the configuration directory, or in-memory SQLite on Lambda or when the directory is unwritable."
     ))))]
     pub database_url: String,
 
     /// Overrides the password in `database_url`. This value does not require percent encoding.
-    #[serde(default)]
     pub database_password: Option<String>,
 
     /// Maximum number of simultaneous database connections. Must be greater than zero.
@@ -231,7 +237,6 @@ pub struct AppConfig {
 
     /// Close a database connection after this many idle seconds. Set to zero to disable.
     #[serde(
-        default,
         deserialize_with = "deserialize_duration_seconds",
         rename = "database_connection_idle_timeout_seconds"
     )]
@@ -242,7 +247,6 @@ pub struct AppConfig {
 
     /// Maximum age in seconds of a connection in the pool. Set to zero to disable.
     #[serde(
-        default,
         deserialize_with = "deserialize_duration_seconds",
         rename = "database_connection_max_lifetime_seconds"
     )]
@@ -252,11 +256,10 @@ pub struct AppConfig {
     pub database_connection_max_lifetime: Option<Duration>,
 
     /// SQLite extensions to load, such as `mod_spatialite`. Use a space-separated list in environment variables.
-    #[serde(default)]
     pub sqlite_extensions: Vec<String>,
 
     /// Host and port on which to listen, for example `127.0.0.1:8080` or `localhost:8080`.
-    #[serde(default, deserialize_with = "deserialize_socket_addr")]
+    #[serde(deserialize_with = "deserialize_socket_addr")]
     #[cfg_attr(feature = "config-schema", schemars(with = "Option<String>", extend(
         "x-default-description" = format!("`{}` with `https_domain`, otherwise `{}`.",
             default_listen_on(true), default_listen_on(false)
@@ -265,7 +268,7 @@ pub struct AppConfig {
     pub listen_on: Option<SocketAddr>,
 
     /// Overrides the port in `listen_on`. A Kubernetes service URI in this setting is ignored.
-    #[serde(default, deserialize_with = "deserialize_port")]
+    #[serde(deserialize_with = "deserialize_port")]
     #[cfg_attr(feature = "config-schema", schemars(with = "Option<PortOrUrl>", extend("x-default-description" = "The port in `listen_on`.")))]
     pub port: Option<u16>,
 
@@ -273,36 +276,23 @@ pub struct AppConfig {
     pub unix_socket: Option<PathBuf>,
 
     /// Number of times to retry a failed database connection at startup, with five seconds between attempts.
-    #[serde(default = "default_database_connection_retries")]
     pub database_connection_retries: u32,
 
     /// Maximum time in seconds to wait for a connection from the database pool. Must be positive.
-    #[serde(default = "default_database_connection_acquire_timeout_seconds")]
     pub database_connection_acquire_timeout_seconds: f64,
 
     /// Root directory for SQL pages and static files. Static serving follows symlinks.
     /// A symlink under the web root exposes its target, including files outside the web root.
     /// Keep links to private files and directories outside the web root. See the [security guide](https://github.com/sqlpage/SQLPage/blob/main/SECURITY.md).
-    #[serde(default = "default_web_root")]
-    #[cfg_attr(
-        feature = "config-schema",
-        schemars(default = "schema::working_directory")
-    )]
     pub web_root: PathBuf,
 
     /// Directory containing the configuration file, templates, migrations, and connection management scripts.
     /// Keep this directory private. To select it before the server looks for the configuration file,
     /// pass `--config-dir` or set `CONFIGURATION_DIRECTORY` or `SQLPAGE_CONFIGURATION_DIRECTORY`.
-    #[serde(default = "configuration_directory")]
-    #[cfg_attr(
-        feature = "config-schema",
-        schemars(default = "default_configuration_directory")
-    )]
     pub configuration_directory: PathBuf,
 
     /// Allow `sqlpage.exec` to execute server-side commands. Enable only if everyone who can write SQL pages,
     /// including through the `sqlpage_files` database table, is trusted to run arbitrary commands.
-    #[serde(default)]
     pub allow_exec: bool,
 
     /// SMTP server hostname or IP address used by `sqlpage.send_mail`. Required when configuring a port, credentials, or sender.
@@ -327,15 +317,12 @@ pub struct AppConfig {
 
     /// SMTP transport security. Use `starttls` to require a STARTTLS upgrade or `tls` to use TLS from connection start.
     /// Use `none` only with a trusted relay that does not require credentials.
-    #[serde(default)]
     pub smtp_tls_mode: SmtpTlsMode,
 
     /// Maximum combined size in bytes of decoded attachments in one email, independent of the upload limit.
-    #[serde(default = "default_max_email_attachment_size")]
     pub max_email_attachment_size: usize,
 
     /// Maximum size in bytes of submitted forms and uploaded files.
-    #[serde(default = "default_max_file_size")]
     pub max_uploaded_file_size: usize,
 
     /// Issuer URL of the [OpenID Connect provider](https://github.com/sqlpage/SQLPage/blob/main/configuration.md#openid-connect-oidc-authentication). Required for single sign-on.
@@ -343,14 +330,12 @@ pub struct AppConfig {
     pub oidc_issuer_url: Option<IssuerUrl>,
 
     /// Client ID assigned by the OIDC provider.
-    #[serde(default = "default_oidc_client_id")]
     pub oidc_client_id: String,
 
     /// Client secret required to authenticate with the OIDC provider. Keep this value private.
     pub oidc_client_secret: Option<String>,
 
     /// Space-separated [scopes](https://openid.net/specs/openid-connect-core-1_0.html#ScopeClaims) to request during login.
-    #[serde(default = "default_oidc_scopes")]
     pub oidc_scopes: String,
 
     /// Path prefixes that require OIDC authentication, relative to `site_prefix`.
@@ -358,20 +343,17 @@ pub struct AppConfig {
     /// Begin each prefix with `/`. The server normalizes decoded dot segments and repeated separators
     /// and recognizes ASCII case aliases on case-insensitive storage. Public prefixes take precedence.
     /// Use a space-separated list for environment variables.
-    #[serde(default = "default_oidc_protected_paths")]
     pub oidc_protected_paths: Vec<String>,
 
     /// Path prefixes accessible without OIDC authentication, relative to `site_prefix`.
     /// All prefixes must begin with `/`. They override protected prefixes, including nested protected prefixes. A trailing slash limits a directory match:
     /// `/public/` matches its contents while `/public` also matches `/publicity`.
     /// Use a space-separated list for environment variables.
-    #[serde(default)]
     pub oidc_public_paths: Vec<String>,
 
     /// JWT audiences accepted in addition to the client ID. Omitting the setting accepts all additional audiences.
     /// Set `[]` to accept only the client ID, or list specific additional audiences.
     /// Use a space-separated list for environment variables.
-    #[serde(default)]
     pub oidc_additional_trusted_audiences: Option<Vec<String>>,
 
     /// Public domain for automatic Let's Encrypt certificates. Point its DNS record to this server.
@@ -388,40 +370,27 @@ pub struct AppConfig {
     pub https_certificate_email: Option<String>,
 
     /// Writable directory for caching HTTPS certificates. The relative default is resolved against the working directory.
-    #[serde(default = "default_https_certificate_cache_dir")]
-    #[cfg_attr(
-        feature = "config-schema",
-        schemars(default = "schema::certificate_cache_directory")
-    )]
     pub https_certificate_cache_dir: PathBuf,
 
     /// ACME directory URL used to request HTTPS certificates.
-    #[serde(default = "default_https_acme_directory_url")]
     pub https_acme_directory_url: String,
 
     /// Development or production mode. Production hides detailed errors from users and caches files between requests.
-    #[serde(default)]
     pub environment: DevOrProd,
 
     /// Base path for all URLs. Set `/sqlpage/` to serve the site at `https://example.com/sqlpage/`.
-    #[serde(
-        deserialize_with = "deserialize_site_prefix",
-        default = "default_site_prefix"
-    )]
+    #[serde(deserialize_with = "deserialize_site_prefix")]
     pub site_prefix: String,
 
     /// Maximum number of rendered rows queued while waiting for a slow client. Must be greater than zero.
-    #[serde(default = "default_max_pending_rows")]
     #[cfg_attr(feature = "config-schema", schemars(range(min = 1)))]
     pub max_pending_rows: usize,
 
     /// Compress HTTP responses when the client supports compression. This saves bandwidth but can buffer streamed output.
-    #[serde(default = "default_compress_responses")]
     pub compress_responses: bool,
 
     /// Content-Security-Policy header for HTML responses. An empty string disables it.
     /// A custom policy can use `'nonce-{NONCE}'` to include a fresh nonce for each request.
-    #[serde(default)]
     #[cfg_attr(feature = "config-schema", schemars(with = "String", extend(
         "default" = crate::webserver::content_security_policy::DEFAULT_CONTENT_SECURITY_POLICY
     )))]
@@ -430,22 +399,18 @@ pub struct AppConfig {
     /// Load trusted HTTPS certificates for `sqlpage.fetch` from the operating system's certificate store.
     /// When the system store is enabled, `SSL_CERT_FILE` and `SSL_CERT_DIR` select certificate sources.
     /// Disabling this setting uses the embedded Mozilla roots.
-    #[serde(default = "default_system_root_ca_certificates")]
-    #[cfg_attr(feature = "config-schema", schemars(default, extend(
+    #[cfg_attr(feature = "config-schema", schemars(extend(
         "x-default-description" = "True when `SSL_CERT_FILE` or `SSL_CERT_DIR` is nonempty, otherwise false."
     )))]
     pub system_root_ca_certificates: bool,
 
     /// Maximum recursion depth for `sqlpage.run_sql`. Valid values range from 0 to 255.
-    #[serde(default = "default_max_recursion_depth")]
     pub max_recursion_depth: u8,
 
     /// Allow raw HTML in Markdown. Enable only when all Markdown content is trusted.
-    #[serde(default = "default_markdown_allow_dangerous_html")]
     pub markdown_allow_dangerous_html: bool,
 
     /// Allow dangerous protocols such as `javascript:` in Markdown links. Enable only when all Markdown content is trusted.
-    #[serde(default = "default_markdown_allow_dangerous_protocol")]
     pub markdown_allow_dangerous_protocol: bool,
 
     /// Time in milliseconds to cache a file before checking the filesystem for changes.
@@ -457,6 +422,76 @@ pub struct AppConfig {
 }
 
 impl AppConfig {
+    /// Defaults shared by deserialization and the generated configuration reference.
+    fn portable_defaults() -> Self {
+        Self {
+            // from_cli chooses the default database after resolving the configuration directory.
+            database_url: String::new(),
+            database_password: None,
+            max_database_pool_connections: None,
+            database_connection_idle_timeout: None,
+            database_connection_max_lifetime: None,
+            sqlite_extensions: Vec::new(),
+            listen_on: None,
+            port: None,
+            unix_socket: None,
+            database_connection_retries: 6,
+            database_connection_acquire_timeout_seconds: 10.0,
+            web_root: PathBuf::from("."),
+            configuration_directory: PathBuf::from(DEFAULT_CONFIGURATION_DIRECTORY),
+            allow_exec: false,
+            smtp_host: None,
+            smtp_port: None,
+            smtp_username: None,
+            smtp_password: None,
+            smtp_from: None,
+            smtp_tls_mode: SmtpTlsMode::default(),
+            max_email_attachment_size: 10 * 1024 * 1024,
+            max_uploaded_file_size: 5 * 1024 * 1024,
+            oidc_issuer_url: None,
+            oidc_client_id: "sqlpage".to_owned(),
+            oidc_client_secret: None,
+            oidc_scopes: "openid email profile".to_owned(),
+            oidc_protected_paths: vec!["/".to_owned()],
+            oidc_public_paths: Vec::new(),
+            oidc_additional_trusted_audiences: None,
+            https_domain: None,
+            host: None,
+            https_certificate_email: None,
+            https_certificate_cache_dir: PathBuf::from("sqlpage/https"),
+            https_acme_directory_url: "https://acme-v02.api.letsencrypt.org/directory".to_owned(),
+            environment: DevOrProd::default(),
+            site_prefix: DEFAULT_SITE_PREFIX.to_owned(),
+            max_pending_rows: 256,
+            compress_responses: false,
+            content_security_policy: ContentSecurityPolicyTemplate::default(),
+            system_root_ca_certificates: false,
+            max_recursion_depth: 10,
+            markdown_allow_dangerous_html: false,
+            markdown_allow_dangerous_protocol: false,
+            cache_stale_duration_ms: None,
+        }
+    }
+
+    fn runtime_defaults() -> Self {
+        let defaults = Self::portable_defaults();
+        let working_directory = std::env::current_dir().unwrap_or_else(|e| {
+            log::error!("Unable to get current directory: {e}");
+            defaults.web_root.clone()
+        });
+        Self {
+            #[cfg(test)]
+            database_url: "sqlite://:memory:?cache=shared".to_owned(),
+            configuration_directory: configuration_directory(),
+            https_certificate_cache_dir: working_directory
+                .join(&defaults.https_certificate_cache_dir),
+            web_root: working_directory,
+            system_root_ca_certificates:
+                crate::webserver::http_client::default_system_root_ca_certificates_from_env(),
+            ..defaults
+        }
+    }
+
     #[must_use]
     pub fn cache_stale_duration_ms(&self) -> u64 {
         self.cache_stale_duration_ms
@@ -499,11 +534,7 @@ fn configuration_directory() -> PathBuf {
             }
         }
     }
-    default_configuration_directory()
-}
-
-fn default_configuration_directory() -> PathBuf {
-    PathBuf::from("./sqlpage")
+    PathBuf::from(DEFAULT_CONFIGURATION_DIRECTORY)
 }
 
 fn cannonicalize_if_possible(path: &Path) -> PathBuf {
@@ -618,7 +649,7 @@ fn normalize_site_prefix(prefix: &str) -> String {
 
     let prefix = prefix.trim_start_matches('/').trim_end_matches('/');
     if prefix.is_empty() {
-        return default_site_prefix();
+        return DEFAULT_SITE_PREFIX.to_owned();
     }
     let encoded_prefix = percent_encoding::percent_encode(prefix.as_bytes(), &TO_ENCODE);
 
@@ -644,10 +675,6 @@ fn test_normalize_site_prefix() {
     assert_eq!(normalize_site_prefix("a b/c"), "/a%20b/c/");
 }
 
-fn default_site_prefix() -> String {
-    '/'.to_string()
-}
-
 fn validate_smtp_host(host: &str) -> anyhow::Result<()> {
     anyhow::ensure!(
         !host.trim().is_empty()
@@ -665,17 +692,6 @@ fn parse_socket_addr(host_str: &str) -> anyhow::Result<SocketAddr> {
         .to_socket_addrs()?
         .next()
         .with_context(|| format!("Resolving host '{host_str}'"))
-}
-
-#[cfg(test)]
-fn default_database_url() -> String {
-    "sqlite://:memory:?cache=shared".to_owned()
-}
-#[cfg(not(test))]
-fn default_database_url() -> String {
-    // When using a custom configuration directory, the default database URL
-    // will be set later in `AppConfig::from_cli`.
-    String::new()
 }
 
 fn create_default_database(configuration_directory: &Path) -> String {
@@ -734,75 +750,6 @@ fn encode_uri(path: &Path) -> std::borrow::Cow<'_, str> {
         .remove(b'/');
     let path_bytes = path.as_os_str().as_encoded_bytes();
     percent_encoding::percent_encode(path_bytes, ASCII_SET).into()
-}
-
-fn default_database_connection_retries() -> u32 {
-    6
-}
-
-fn default_database_connection_acquire_timeout_seconds() -> f64 {
-    10.
-}
-
-fn default_web_root() -> PathBuf {
-    std::env::current_dir().unwrap_or_else(|e| {
-        log::error!("Unable to get current directory: {e}");
-        PathBuf::from(&std::path::Component::CurDir)
-    })
-}
-
-fn default_max_file_size() -> usize {
-    5 * 1024 * 1024
-}
-
-fn default_max_email_attachment_size() -> usize {
-    10 * 1024 * 1024
-}
-
-fn default_https_certificate_cache_dir() -> PathBuf {
-    default_web_root().join(CERTIFICATE_CACHE_DIRECTORY)
-}
-
-fn default_https_acme_directory_url() -> String {
-    "https://acme-v02.api.letsencrypt.org/directory".to_string()
-}
-
-/// If the sending queue exceeds this number of outgoing messages, an error will be thrown
-/// This prevents a single request from using up all available memory
-fn default_max_pending_rows() -> usize {
-    256
-}
-
-fn default_compress_responses() -> bool {
-    false
-}
-
-fn default_system_root_ca_certificates() -> bool {
-    crate::webserver::http_client::default_system_root_ca_certificates_from_env()
-}
-
-fn default_max_recursion_depth() -> u8 {
-    10
-}
-
-fn default_markdown_allow_dangerous_html() -> bool {
-    false
-}
-
-fn default_markdown_allow_dangerous_protocol() -> bool {
-    false
-}
-
-fn default_oidc_client_id() -> String {
-    "sqlpage".to_string()
-}
-
-fn default_oidc_scopes() -> String {
-    "openid email profile".to_string()
-}
-
-fn default_oidc_protected_paths() -> Vec<String> {
-    vec!["/".to_string()]
 }
 
 #[derive(Debug, Deserialize, Serialize, PartialEq, Clone, Copy, Eq, Default)]
@@ -894,11 +841,6 @@ mod test {
     use std::sync::Mutex;
 
     static ENV_LOCK: Mutex<()> = Mutex::new(());
-
-    #[test]
-    fn test_default_site_prefix() {
-        assert_eq!(default_site_prefix(), "/".to_string());
-    }
 
     #[test]
     fn smtp_defaults_to_starttls() {
@@ -1090,6 +1032,11 @@ mod test {
             "Environment variable should override config file"
         );
         assert_eq!(
+            config.https_certificate_cache_dir,
+            env::current_dir().unwrap().join("sqlpage").join("https"),
+            "The certificate cache should default to a path relative to the working directory"
+        );
+        assert_eq!(
             config.configuration_directory,
             cannonicalize_if_possible(&PathBuf::from("./sqlpage")),
             "Configuration directory should be default when not overridden"
@@ -1142,7 +1089,7 @@ mod test {
 
         assert_eq!(
             config.web_root,
-            default_web_root(),
+            env::current_dir().unwrap(),
             "Web root should default to current directory when not specified"
         );
         assert_eq!(
@@ -1150,5 +1097,6 @@ mod test {
             cannonicalize_if_possible(&PathBuf::from("./sqlpage")),
             "Configuration directory should default to ./sqlpage when not specified"
         );
+        assert_eq!(config.site_prefix, "/");
     }
 }

@@ -46,6 +46,10 @@ fn schema_documents_input_types_and_effective_defaults() {
         properties["configuration_directory"]["default"],
         "./sqlpage"
     );
+    assert_eq!(
+        properties["https_certificate_cache_dir"]["default"],
+        "sqlpage/https"
+    );
     assert_eq!(properties["content_security_policy"]["type"], "string");
     assert!(
         properties["content_security_policy"]["default"]

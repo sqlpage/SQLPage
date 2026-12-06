@@ -1,16 +1,8 @@
-use super::{CERTIFICATE_CACHE_DIRECTORY, Duration};
 use crate::webserver::database::default_max_connections;
 use schemars::Schema;
 use serde_json::Value;
 use sqlx::any::AnyKind;
-
-pub(super) fn working_directory() -> &'static str {
-    "."
-}
-
-pub(super) fn certificate_cache_directory() -> &'static str {
-    CERTIFICATE_CACHE_DIRECTORY
-}
+use std::time::Duration;
 
 pub(super) fn timeout(duration: Duration) -> String {
     format!(
