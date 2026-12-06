@@ -1,10 +1,3 @@
--- Short catalog descriptions help readers choose a page before opening its full reference.
-CREATE TABLE reference_category (
-    id TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    sort_order INTEGER NOT NULL
-);
-
 INSERT INTO reference_category (id, title, sort_order) VALUES
     ('display-data', 'Display data', 1),
     ('forms-and-feedback', 'Forms and feedback', 2),
@@ -19,8 +12,6 @@ INSERT INTO reference_category (id, title, sort_order) VALUES
     ('external-services', 'External services', 5),
     ('server-and-runtime', 'Server and runtime', 6);
 
-ALTER TABLE component ADD COLUMN catalog_category TEXT REFERENCES reference_category(id);
-ALTER TABLE component ADD COLUMN catalog_summary TEXT;
 ALTER TABLE sqlpage_functions ADD COLUMN catalog_category TEXT REFERENCES reference_category(id);
 ALTER TABLE sqlpage_functions ADD COLUMN catalog_summary TEXT;
 ALTER TABLE sqlpage_function_parameters ADD COLUMN optional BOOLEAN NOT NULL DEFAULT FALSE;
@@ -37,59 +28,51 @@ UPDATE sqlpage_function_parameters SET optional = TRUE WHERE ("function", name) 
     ('variables', 'method')
 );
 
-WITH copy(name, category, summary) AS (VALUES
-    ('big_number', 'display-data', 'Highlight a metric with a trend or progress indicator.'),
-    ('card', 'display-data', 'Arrange records in cards with images, links, or embedded content.'),
-    ('carousel', 'display-data', 'Show a slideshow of images with optional captions and controls.'),
-    ('chart', 'display-data', 'Plot query results as line, area, bar, or pie charts.'),
-    ('datagrid', 'display-data', 'Lay out labeled values in a compact grid.'),
-    ('list', 'display-data', 'Present rows as a vertical list with optional links and icons.'),
-    ('map', 'display-data', 'Plot locations and geographic shapes on an interactive map.'),
-    ('table', 'display-data', 'Turn query results into a sortable, searchable table.'),
-    ('timeline', 'display-data', 'Arrange events along a vertical timeline.'),
-    ('tracking', 'display-data', 'Show a sequence of activity or status changes as colored segments.'),
-
-    ('alert', 'forms-and-feedback', 'Draw attention to a message with a color and an icon.'),
-    ('button', 'forms-and-feedback', 'Follow a link, download a file, or submit a form.'),
-    ('empty_state', 'forms-and-feedback', 'Explain an empty view and offer the reader a next step.'),
-    ('form', 'forms-and-feedback', 'Collect input with text fields, file uploads, and other controls.'),
-    ('login', 'forms-and-feedback', 'Display a sign-in form for a username and password.'),
-    ('modal', 'forms-and-feedback', 'Open a dialog over the page for details, forms, or media.'),
-    ('toast', 'forms-and-feedback', 'Show a brief notification above the page.'),
-
-    ('breadcrumb', 'navigation', 'Link the current page to its parent pages.'),
-    ('facet', 'navigation', 'Let readers choose filters for a dataset.'),
-    ('pagination', 'navigation', 'Link to other pages of a query result.'),
-    ('status_bar', 'navigation', 'Show status messages and links in a horizontal bar.'),
-    ('steps', 'navigation', 'Mark progress through the stages of a task.'),
-    ('tab', 'navigation', 'Switch between related pages using labeled tabs.'),
-
-    ('code', 'page-layout', 'Display source code with syntax highlighting.'),
-    ('columns', 'page-layout', 'Compare plans, features, or options in side-by-side cards.'),
-    ('divider', 'page-layout', 'Separate sections with a horizontal rule.'),
-    ('foldable', 'page-layout', 'Let readers expand individual sections to see their contents.'),
-    ('hero', 'page-layout', 'Introduce a page with a headline, media, and a call to action.'),
-    ('html', 'page-layout', 'Insert your own HTML markup into the page.'),
-    ('shell', 'page-layout', 'Set the page layout, navigation, branding, and footer.'),
-    ('text', 'page-layout', 'Write paragraphs using plain text or Markdown.'),
-    ('title', 'page-layout', 'Add a heading and choose its level.'),
-
-    ('cookie', 'http-responses', 'Set a cookie in the visitor''s browser.'),
-    ('csv', 'http-responses', 'Export query rows as a downloadable CSV file.'),
-    ('download', 'http-responses', 'Send a file directly to the visitor.'),
-    ('http_header', 'http-responses', 'Set response headers for caching, content types, and more.'),
-    ('json', 'http-responses', 'Return query results as JSON for an API.'),
-    ('redirect', 'http-responses', 'Send the visitor to another URL.'),
-    ('rss', 'http-responses', 'Publish an RSS feed from query results.'),
-    ('status_code', 'http-responses', 'Set the HTTP status code returned by a page.'),
-
-    ('authentication', 'server-logic', 'Restrict access by checking a password against a stored hash.'),
-    ('debug', 'server-logic', 'Inspect the values passed to a component as JSON.'),
-    ('dynamic', 'server-logic', 'Render SQLPage components described by JSON data.'),
-    ('log', 'server-logic', 'Write a message to the SQLPage server log.')
-)
-UPDATE component SET (catalog_category, catalog_summary) = (copy.category, copy.summary)
-FROM copy WHERE component.name = copy.name;
+INSERT INTO component (name, icon, introduced_in_version, catalog_category) VALUES
+    ('alert', 'alert-triangle', NULL, 'forms-and-feedback'),
+    ('authentication', 'lock', '0.7.2', 'server-logic'),
+    ('big_number', 'chart-area', '0.28.0', 'display-data'),
+    ('breadcrumb', 'dots', '0.18.0', 'navigation'),
+    ('button', 'hand-click', '0.14.0', 'forms-and-feedback'),
+    ('card', 'credit-card', NULL, 'display-data'),
+    ('carousel', 'carousel-horizontal', '0.18.3', 'display-data'),
+    ('chart', 'timeline', NULL, 'display-data'),
+    ('code', 'code', '0.19.0', 'page-layout'),
+    ('columns', 'columns', '0.29.0', 'page-layout'),
+    ('cookie', 'cookie', NULL, 'http-responses'),
+    ('csv', 'download', NULL, 'http-responses'),
+    ('datagrid', 'grid-dots', NULL, 'display-data'),
+    ('debug', 'bug', NULL, 'server-logic'),
+    ('divider', 'separator', '0.18.0', 'page-layout'),
+    ('download', 'download', '0.37.0', 'http-responses'),
+    ('dynamic', 'repeat', NULL, 'server-logic'),
+    ('empty_state', 'info-circle', '0.35.0', 'forms-and-feedback'),
+    ('facet', 'filter', '0.46.0', 'navigation'),
+    ('foldable', 'chevrons-down', '0.29.0', 'page-layout'),
+    ('form', 'cursor-text', NULL, 'forms-and-feedback'),
+    ('hero', 'home', NULL, 'page-layout'),
+    ('html', 'html', '0.25.0', 'page-layout'),
+    ('http_header', 'world-www', NULL, 'http-responses'),
+    ('json', 'code', '0.9.0', 'http-responses'),
+    ('list', 'list', NULL, 'display-data'),
+    ('log', 'logs', '0.37.1', 'server-logic'),
+    ('login', 'password-user', '0.39.0', 'forms-and-feedback'),
+    ('map', 'map', '0.8.0', 'display-data'),
+    ('modal', 'app-window', '0.36.0', 'forms-and-feedback'),
+    ('pagination', 'sailboat-2', '0.40.0', 'navigation'),
+    ('redirect', 'arrow-right', '0.7.2', 'http-responses'),
+    ('rss', 'rss', '0.20.0', 'http-responses'),
+    ('shell', 'layout-navbar', NULL, 'page-layout'),
+    ('status_bar', 'layout-bottombar', '0.49.0', 'navigation'),
+    ('status_code', 'error-404', NULL, 'http-responses'),
+    ('steps', 'dots-circle-horizontal', NULL, 'navigation'),
+    ('tab', 'row-insert-bottom', '0.9.5', 'navigation'),
+    ('table', 'table', NULL, 'display-data'),
+    ('text', 'align-left', NULL, 'page-layout'),
+    ('timeline', 'git-commit', '0.13.0', 'display-data'),
+    ('title', 'letter-case-upper', '0.19.0', 'page-layout'),
+    ('toast', 'notification', '0.46.0', 'forms-and-feedback'),
+    ('tracking', 'timeline-event-text', '0.18.0', 'display-data');
 
 WITH copy(name, category, summary) AS (VALUES
     ('client_ip', 'request-data', 'Get the IP address of the client making the request.'),
@@ -170,7 +153,7 @@ CREATE VIEW reference_parameter AS
 WITH fields AS (
     SELECT 'component' AS kind, component AS entry,
         CASE WHEN top_level THEN 'top-level-parameters' ELSE 'row-level-parameters' END AS section,
-        name, type, optional, coalesce(description_md, description) AS description_md, optional AS position
+        name, type, optional, description_md, optional AS position
     FROM parameter
     UNION ALL
     SELECT 'function', "function", 'parameters', name, type, optional, description_md, "index"

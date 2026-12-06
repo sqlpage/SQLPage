@@ -3,7 +3,8 @@ select 'redirect' as component,
 where not exists (select 1 from component where name = $component);
 
 select 'http_header' as component,
-    'public, max-age=600, stale-while-revalidate=3600, stale-if-error=86400' as "Cache-Control",
+    case when $component in ('list', 'table') or sqlpage.request_method() <> 'GET' then 'private, no-store'
+        else 'public, max-age=600, stale-while-revalidate=3600, stale-if-error=86400' end as "Cache-Control",
     printf('<%s>; rel="canonical"', sqlpage.link('component', json_object('component', $component))) as "Link";
 
 select 'dynamic' as component, sqlpage.run_sql('sqlpage/docs-reference.sql', json_object(
@@ -13,25 +14,21 @@ select 'dynamic' as component, sqlpage.run_sql('sqlpage/docs-reference.sql', jso
 select 'title' as component, 2 as level, 'Examples' as contents, 'examples' as id
 where exists (select 1 from example where component = $component);
 
-with examples as (
-    -- HTTP headers and shells can only run at the start of a response.
-    select *,
-        case when component not in ('shell', 'http_header') then properties end as result,
-        case when length(trim(description)) <= 120
-            and glob('*[^a-zA-Z0-9 ,.''()-]*', trim(description)) = 0
-            then trim(description) end as short_title
-    from example_with_source where component = $component
-)
+select 'text' as component,
+    'For examples that use sample tables, download the [SQLite sample data](/examples/reference/sample-data.sql.txt). In a fresh SQLPage app, run `sqlite3 sqlpage/sqlpage.db < sample-data.sql.txt` from the app directory. Save the example as a SQL page and point any links to that file.' as contents_md
+where exists (
+    select 1 from example where component = $component
+    and (source glob '*demo_*' or source glob '*from customers*' or source glob '*from customer_feedback*' or source glob '*from tickets*')
+);
+
 select 'dynamic' as component, json_array(
     json_object(
-        'component', 'docs-example', 'number', example_number,
-        'title', short_title, 'description_md', case when short_title is null then description end,
-        'source', source,
-        'preview', result is not null
+        'component', 'docs-example', 'number', number, 'title', title,
+        'description_md', description, 'source', source,
+        'preview', preview, 'standalone_url', case when not preview then '/' || path end
     ),
-    json(coalesce(result, '[]')),
-    -- Keep every native component of the example inside the same result panel.
-    case when result is not null then json_object('component', 'docs-example', 'end_result', true)
+    coalesce(sqlpage.run_sql(case when preview then path end), '[]'),
+    case when preview then json_object('component', 'docs-example', 'end_result', true)
         else json_array() end
 ) as properties
-from examples order by example_id;
+from example where component = $component order by number;

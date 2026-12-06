@@ -2,6 +2,7 @@
 
 ## unreleased
 
+- A table row action without a link leaves its cell empty. ([#1709](https://github.com/sqlpage/SQLPage/pull/1709))
 - SQLPage reports syntax errors before running any statements in the affected SQL file. ([#1706](https://github.com/sqlpage/SQLPage/discussions/1706))
 - OIDC logs focus on configuration and failures. SQLPage omits tokens, cookie values, user claims, and callback and logout query strings from OIDC diagnostics.
 - Standard alert descriptions have higher text contrast.
@@ -17,6 +18,7 @@
 - SQLite query results preserve the full 64-bit range of `INTEGER` values. ([#1636](https://github.com/sqlpage/SQLPage/issues/1636))
 - Big number title links have a larger target for touch and pointer users.
 - Carousel slide indicators and pagination arrows now have accessible names. Keyboard users can activate carousel arrows and enabled pagination links. Screen readers announce the current page.
+- The carousel's `delay` parameter controls the interval between automatically changing slides.
 - Button, card, carousel, and login images accept alternative text. Embedded card frames use their own title or the card title.
 - Inline links are underlined so they stand out without relying on color. The documentation search button has a clear accessible name separate from its shortcut hint.
 - Disabled buttons expose their state to assistive technology and cannot be activated.

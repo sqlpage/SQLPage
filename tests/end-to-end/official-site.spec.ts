@@ -21,11 +21,12 @@ test("Open documentation", async ({ page }) => {
 
   const response = await page.goto("/component.sql?component=button");
   expect(response?.status()).toBe(200);
-  await expect(
-    page
-      .locator('button[type="submit"][form="poem"][formaction^="?action"]')
-      .first(),
-  ).toBeVisible();
+  const poem_example = page.locator("#example-7");
+  await poem_example.getByRole("textbox").fill("A test poem");
+  await poem_example.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Saved poem" })).toBeVisible();
+  await page.getByRole("link", { name: "Read the saved poem" }).click();
+  await expect(page.getByText("A test poem", { exact: true })).toBeVisible();
 });
 
 async function expectContrast(
@@ -221,6 +222,47 @@ test("browse, filter and copy a component example on a phone", async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
+});
+
+test("component examples keep inline previews and direct runnable URLs", async ({
+  page,
+}) => {
+  await page.goto("/component.sql?component=button");
+  const inline = page.locator("#example-1");
+  await expect(inline.getByRole("button", { name: "Enabled" })).toBeVisible();
+  await expect(inline.getByRole("button", { name: "Copy SQL" })).toBeVisible();
+  await expect(inline.getByRole("link", { name: "Open demo" })).toHaveCount(0);
+  await page.goto("/reference/components/button/01-button-with-link.sql");
+  await expect(page.getByRole("button", { name: "Enabled" })).toBeVisible();
+
+  await page.goto("/component.sql?component=shell");
+  const standalone = page.locator("#example-1");
+  await expect(standalone.getByRole("heading", { name: "Result" })).toHaveCount(
+    0,
+  );
+  await standalone.getByRole("link", { name: "Open demo" }).click();
+  await expect(page).toHaveTitle("SQLPage: SQL websites");
+
+  await page.goto("/component.sql?component=cookie");
+  await page
+    .locator("#example-1")
+    .getByRole("link", { name: "Open demo" })
+    .click();
+  await expect(page.getByText(/Color received.*no cookie yet/)).toBeVisible();
+  await page.getByRole("button", { name: "Set cookie and reload" }).click();
+  await expect(
+    page.getByText(/Color received from your browser: green/),
+  ).toBeVisible();
+
+  await page.goto("/component.sql?component=form");
+  const walkthrough = page.locator("#example-1");
+  await expect(
+    walkthrough.getByRole("heading", { name: "Result" }),
+  ).toHaveCount(0);
+  await walkthrough.getByRole("link", { name: /Try the form/ }).click();
+  await page.getByLabel("Sample name").fill("My sample");
+  await page.getByRole("button", { name: "Save entry" }).click();
+  await expect(page.getByText("My sample", { exact: true })).toBeVisible();
 });
 
 test("the page outline follows fragment links and scrolling", async ({
@@ -734,6 +776,10 @@ test("no console errors on map page", async ({ page }) => {
 });
 
 test("no console errors on card page", async ({ page }) => {
+  // The card embeds a third-party player whose scripts log their own errors.
+  await page.route("https://www.youtube.com/embed/**", (route) =>
+    route.fulfill({ status: 204 }),
+  );
   await checkNoConsoleErrors(page, "card");
 });
 
@@ -769,84 +815,53 @@ test("form component documentation", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("form select combines initial options with remote search results", async ({
-  page,
-}) => {
-  await page.goto("/component.sql?component=form");
+for (const { example, fieldName, submittedValue } of [
+  { example: 7, fieldName: "component[]", submittedValue: '["form","map"]' },
+  { example: 15, fieldName: "component", submittedValue: "map" },
+]) {
+  test(`remote select submits ${fieldName} from form example ${example}`, async ({
+    page,
+  }) => {
+    await page.goto(`/component.sql?component=form#example-${example}`);
 
-  const field = page
-    .locator("label")
-    .filter({
-      has: page.locator(
-        'select[data-options_source="examples/from_component_options_source.sql?category=component"]',
-      ),
-    })
-    .first();
-  const select = field.locator("select");
-  const input = field.locator('input[role="combobox"]');
-  await expect(input).toBeAttached();
+    const form = page.locator(`#example-${example}`).locator("form");
+    const select = form.locator(`select[name="${fieldName}"]`);
+    const input = form.locator('input[role="combobox"]');
+    const selected = (label: string) =>
+      form
+        .getByText(label, { exact: true })
+        .and(form.locator(":not(option)"))
+        .filter({ visible: true });
+    const focus = (label: string) =>
+      fieldName === "component[]" ? input.click() : selected(label).click();
 
-  const initialState = await select.evaluate((element: HTMLSelectElement) => {
-    const tomselect = element.tomselect;
-    return {
-      value: tomselect?.getValue(),
-      labels: Object.fromEntries(
-        Object.entries(tomselect?.options ?? {}).map(([value, option]) => [
-          value,
-          option?.label,
-        ]),
-      ),
-    };
-  });
-  expect(initialState).toEqual({
-    value: "form",
-    labels: { form: "Form" },
-  });
-
-  await field
-    .getByText("Form", { exact: true })
-    .filter({ visible: true })
-    .click();
-  async function search(query: string) {
+    await expect(select).toHaveValue("form");
+    await expect(selected("Form")).toBeVisible();
+    await focus("Form");
     await Promise.all([
-      page.waitForResponse((response) =>
-        response
-          .url()
-          .includes(
-            `examples/from_component_options_source.sql?category=component&search=${query}`,
-          ),
-      ),
-      input.fill(query),
+      page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === "/examples/from_component_options_source.sql" &&
+          url.searchParams.get("category") === "component" &&
+          url.searchParams.get("search") === "form"
+        );
+      }),
+      input.fill("form"),
     ]);
-  }
-  await search("form");
-  await expect
-    .poll(async () =>
-      select.evaluate((element: HTMLSelectElement) => ({
-        value: element.tomselect?.getValue(),
-        formLabel: element.tomselect?.options.form?.label,
-      })),
-    )
-    .toEqual({
-      value: "form",
-      formLabel: "form",
-    });
+    await input.blur();
+    await expect(selected("form")).toBeVisible();
+    await expect(select).toHaveValue("form");
 
-  await search("map");
-  await expect
-    .poll(async () =>
-      select.evaluate((element: HTMLSelectElement) => ({
-        value: element.tomselect?.getValue(),
-        formLabel: element.tomselect?.options.form?.label,
-        mapLabel: element.tomselect?.options.map?.label,
-      })),
-    )
-    .toEqual({
-      value: "form",
-      formLabel: "form",
-      mapLabel: "map",
-    });
-});
+    await focus("form");
+    await input.fill("map");
+    await form.getByRole("option", { name: "map", exact: true }).click();
+    await form.getByRole("button", { name: "Submit" }).click();
+    await expect(
+      page.getByText(`:component = ${submittedValue}`, { exact: true }),
+    ).toBeVisible();
+  });
+}
 
 test("form type=select searchable=true", async ({ page }) => {
   await page.goto("/examples/form");
@@ -910,83 +925,67 @@ test("modal (page)", async ({ page }) => {
 test("table action buttons - edit_url and delete_url", async ({ page }) => {
   await page.goto("/documentation.sql?component=table");
   const tableSection = page.locator(".table-responsive", {
-    has: page.getByRole("cell", { name: "PharmaCo" }),
+    has: page.getByRole("cell", { name: "Website", exact: true }),
   });
 
   const editButton = tableSection.getByTitle("Edit").first();
   await expect(editButton).toBeVisible();
-  await expect(editButton).toHaveAttribute("href", /action=edit&update_id=\d+/);
+  await expect(editButton).toHaveAttribute("href", /action=edit&id=\d+/);
 
   const deleteButton = tableSection.getByTitle("Delete").first();
   await expect(deleteButton).toBeVisible();
-  await expect(deleteButton).toHaveAttribute(
-    "href",
-    /action=delete&delete_id=\d+/,
-  );
+  await expect(deleteButton).toHaveAttribute("href", /action=delete&id=\d+/);
 });
 
 test("table action buttons - custom_actions", async ({ page }) => {
   await page.goto("/documentation.sql?component=table");
   const tableSection = page.locator(".table-responsive", {
-    has: page.getByRole("cell", { name: "PharmaCo" }),
+    has: page.getByRole("cell", { name: "Website", exact: true }),
   });
 
-  const historyButton = tableSection
-    .getByTitle("View Standard History")
-    .first();
-  await expect(historyButton).toBeVisible();
-  await expect(historyButton).toHaveAttribute(
-    "href",
-    /action=history&standard_id=\d+/,
-  );
+  const detailsButton = tableSection.getByTitle("Details").first();
+  await expect(detailsButton).toBeVisible();
+  await expect(detailsButton).toHaveAttribute("href", /record\.sql\?id=\d+/);
 });
 
 test("table action buttons - _sqlpage_actions", async ({ page }) => {
   await page.goto("/documentation.sql?component=table");
   const tableSection = page.locator(".table-responsive", {
-    has: page.getByRole("cell", { name: "PharmaCo" }),
+    has: page.getByRole("cell", { name: "Website", exact: true }),
   });
 
-  const pdfButtons = tableSection.getByTitle("View Presentation");
+  const pdfButtons = tableSection.getByTitle("View presentation");
   await expect(pdfButtons.first()).toBeVisible();
   await expect(pdfButtons).toHaveCount(3);
 
   const firstPdfButton = pdfButtons.first();
   await expect(firstPdfButton).toHaveAttribute(
     "href",
-    "https://sql-page.com/pgconf/2024-sqlpage-badass.pdf",
+    "/pgconf/2024-sqlpage-badass.pdf",
   );
 
-  const setInUseButton = tableSection.getByTitle("Set In Use");
+  const setInUseButton = tableSection.getByTitle("Start using");
   await expect(setInUseButton).toBeVisible();
-  await expect(setInUseButton).toHaveAttribute(
-    "href",
-    /action=set_in_use&standard_id=32/,
-  );
+  await expect(setInUseButton).toHaveAttribute("href", /id=1&action=use/);
 
-  const retireButton = tableSection.getByTitle("Retire Standard");
+  const retireButton = tableSection.getByTitle("Retire");
   await expect(retireButton).toBeVisible();
-  await expect(retireButton).toHaveAttribute(
-    "href",
-    /action=retire&standard_id=33/,
-  );
+  await expect(retireButton).toHaveAttribute("href", /id=2&action=delete/);
 });
 
 test("table action buttons - disabled action", async ({ page }) => {
   await page.goto("/documentation.sql?component=table");
   const tableSection = page.locator(".table-responsive", {
-    has: page.getByRole("cell", { name: "PharmaCo" }),
+    has: page.getByRole("cell", { name: "Website", exact: true }),
   });
 
-  const viewPresentationButtons = tableSection.getByTitle("View Presentation");
+  const viewPresentationButtons = tableSection.getByTitle("View presentation");
   await expect(viewPresentationButtons).toHaveCount(3);
 
-  const actionColumnButtons = tableSection.locator(
-    "td._col_Action a[data-action='Action']",
-  );
-  await expect(actionColumnButtons).toHaveCount(3);
-
-  const emptyActionButton = actionColumnButtons.last();
-  await expect(emptyActionButton).toHaveAttribute("href", "null");
-  await expect(emptyActionButton).toHaveAttribute("title", "Action");
+  const archive = tableSection.getByRole("row").filter({
+    has: page.getByRole("cell", { name: "Archive", exact: true }),
+  });
+  const action = archive.getByRole("cell").last();
+  await expect(action).toBeEmpty();
+  await expect(action.getByRole("link")).toHaveCount(0);
 });
