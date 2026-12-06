@@ -26,6 +26,14 @@ Add `theme=light` or `theme=dark` to a component reference URL to preview its
 live examples using SQLPage's stock theme. For example, visit
 `/component.sql?component=form&theme=light`.
 
+## Function reference
+
+Edit each function in [`sqlpage/content/functions/`](sqlpage/content/functions/).
+The filename matches the function name and determines its reference URL.
+Use YAML front matter for the catalog summary, return type, and ordered
+`parameters` list. Set `required: true` on required arguments.
+Write the overview and examples in Markdown below the front matter.
+
 ## Component reference
 
 Document Handlebars component parameters in the first comment of `sqlpage/templates/<component>.handlebars`. Start with a short summary paragraph, then give the complete overview, followed by `## Top-level parameters` and `## Row-level parameters`. Omit empty sections. For the nine components implemented in Rust, put the overview and parameter list in that component's `README.md` under `reference/components/` using the same structure.
