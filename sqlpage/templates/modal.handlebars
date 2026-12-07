@@ -19,6 +19,7 @@ Modals are closed by default. Open one from a button or link targeting its ID.
  - **scrollable** (BOOLEAN): Create a scrollable modal that allows scroll the modal body.
  - **small** (BOOLEAN): Indicates that the modal box has a reduced width.
  - **style** (TEXT): Applies CSS styles to the embedded content.
+ - **visible** (BOOLEAN): Opens this modal once on load when true, without an inline script and without changing the URL hash. If several modals set this, only the last one opens. A URL hash that names a different modal takes precedence.
 
 ## Row-level parameters
 
@@ -29,7 +30,7 @@ Modals are closed by default. Open one from a button or link targeting its ID.
     id="{{id}}"
     tabindex="-1"
     aria-hidden="false"
-    aria-labelledby="{{id}}-title">
+    aria-labelledby="{{id}}-title"{{~#if visible}} data-modal-visible{{/if}}>
     <div role="document" class="modal-dialog {{#if small}} modal-sm{{/if}}{{#if large}} modal-lg{{/if}}{{#if scrollable}} modal-dialog-scrollable{{/if}}">
         <div class="modal-content">
             <div class="modal-header">

@@ -61,9 +61,11 @@
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
   .docs-example-layout > .docs-example-source {
-    position: sticky;
-    top: var(--docs-header-height);
-    align-self: start;
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+  .docs-example-layout > .docs-example-source pre {
+    max-height: none;
   }
   .docs-example-result {
     display: grid;
