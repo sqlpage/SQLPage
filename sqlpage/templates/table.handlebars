@@ -21,7 +21,7 @@ Advanced users can apply custom styles to table columns using a CSS class with t
  - **empty_description** (TEXT): Text to display if the table does not contain any row. Defaults to "no data".
  - **freeze_columns** (BOOLEAN): Whether to freeze the leftmost column of the table.
  - **freeze_footers** (BOOLEAN): Whether to freeze the footer (bottom row) of the table, only works if that row has the `_sqlpage_footer` property applied to it.
- - **freeze_headers** (BOOLEAN): Whether to freeze the top row of the table.
+ - **freeze_headers** (BOOLEAN): Whether to freeze the top row of the table. Links to rows with `_sqlpage_id` scroll the target into view below the header.
  - **hover** (BOOLEAN): Whether to enable a hover state on table rows.
  - **icon** (TEXT): Set this to the name of a column whose content should be interpreted as a tabler icon name. Used to display icons in the table. This argument can be repeated multiple times to intepret multiple columns as icons. Introduced in v0.8.0.
  - **id** (TEXT)

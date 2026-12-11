@@ -1,0 +1,5 @@
+@media (max-width: 900px) {
+  .table thead th {
+    padding-block: 20px;
+  }
+}

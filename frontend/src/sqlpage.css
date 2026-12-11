@@ -87,6 +87,8 @@ code {
 
 .table-freeze-headers {
   max-height: 50vh;
+  /* Fallback before table initialization measures the header. */
+  scroll-padding-top: 2.1rem;
 }
 
 .table-freeze-footers {
@@ -104,11 +106,6 @@ code {
   left: 0;
   background: var(--tblr-bg-surface-secondary);
   box-shadow: 3px 0 3px var(--tblr-border-color);
-}
-
-/* Prevent the fixed headers from hiding the selected target row */
-.table-freeze-headers > table > :is(tbody, tfoot) > tr[id] {
-  scroll-margin-top: 2.1rem;
 }
 
 .article-text {

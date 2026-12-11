@@ -34,10 +34,40 @@ async function load_embed(host: HTMLElement, src: string) {
   host.dispatchEvent(new CustomEvent("fragment-loaded", { bubbles: true }));
 }
 
+function setup_frozen_table_header(table_el: HTMLTableElement) {
+  const scroller = table_el.parentElement;
+  const header = table_el.tHead;
+  if (!header || !scroller?.classList.contains("table-freeze-headers")) return;
+
+  const update_scroll_padding = () => {
+    scroller.style.scrollPaddingTop = `${Math.ceil(header.getBoundingClientRect().height)}px`;
+  };
+  update_scroll_padding();
+  new ResizeObserver(update_scroll_padding).observe(header, {
+    box: "border-box",
+  });
+
+  // The browser may have jumped to the fragment before table initialization.
+  const target = table_el.querySelector(
+    ":scope > :is(tbody, tfoot) > tr:target",
+  );
+  if (target) {
+    const row_rect = target.getBoundingClientRect();
+    const header_rect = header.getBoundingClientRect();
+    if (
+      row_rect.top < header_rect.bottom &&
+      row_rect.bottom > header_rect.top
+    ) {
+      scroller.scrollTop -= Math.ceil(header_rect.bottom - row_rect.top);
+    }
+  }
+}
+
 function setup_table(root_el: HTMLElement) {
   const search_input = root_el.querySelector<HTMLInputElement>("input.search");
   const table_el = root_el.querySelector("table");
   if (!table_el) return;
+  setup_frozen_table_header(table_el);
   const sort_buttons = [
     ...table_el.querySelectorAll<HTMLElement>(
       ":scope > thead button.sort[data-sort]",
