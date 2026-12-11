@@ -77,6 +77,8 @@ code {
   position: sticky;
   top: 0;
   z-index: 2;
+  /* Temporary workaround for Tabler's translucent header cells (tabler/tabler#3279). */
+  background-color: var(--tblr-bg-surface);
 }
 
 .table-freeze-footers > table > tfoot {

@@ -365,6 +365,10 @@ for (const [width, layout] of [
     });
     expect(scrolled).toBeGreaterThan(0);
     expect(await frozenLeft()).toBeCloseTo(start, 0);
+    await expect(table.locator("thead")).toHaveCSS(
+      "background-color",
+      /^rgb\(/,
+    );
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
