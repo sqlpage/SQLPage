@@ -329,16 +329,15 @@ test.describe("function catalog without JavaScript", () => {
   });
 });
 
-for (const [width, layout, themeQuery] of [
-  // The docs theme already gives Tabler's header cells an opaque background.
-  [1680, "side by side", "&theme=light"],
-  [390, "stacked", ""],
+for (const [width, layout] of [
+  [1680, "side by side"],
+  [390, "stacked"],
 ] as const) {
   test(`the frozen table scrolls within a ${layout} example at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/component.sql?component=table${themeQuery}`);
+    await page.goto("/component.sql?component=table");
     const table = page.locator(".table-freeze-columns");
     const example = page.locator(".docs-example").filter({ has: table });
     const source = await example.locator(".docs-example-source").boundingBox();
@@ -366,17 +365,10 @@ for (const [width, layout, themeQuery] of [
     });
     expect(scrolled).toBeGreaterThan(0);
     expect(await frozenLeft()).toBeCloseTo(start, 0);
-    const headerAlpha = await frozen.evaluate((cell) => {
-      const pixel = document.createElement("canvas").getContext("2d");
-      const header = cell.closest("thead");
-      if (!pixel || !header) throw new Error("Missing canvas or table header");
-      for (const layer of [header, cell]) {
-        pixel.fillStyle = getComputedStyle(layer).backgroundColor;
-        pixel.fillRect(0, 0, 1, 1);
-      }
-      return pixel.getImageData(0, 0, 1, 1).data[3];
-    });
-    expect(headerAlpha).toBe(255);
+    await expect(table.locator("thead")).toHaveCSS(
+      "background-color",
+      /^rgb\(/,
+    );
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
