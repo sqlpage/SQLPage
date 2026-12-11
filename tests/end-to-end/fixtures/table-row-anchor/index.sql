@@ -1,6 +1,6 @@
 SELECT 'shell' AS component, 'table.css' AS css;
 
-SELECT 'table' AS component, TRUE AS freeze_headers, TRUE AS sort,
+SELECT 'table' AS component, TRUE AS freeze_headers,
        TRUE AS search, TRUE AS small, 'Jump to row' AS markdown;
 
 WITH RECURSIVE rows(n) AS (
