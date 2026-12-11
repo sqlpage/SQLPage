@@ -42,9 +42,11 @@
 //! [SQLPage documentation](https://sql-page.com/documentation.sql).
 
 use crate::AppState;
-use crate::templates::SplitTemplate;
+use crate::diagnostic::Diagnostic;
+use crate::templates::SourcedTemplate;
 use crate::webserver::ErrorWithStatus;
-use crate::webserver::error::ClientError;
+use crate::webserver::database::{SqlFile, diagnostic::SqlSource, sql::SourceSpan};
+use crate::webserver::error::{ClientError, anyhow_error_status, html_data};
 use crate::webserver::http::{RequestContext, ResponseFormat};
 use crate::webserver::response_writer::{AsyncResponseWriter, ResponseWriter};
 use actix_web::body::MessageBody;
@@ -55,10 +57,9 @@ use actix_web::http::header::{
 };
 use actix_web::http::{StatusCode, header};
 use actix_web::{HttpResponse, HttpResponseBuilder};
-use anyhow::{Context as AnyhowContext, bail, format_err};
+use anyhow::{Context as AnyhowContext, bail};
 use awc::cookie::time::Duration;
-use handlebars::{BlockContext, JsonValue, RenderError, Renderable};
-use serde::Serialize;
+use handlebars::{BlockContext, JsonValue, Renderable};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::convert::TryFrom;
@@ -115,41 +116,57 @@ impl HeaderContext {
         }
     }
     pub async fn handle_row(self, data: JsonValue) -> anyhow::Result<PageContext> {
+        self.handle_row_with_source(data, None).await
+    }
+
+    pub(crate) async fn handle_row_with_source(
+        self,
+        data: JsonValue,
+        span: Option<SourceSpan>,
+    ) -> anyhow::Result<PageContext> {
         log::debug!("Handling header row: {data}");
-        let comp_opt =
-            get_object_str(&data, "component").and_then(|s| HeaderComponent::try_from(s).ok());
-        match comp_opt {
-            Some(HeaderComponent::StatusCode) => self.status_code(&data).map(PageContext::Header),
-            Some(HeaderComponent::HttpHeader) => {
-                self.add_http_header(&data).map(PageContext::Header)
-            }
-            Some(HeaderComponent::Redirect) => self.redirect(&data),
-            Some(HeaderComponent::Json) => self.json(&data),
-            Some(HeaderComponent::Csv) => self.csv(&data).await,
-            Some(HeaderComponent::Cookie) => self.add_cookie(&data).map(PageContext::Header),
-            Some(HeaderComponent::Authentication) => self.authentication(data).await,
-            Some(HeaderComponent::Download) => self.download(&data),
-            Some(HeaderComponent::Log) => self.log(&data),
-            None => self.start_body(data).await,
-        }
+        let Some(component) =
+            get_object_str(&data, "component").and_then(|s| HeaderComponent::try_from(s).ok())
+        else {
+            return self.start_body(data, span).await;
+        };
+        let file = self.request_context.sql_file.clone();
+        let result = match component {
+            HeaderComponent::StatusCode => self.status_code(&data).map(PageContext::Header),
+            HeaderComponent::HttpHeader => self.add_http_header(&data).map(PageContext::Header),
+            HeaderComponent::Redirect => self.redirect(&data),
+            HeaderComponent::Json => self.json(&data),
+            HeaderComponent::Csv => self.csv(&data).await,
+            HeaderComponent::Cookie => self.add_cookie(&data).map(PageContext::Header),
+            HeaderComponent::Authentication => self.authentication(data).await,
+            HeaderComponent::Download => self.download(&data),
+            HeaderComponent::Log => self.log(&data),
+        };
+        at_statement(result, &file, span)
     }
 
     pub async fn handle_error(self, err: anyhow::Error) -> anyhow::Result<PageContext> {
-        // Reduce the error to its client-safe form. The single environment
-        // check lives in `ClientError::new`; here we only branch on the result.
-        let client_error = ClientError::new(&err, self.app_state.config.environment, None);
-        if client_error.is_generic() {
-            // Production: no body byte has been sent yet, so bubble the error
-            // up. The top-level handler then produces a proper error *response*
-            // (correct status code and the production-safe HTML error page)
-            // instead of a 200 body. The detailed error never reaches the client.
+        if self.request_context.response_format != ResponseFormat::Html
+            || anyhow_error_status(&err).is_some()
+        {
             return Err(err);
         }
-        log::debug!("Handling header error: {err}");
-        // Development: show the full detail inline as an error component.
-        let mut data = client_error.to_html_data();
+        // The page hasn't sent its headers. Its length, media type, cookies and
+        // other headers belong to the successful response, not the error page.
+        let mut error_page = Self::new(self.app_state, self.request_context, self.writer);
+        error_page
+            .response
+            .status(StatusCode::INTERNAL_SERVER_ERROR)
+            .insert_header((header::CACHE_CONTROL, "no-store"));
+        let mut data = html_data(
+            &err,
+            &error_page.app_state,
+            Some(&error_page.request_context),
+            None,
+            false,
+        );
         data["component"] = json!("error");
-        self.start_body(data).await
+        error_page.start_body(data, None).await
     }
 
     fn status_code(mut self, data: &JsonValue) -> anyhow::Result<Self> {
@@ -392,7 +409,11 @@ impl HeaderContext {
         Ok(PageContext::Close(self.into_response(body)?))
     }
 
-    async fn start_body(mut self, data: JsonValue) -> anyhow::Result<PageContext> {
+    async fn start_body(
+        mut self,
+        data: JsonValue,
+        span: Option<SourceSpan>,
+    ) -> anyhow::Result<PageContext> {
         self.add_server_timing_header()?;
         let environment = self.app_state.config.environment;
         let body_renderer = match self.request_context.response_format {
@@ -404,12 +425,14 @@ impl HeaderContext {
                 JsonBodyRenderer::new_jsonlines_with_first_row(self.writer, &data),
             ),
             ResponseFormat::Html => {
-                let html_renderer =
-                    HtmlRenderContext::new(self.app_state, self.request_context, self.writer, data)
-                        .await
-                        .with_context(
-                            || "Failed to create a render context from the header context.",
-                        )?;
+                let html_renderer = HtmlRenderContext::new_with_source(
+                    self.app_state,
+                    self.request_context,
+                    self.writer,
+                    data,
+                    span,
+                )
+                .await?;
                 BodyRenderer::Html(html_renderer)
             }
         };
@@ -465,6 +488,20 @@ fn take_object_str(json: &mut JsonValue, key: &str) -> Option<String> {
     }
 }
 
+fn at_statement<T>(
+    result: anyhow::Result<T>,
+    file: &SqlFile,
+    span: Option<SourceSpan>,
+) -> anyhow::Result<T> {
+    result.map_err(|error| {
+        if let Some(span) = span {
+            SqlSource::attach(error, file, span.into())
+        } else {
+            error
+        }
+    })
+}
+
 /// A body renderer for one of the supported output formats. It can receive
 /// rows and write them, in its format, to an `io::Write`.
 pub enum BodyRenderer {
@@ -496,35 +533,62 @@ impl AnyRenderBodyContext {
     }
 
     pub async fn handle_row(&mut self, data: &JsonValue) -> anyhow::Result<()> {
+        self.handle_row_with_source(data, None).await
+    }
+
+    pub(crate) async fn handle_row_with_source(
+        &mut self,
+        data: &JsonValue,
+        source: Option<(&SqlFile, SourceSpan)>,
+    ) -> anyhow::Result<()> {
         log::debug!(
             "<- Rendering properties: {}",
             serde_json::to_string(&data).unwrap_or_else(|e| e.to_string())
         );
-        match &mut self.renderer {
-            BodyRenderer::Html(render_context) => render_context.handle_row(data).await,
+        let result = match &mut self.renderer {
+            BodyRenderer::Html(render_context) => {
+                return render_context
+                    .handle_row_with_source(data, source.map(|(_, span)| span))
+                    .await;
+            }
             BodyRenderer::Json(json_body_renderer) => json_body_renderer.handle_row(data),
             BodyRenderer::Csv(csv_renderer) => csv_renderer.handle_row(data).await,
+        };
+        if let Some((file, span)) = source {
+            at_statement(result, file, Some(span))
+        } else {
+            result
         }
     }
 
     pub async fn handle_error(&mut self, error: &anyhow::Error) -> anyhow::Result<()> {
         // The full error is always logged server-side, regardless of the
         // environment and of which format the client requested.
-        log::error!("SQL error: {error:?}");
+        if !matches!(self.renderer, BodyRenderer::Html(_)) {
+            log::error!("{error:#}");
+        }
         // Reduce the raw error to its client-safe form ONCE, here, before it
         // reaches any format renderer. In production this strips the source
         // path, the SQL statement, the raw database error, and the backtrace.
-        let query_number = match &self.renderer {
-            BodyRenderer::Html(html) => Some(html.current_statement),
-            BodyRenderer::Json(_) | BodyRenderer::Csv(_) => None,
-        };
-        let client_error = ClientError::new(error, self.environment, query_number);
         match &mut self.renderer {
-            BodyRenderer::Html(render_context) => render_context.handle_error(&client_error).await,
-            BodyRenderer::Json(json_body_renderer) => {
-                json_body_renderer.handle_error(&client_error)
+            BodyRenderer::Html(html) => {
+                let data = html_data(
+                    error,
+                    &html.app_state,
+                    Some(&html.request_context),
+                    Some(html.current_statement),
+                    true,
+                );
+                html.handle_error(&data).await
             }
-            BodyRenderer::Csv(csv_renderer) => csv_renderer.handle_error(&client_error).await,
+            BodyRenderer::Json(renderer) => {
+                renderer.handle_error(&ClientError::new(error, self.environment, None))
+            }
+            BodyRenderer::Csv(renderer) => {
+                renderer
+                    .handle_error(&ClientError::new(error, self.environment, None))
+                    .await
+            }
         }
     }
 
@@ -746,7 +810,7 @@ pub struct HtmlRenderContext<W: Write> {
     app_state: Arc<AppState>,
     pub writer: W,
     current_component: Option<SplitTemplateRenderer>,
-    shell_renderer: SplitTemplateRenderer,
+    shell: SplitTemplateRenderer,
     current_statement: usize,
     request_context: RequestContext,
 }
@@ -759,18 +823,25 @@ impl<W: Write> HtmlRenderContext<W> {
     pub async fn new(
         app_state: Arc<AppState>,
         request_context: RequestContext,
-        mut writer: W,
+        writer: W,
         initial_row: JsonValue,
     ) -> anyhow::Result<HtmlRenderContext<W>> {
+        Self::new_with_source(app_state, request_context, writer, initial_row, None).await
+    }
+
+    async fn new_with_source(
+        app_state: Arc<AppState>,
+        request_context: RequestContext,
+        mut writer: W,
+        initial_row: JsonValue,
+        span: Option<SourceSpan>,
+    ) -> anyhow::Result<HtmlRenderContext<W>> {
         log::debug!("Creating the shell component for the page");
-
-        let mut initial_rows = vec![Cow::Borrowed(&initial_row)];
-
-        if !initial_rows
-            .first()
-            .and_then(|c| get_object_str(c, "component"))
+        let (shell_row, body_row, mut shell_opener) = if get_object_str(&initial_row, "component")
             .is_some_and(Self::is_shell_component)
         {
+            (initial_row, None, span)
+        } else {
             let default_shell = if request_context.is_embedded {
                 FRAGMENT_SHELL_COMPONENT
             } else {
@@ -780,13 +851,8 @@ impl<W: Write> HtmlRenderContext<W> {
             log::trace!(
                 "No shell component found in the first row. Adding the default shell: {added_row}"
             );
-            initial_rows.insert(0, Cow::Owned(added_row));
-        }
-        let mut rows_iter = initial_rows.into_iter().map(Cow::into_owned);
-
-        let shell_row = rows_iter
-            .next()
-            .expect("shell row should exist at this point");
+            (added_row, Some(initial_row), None)
+        };
         let mut shell_component =
             get_object_str(&shell_row, "component").expect("shell should exist");
         if request_context.is_embedded && shell_component != FRAGMENT_SHELL_COMPONENT {
@@ -794,29 +860,34 @@ impl<W: Write> HtmlRenderContext<W> {
                 "Embedded pages cannot use a shell component! Ignoring the '{shell_component}' component and its properties: {shell_row}"
             );
             shell_component = FRAGMENT_SHELL_COMPONENT;
+            shell_opener = None;
         }
-        let mut shell_renderer = Self::create_renderer(
+        let shell = Self::create_renderer(
             shell_component,
             Arc::clone(&app_state),
             0,
             request_context.content_security_policy.nonce,
         )
-        .await
-        .with_context(|| "The shell component should always exist")?;
-        log::debug!("Rendering the shell with properties: {shell_row}");
-        shell_renderer.render_start(&mut writer, shell_row)?;
+        .await;
+        let shell = shell.and_then(|mut renderer| {
+            log::debug!("Rendering the shell with properties: {shell_row}");
+            renderer.render_start(&mut writer, shell_row)?;
+            Ok(renderer)
+        });
+        let mut shell = at_statement(shell, &request_context.sql_file, shell_opener)?;
+        shell.context.opener = shell_opener;
 
         let mut initial_context = HtmlRenderContext {
             app_state,
             writer,
             current_component: None,
-            shell_renderer,
+            shell,
             current_statement: 1,
             request_context,
         };
 
-        for row in rows_iter {
-            initial_context.handle_row(&row).await?;
+        if let Some(row) = body_row {
+            initial_context.handle_row_with_source(&row, span).await?;
         }
 
         Ok(initial_context)
@@ -830,47 +901,80 @@ impl<W: Write> HtmlRenderContext<W> {
         &mut self,
         component_name: &str,
         data: &JsonValue,
+        span: Option<SourceSpan>,
     ) -> anyhow::Result<()> {
-        if Self::is_shell_component(component_name) {
-            bail!(
-                "There cannot be more than a single shell per page. You are trying to open the {component_name} component, but a shell component is already opened for the current page. You can fix this by removing the extra shell component, or by moving this component to the top of the SQL file, before any other component that displays data."
-            );
-        }
-
-        if component_name == "log" {
-            return handle_log_component(
+        let result = if Self::is_shell_component(component_name) {
+            Err(Diagnostic::new("There cannot be more than a single shell per page")
+                .hint(format!("Use {component_name} as the first component that displays content, or remove it."))
+                .into())
+        } else if component_name == "log" {
+            handle_log_component(
                 &self.request_context.source_path,
                 Some(self.current_statement),
                 data,
-            );
-        }
-
-        match self.open_component_with_data(component_name, &data).await {
-            Ok(_) => Ok(()),
-            Err(err) => match HeaderComponent::try_from(component_name) {
-                Ok(_) => bail!(
-                    "The {component_name} component cannot be used after data has already been sent to the client's browser. \n\
-                                This component must be used before any other component. \n\
-                                    To fix this, either move the call to the '{component_name}' component to the top of the SQL file, \n\
-                                or create a new SQL file where '{component_name}' is the first component."
-                ),
-                Err(()) => Err(err),
-            },
-        }
+            )
+        } else {
+            // A closing failure belongs to the previous component.
+            self.close_component()?;
+            match self.start_component(component_name, data).await {
+                Ok(_) => {
+                    self.current_component
+                        .as_mut()
+                        .expect("just started the current component")
+                        .context
+                        .opener = span;
+                    Ok(())
+                }
+                Err(error)
+                    if HeaderComponent::try_from(component_name).is_ok()
+                        && error.downcast_ref::<ErrorWithStatus>()
+                            == Some(&ErrorWithStatus { status: StatusCode::NOT_FOUND }) =>
+                {
+                    Err(Diagnostic::new(format!(
+                        "The {component_name} component came after page content"
+                    ))
+                    .hint(format!(
+                        "Move the {component_name} before the first component that displays content."
+                    ))
+                    .into())
+                }
+                Err(error) => Err(error),
+            }
+        };
+        at_statement(result, &self.request_context.sql_file, span)
     }
 
     pub async fn handle_row(&mut self, data: &JsonValue) -> anyhow::Result<()> {
-        let new_component = get_object_str(data, "component");
-        if let Some(component_name) = new_component {
-            self.handle_component(component_name, data).await?;
-        } else if self.current_component.is_none() {
-            self.open_component_with_data(DEFAULT_COMPONENT, &JsonValue::Null)
-                .await?;
-            self.render_current_template_with_data(&data).await?;
-        } else {
-            self.render_current_template_with_data(&data).await?;
+        self.handle_row_with_source(data, None).await
+    }
+
+    async fn handle_row_with_source(
+        &mut self,
+        data: &JsonValue,
+        span: Option<SourceSpan>,
+    ) -> anyhow::Result<()> {
+        if let Some(component_name) = get_object_str(data, "component") {
+            return self.handle_component(component_name, data, span).await;
         }
-        Ok(())
+        if self.current_component.is_none() {
+            self.start_component(DEFAULT_COMPONENT, &JsonValue::Null)
+                .await?;
+        }
+        let component = self
+            .current_component
+            .as_mut()
+            .expect("just started the current component");
+        let file = &self.request_context.sql_file;
+        at_statement(
+            component.render_item(&mut self.writer, data.clone()),
+            file,
+            span,
+        )?;
+        at_statement(
+            self.shell.render_item(&mut self.writer, JsonValue::Null),
+            file,
+            self.shell.context.opener,
+        )
     }
 
     #[allow(clippy::unused_async, unknown_lints, clippy::unused_async_trait_impl)]
@@ -881,10 +985,9 @@ impl<W: Write> HtmlRenderContext<W> {
     }
 
     /// Renders an already-reduced, client-safe error into the page.
-    pub async fn handle_error(&mut self, error: &ClientError) -> anyhow::Result<()> {
+    pub async fn handle_error(&mut self, data: &JsonValue) -> anyhow::Result<()> {
         self.close_component()?;
-        let data = error.to_html_data();
-        let saved_component = self.open_component_with_data("error", &data).await?;
+        let saved_component = self.start_component("error", data).await?;
         self.close_component()?;
         self.current_component = saved_component;
         Ok(())
@@ -895,12 +998,14 @@ impl<W: Write> HtmlRenderContext<W> {
     /// component), where the page is already committed to HTML.
     pub async fn handle_result<R>(&mut self, result: &anyhow::Result<R>) -> anyhow::Result<()> {
         if let Err(error) = result {
-            let client_error = ClientError::new(
+            let data = html_data(
                 error,
-                self.app_state.config.environment,
+                &self.app_state,
+                Some(&self.request_context),
                 Some(self.current_statement),
+                true,
             );
-            self.handle_error(&client_error).await
+            self.handle_error(&data).await
         } else {
             Ok(())
         }
@@ -908,24 +1013,8 @@ impl<W: Write> HtmlRenderContext<W> {
 
     pub async fn handle_result_and_log<R>(&mut self, result: &anyhow::Result<R>) {
         if let Err(e) = self.handle_result(result).await {
-            log::error!("{e}");
+            log::error!("{e:#}");
         }
-    }
-
-    async fn render_current_template_with_data<T: Serialize>(
-        &mut self,
-        data: &T,
-    ) -> anyhow::Result<()> {
-        if self.current_component.is_none() {
-            self.set_current_component(DEFAULT_COMPONENT).await?;
-        }
-        self.current_component
-            .as_mut()
-            .expect("just set the current component")
-            .render_item(&mut self.writer, json!(data))?;
-        self.shell_renderer
-            .render_item(&mut self.writer, JsonValue::Null)?;
-        Ok(())
     }
 
     async fn create_renderer(
@@ -936,7 +1025,7 @@ impl<W: Write> HtmlRenderContext<W> {
     ) -> anyhow::Result<SplitTemplateRenderer> {
         let split_template = app_state
             .all_templates
-            .get_template(&app_state, component)
+            .get_sourced_template(&app_state, component)
             .await?;
         Ok(SplitTemplateRenderer::new(
             split_template,
@@ -946,57 +1035,51 @@ impl<W: Write> HtmlRenderContext<W> {
         ))
     }
 
-    /// Set a new current component and return the old one
-    async fn set_current_component(
+    /// Start a component after the previous component has been closed.
+    async fn start_component(
         &mut self,
         component: &str,
+        data: &JsonValue,
     ) -> anyhow::Result<Option<SplitTemplateRenderer>> {
         let current_component_index = self
             .current_component
             .as_ref()
             .map_or(1, |c| c.component_index);
-        let new_component = Self::create_renderer(
+        let template = Self::create_renderer(
             component,
             Arc::clone(&self.app_state),
             current_component_index + 1,
             self.request_context.content_security_policy.nonce,
         )
         .await?;
-        Ok(self.current_component.replace(new_component))
-    }
-
-    async fn open_component_with_data<T: Serialize>(
-        &mut self,
-        component: &str,
-        data: &T,
-    ) -> anyhow::Result<Option<SplitTemplateRenderer>> {
-        self.close_component()?;
-        let old_component = self.set_current_component(component).await?;
-        self.current_component
+        let old_component = self.current_component.replace(template);
+        let current = self
+            .current_component
             .as_mut()
-            .expect("just set the current component")
-            .render_start(&mut self.writer, json!(data))?;
+            .expect("just set the current component");
+        current.render_start(&mut self.writer, data.clone())?;
         Ok(old_component)
     }
 
     fn close_component(&mut self) -> anyhow::Result<()> {
-        if let Some(old_component) = self.current_component.as_mut() {
-            old_component.render_end(&mut self.writer)?;
+        if let Some(component) = self.current_component.as_mut() {
+            at_statement(
+                component.render_end(&mut self.writer),
+                &self.request_context.sql_file,
+                component.context.opener,
+            )?;
         }
         Ok(())
     }
 
     pub async fn close(mut self) -> W {
-        if let Some(old_component) = self.current_component.as_mut() {
-            let res = old_component
-                .render_end(&mut self.writer)
-                .map_err(|e| format_err!("Unable to render the component closing: {e}"));
-            self.handle_result_and_log(&res).await;
-        }
-        let res = self
-            .shell_renderer
-            .render_end(&mut self.writer)
-            .map_err(|e| format_err!("Unable to render the shell closing: {e}"));
+        let res = self.close_component();
+        self.handle_result_and_log(&res).await;
+        let res = at_statement(
+            self.shell.render_end(&mut self.writer),
+            &self.request_context.sql_file,
+            self.shell.context.opener,
+        );
         self.handle_result_and_log(&res).await;
         self.writer
     }
@@ -1028,11 +1111,16 @@ impl<W: Write> handlebars::Output for HandlebarWriterOutput<W> {
     }
 }
 
+struct ComponentContext {
+    handlebars: handlebars::Context,
+    opener: Option<SourceSpan>,
+}
+
 pub struct SplitTemplateRenderer {
-    split_template: Arc<SplitTemplate>,
+    split_template: Arc<SourcedTemplate>,
     // LocalVars is a large struct, so we store it on the heap
     local_vars: Option<Box<handlebars::LocalVars>>,
-    ctx: Box<handlebars::Context>,
+    context: Box<ComponentContext>,
     app_state: Arc<AppState>,
     row_index: usize,
     component_index: usize,
@@ -1046,7 +1134,7 @@ const _: () = assert!(
 
 impl SplitTemplateRenderer {
     fn new(
-        split_template: Arc<SplitTemplate>,
+        split_template: Arc<SourcedTemplate>,
         app_state: Arc<AppState>,
         component_index: usize,
         nonce: u64,
@@ -1056,15 +1144,19 @@ impl SplitTemplateRenderer {
             local_vars: None,
             app_state,
             row_index: 0,
-            ctx: Box::new(handlebars::Context::null()),
+            context: Box::new(ComponentContext {
+                handlebars: handlebars::Context::null(),
+                opener: None,
+            }),
             component_index,
             nonce,
         }
     }
-    fn render_start<W: Write>(&mut self, writer: W, data: JsonValue) -> Result<(), RenderError> {
+    fn render_start<W: Write>(&mut self, writer: W, data: JsonValue) -> anyhow::Result<()> {
         log::trace!(
             "Starting rendering of a template{} with the following top-level parameters: {data}",
             self.split_template
+                .parts
                 .name()
                 .map(|n| format!(" ('{n}')"))
                 .unwrap_or_default(),
@@ -1076,14 +1168,18 @@ impl SplitTemplateRenderer {
         blk.set_local_var("component_index", self.component_index.into());
         blk.set_local_var("csp_nonce", self.nonce.into());
 
-        *self.ctx.data_mut() = data;
+        *self.context.handlebars.data_mut() = data;
         let mut output = HandlebarWriterOutput(writer);
-        self.split_template.before_list.render(
-            &self.app_state.all_templates.handlebars,
-            &self.ctx,
-            &mut render_context,
-            &mut output,
-        )?;
+        self.split_template
+            .parts
+            .before_list
+            .render(
+                &self.app_state.all_templates.handlebars,
+                &self.context.handlebars,
+                &mut render_context,
+                &mut output,
+            )
+            .map_err(|error| self.split_template.render_error(error))?;
         let blk = render_context.block_mut();
         if let Some(blk) = blk {
             let local_vars = std::mem::take(blk.local_variables_mut());
@@ -1093,7 +1189,7 @@ impl SplitTemplateRenderer {
         Ok(())
     }
 
-    fn render_item<W: Write>(&mut self, writer: W, data: JsonValue) -> Result<(), RenderError> {
+    fn render_item<W: Write>(&mut self, writer: W, data: JsonValue) -> anyhow::Result<()> {
         log::trace!("Rendering a new item in the page: {data:?}");
         if let Some(local_vars) = self.local_vars.take() {
             let mut render_context = handlebars::RenderContext::new(None);
@@ -1108,12 +1204,16 @@ impl SplitTemplateRenderer {
             blk.set_local_var("csp_nonce", self.nonce.into());
             render_context.push_block(blk);
             let mut output = HandlebarWriterOutput(writer);
-            self.split_template.list_content.render(
-                &self.app_state.all_templates.handlebars,
-                &self.ctx,
-                &mut render_context,
-                &mut output,
-            )?;
+            self.split_template
+                .parts
+                .list_content
+                .render(
+                    &self.app_state.all_templates.handlebars,
+                    &self.context.handlebars,
+                    &mut render_context,
+                    &mut output,
+                )
+                .map_err(|error| self.split_template.render_error(error))?;
             render_context.pop_block();
             let blk = render_context.block_mut();
             if let Some(blk) = blk {
@@ -1125,10 +1225,11 @@ impl SplitTemplateRenderer {
         Ok(())
     }
 
-    fn render_end<W: Write>(&mut self, writer: W) -> Result<(), RenderError> {
+    fn render_end<W: Write>(&mut self, writer: W) -> anyhow::Result<()> {
         log::trace!(
             "Closing a template {}",
             self.split_template
+                .parts
                 .name()
                 .map(|name| format!("('{name}')"))
                 .unwrap_or_default(),
@@ -1146,12 +1247,16 @@ impl SplitTemplateRenderer {
                 .expect("ctx created without block")
                 .local_variables_mut() = *local_vars;
             let mut output = HandlebarWriterOutput(writer);
-            self.split_template.after_list.render(
-                &self.app_state.all_templates.handlebars,
-                &self.ctx,
-                &mut render_context,
-                &mut output,
-            )?;
+            self.split_template
+                .parts
+                .after_list
+                .render(
+                    &self.app_state.all_templates.handlebars,
+                    &self.context.handlebars,
+                    &mut render_context,
+                    &mut output,
+                )
+                .map_err(|error| self.split_template.render_error(error))?;
         }
         Ok(())
     }
@@ -1175,7 +1280,12 @@ mod tests {
         let mut output = Vec::new();
         let config = app_config::tests::test_config();
         let app_state = Arc::new(AppState::init(&config).await.unwrap());
-        let mut rdr = SplitTemplateRenderer::new(Arc::new(split), app_state, 0, 0);
+        let mut rdr = SplitTemplateRenderer::new(
+            Arc::new(SourcedTemplate::from_split(split)),
+            app_state,
+            0,
+            0,
+        );
         rdr.render_start(&mut output, json!({"name": "SQL"}))?;
         rdr.render_item(&mut output, json!({"x": 1}))?;
         rdr.render_item(&mut output, json!({"x": 2}))?;
@@ -1197,7 +1307,12 @@ mod tests {
         let mut output = Vec::new();
         let config = app_config::tests::test_config();
         let app_state = Arc::new(AppState::init(&config).await.unwrap());
-        let mut rdr = SplitTemplateRenderer::new(Arc::new(split), app_state, 0, 0);
+        let mut rdr = SplitTemplateRenderer::new(
+            Arc::new(SourcedTemplate::from_split(split)),
+            app_state,
+            0,
+            0,
+        );
         rdr.render_start(&mut output, json!(null))?;
         rdr.render_item(&mut output, json!({"x": 1}))?;
         rdr.render_item(&mut output, json!({"x": 2}))?;
@@ -1215,7 +1330,12 @@ mod tests {
         let mut output = Vec::new();
         let config = app_config::tests::test_config();
         let app_state = Arc::new(AppState::init(&config).await.unwrap());
-        let mut rdr = SplitTemplateRenderer::new(Arc::new(split), app_state, 0, 0);
+        let mut rdr = SplitTemplateRenderer::new(
+            Arc::new(SourcedTemplate::from_split(split)),
+            app_state,
+            0,
+            0,
+        );
         rdr.render_start(&mut output, json!(null))?;
         rdr.render_item(&mut output, json!({"x": 1}))?;
         rdr.render_item(&mut output, json!({"x": 2}))?;

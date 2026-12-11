@@ -1,10 +1,10 @@
 use super::Database;
-use super::error_highlighting::display_db_error;
 use crate::MIGRATIONS_DIR;
 use anyhow;
 use anyhow::Context;
 use sqlx::migrate::MigrateError;
 use sqlx::migrate::Migration;
+use sqlx::migrate::MigrationType;
 use sqlx::migrate::Migrator;
 
 pub async fn apply(config: &crate::app_config::AppConfig, db: &Database) -> anyhow::Result<()> {
@@ -34,36 +34,36 @@ pub async fn apply(config: &crate::app_config::AppConfig, db: &Database) -> anyh
     for m in migrator.iter() {
         log::info!("\t{}", DisplayMigration(m));
     }
-    migrator.run(&db.connection).await.map_err(|err| {
-        match err {
-            MigrateError::Execute(n, source) => {
-                let migration = failing_migration(&migrator.migrations, n)
-                    .expect("sqlx reports the version of a migration it just ran");
-                let source_file = migrations_dir.join(format!(
-                    "{:04}_{}{}",
-                    n,
-                    migration.description.replace(' ', "_"),
-                    migration.migration_type.suffix()
-                ));
-                display_db_error(&source_file, &migration.sql, source).context(format!(
+    let Err(error) = migrator.run(&db.connection).await else {
+        return Ok(());
+    };
+    let error = match error {
+        MigrateError::Execute(version, source) => {
+            if let Some(migration) = failing_migration(&migrator.migrations, version) {
+                anyhow::Error::new(source).context(format!(
                     "Failed to apply {} migration {}",
                     db,
                     DisplayMigration(migration)
                 ))
+            } else {
+                anyhow::Error::new(source)
+                    .context(format!("Failed to apply {db} migration version {version}"))
             }
-            source => anyhow::Error::new(source),
         }
-        .context(format!(
-            "Failed to apply database migrations from {MIGRATIONS_DIR:?}"
-        ))
-    })?;
-    Ok(())
+        source => anyhow::Error::new(source),
+    };
+    Err(error.context(format!(
+        "Failed to apply database migrations from {}",
+        migrations_dir.display()
+    )))
 }
 
 fn failing_migration(migrations: &[Migration], version: i64) -> Option<&Migration> {
-    migrations
+    let mut matched = migrations
         .iter()
-        .find(|m| m.version == version && !m.migration_type.is_down_migration())
+        .filter(|m| m.version == version && !m.migration_type.is_down_migration());
+    let migration = matched.next()?;
+    matched.next().is_none().then_some(migration)
 }
 
 struct DisplayMigration<'a>(&'a Migration);
@@ -77,7 +77,7 @@ impl std::fmt::Display for DisplayMigration<'_> {
             ..
         } = &self.0;
         write!(f, "[{version:04}]")?;
-        if migration_type != &sqlx::migrate::MigrationType::Simple {
+        if migration_type != &MigrationType::Simple {
             write!(f, " ({migration_type:?})")?;
         }
         write!(f, " {description}")?;
@@ -98,7 +98,6 @@ fn migration_err(operation: &'static str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqlx::migrate::MigrationType;
     use tempfile::TempDir;
 
     fn migration(version: i64, description: &str, migration_type: MigrationType) -> Migration {
@@ -131,11 +130,10 @@ mod tests {
     async fn only_the_failing_migration_is_named() {
         let error = apply_error(&[
             ("0001_ok.sql", "CREATE TABLE t(x);"),
-            ("0002_bad_thing.sql", "SELECT * FROM does_not_exist;"),
+            ("02_bad thing.sql", "SELECT * FROM does_not_exist;"),
         ])
         .await;
         assert!(error.contains("[0002] bad thing"), "{error}");
-        assert!(error.contains("0002_bad_thing.sql"), "{error}");
         assert!(error.contains("does_not_exist"), "{error}");
         assert!(!error.contains("[0001] ok"), "{error}");
     }
@@ -151,8 +149,19 @@ mod tests {
             error.contains("[0001] (ReversibleUp) add new users"),
             "{error}"
         );
-        assert!(error.contains("0001_add_new_users.up.sql"), "{error}");
         assert!(!error.contains("the down half"), "{error}");
+    }
+
+    #[actix_web::test]
+    async fn a_duplicate_migration_version_does_not_claim_a_filename() {
+        let error = apply_error(&[
+            ("1_first.sql", "SELECT * FROM does_not_exist;"),
+            ("1_second.sql", "SELECT * FROM also_does_not_exist;"),
+        ])
+        .await;
+        assert!(error.contains("migration version 1"), "{error}");
+        assert!(!error.contains("1_first.sql"), "{error}");
+        assert!(!error.contains("1_second.sql"), "{error}");
     }
 
     #[test]

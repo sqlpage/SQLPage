@@ -1,214 +1,120 @@
-use std::{
-    fmt::Write,
-    path::{Path, PathBuf},
-};
+use sqlparser::tokenizer::Location;
+use sqlx::postgres::{PgDatabaseError, PgErrorPosition};
+use sqlx::sqlite::SqliteError;
 
-use super::sql::SourceSpan;
+use super::diagnostic::SqlLocation;
 
 #[derive(Debug)]
-struct NiceDatabaseError {
-    /// The source file that contains the query.
-    source_file: PathBuf,
+pub(crate) struct DatabaseFailure {
     /// The error that occurred.
-    db_err: sqlx::error::Error,
+    pub db_err: sqlx::error::Error,
     /// The query that was executed.
-    query: String,
-    /// The start location of the query in the source file, if the query was extracted from a larger file.
-    query_position: Option<SourceSpan>,
+    pub query: String,
 }
 
-fn write_source_position_info(
-    f: &mut std::fmt::Formatter<'_>,
-    source_file: &Path,
-    query_position: Option<SourceSpan>,
-) -> Result<(), std::fmt::Error> {
-    write!(f, "\n{}", source_file.display())?;
-    if let Some(query_position) = query_position {
-        let start_line = query_position.start.line;
-        let end_line = query_position.end.line;
-        if start_line == end_line {
-            write!(f, ": line {start_line}")?;
-        } else {
-            write!(f, ": lines {start_line} to {end_line}")?;
-        }
-    }
-    Ok(())
+pub(crate) enum DriverQueryPosition<'a> {
+    Sent(SqlLocation),
+    Internal {
+        query: &'a str,
+        location: SqlLocation,
+    },
 }
 
-impl std::fmt::Display for NiceDatabaseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "In \"{}\": The following error occurred while executing an SQL statement:\n{}\n\nThe SQL statement sent by SQLPage was:\n",
-            self.source_file.display(),
-            self.db_err
-        )?;
-        if let sqlx::error::Error::Database(db_err) = &self.db_err {
-            let Some(mut offset) = db_err.offset() else {
-                write!(f, "{}", self.query)?;
-                self.show_position_info(f)?;
-                return Ok(());
-            };
-            for line in self.query.lines() {
-                if offset > line.len() {
-                    offset -= line.len() + 1;
-                } else {
-                    highlight_line_offset(f, line, offset);
-                    self.show_position_info(f)?;
-                    break;
-                }
+fn byte_offset(source: &str, offset: usize) -> Option<SqlLocation> {
+    let prefix = source.get(..offset)?;
+    let line = u64::try_from(prefix.bytes().filter(|b| *b == b'\n').count()).ok()? + 1;
+    let column = u64::try_from(prefix.rsplit('\n').next()?.chars().count()).ok()? + 1;
+    Some(SqlLocation::Token(Location::new(line, column)))
+}
+
+fn postgres_position(source: &str, position: usize) -> Option<SqlLocation> {
+    // PostgreSQL returns a one-based character index, including end of input.
+    let offset = source
+        .char_indices()
+        .map(|(index, _)| index)
+        .chain(std::iter::once(source.len()))
+        .nth(position.checked_sub(1)?)?;
+    byte_offset(source, offset)
+}
+
+pub(super) fn driver_query_position<'a>(
+    sql: &str,
+    error: &'a sqlx::error::Error,
+) -> Option<DriverQueryPosition<'a>> {
+    let sqlx::error::Error::Database(native) = error else {
+        return None;
+    };
+    if let Some(pg) = native.try_downcast_ref::<PgDatabaseError>() {
+        return match pg.position()? {
+            PgErrorPosition::Original(position) => {
+                postgres_position(sql, position).map(DriverQueryPosition::Sent)
             }
-            Ok(())
-        } else {
-            write!(f, "{}", self.query)?;
-            self.show_position_info(f)?;
-            Ok(())
-        }
+            PgErrorPosition::Internal { position, query } => Some(DriverQueryPosition::Internal {
+                query,
+                location: postgres_position(query, position)?,
+            }),
+        };
     }
-}
-
-impl NiceDatabaseError {
-    fn show_position_info(&self, f: &mut std::fmt::Formatter<'_>) -> Result<(), std::fmt::Error> {
-        write_source_position_info(f, &self.source_file, self.query_position)
+    if native.try_downcast_ref::<SqliteError>().is_some() {
+        return byte_offset(sql, native.offset()?).map(DriverQueryPosition::Sent);
     }
+    None
 }
 
-impl std::error::Error for NiceDatabaseError {}
-
-#[derive(Debug)]
-struct NicePositionedError {
-    source_file: PathBuf,
-    query_position: SourceSpan,
-    error: anyhow::Error,
-}
-
-impl std::fmt::Display for NicePositionedError {
+impl std::fmt::Display for DatabaseFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "In \"{}\": {:#}", self.source_file.display(), self.error)?;
-        write_source_position_info(f, &self.source_file, Some(self.query_position))
+        let driver_position = self.driver_position();
+        f.write_str("SQL sent to database")?;
+        if let Some(DriverQueryPosition::Sent(location)) = &driver_position {
+            write!(f, " ({location})")?;
+        }
+        write!(f, "\n{}", self.query)?;
+        if let Some(DriverQueryPosition::Internal { query, location }) = driver_position {
+            write!(
+                f,
+                "\n\nSQL generated inside PostgreSQL ({location})\n{query}"
+            )?;
+        }
+        Ok(())
     }
 }
 
-impl std::error::Error for NicePositionedError {
+impl DatabaseFailure {
+    pub(crate) fn driver_position(&self) -> Option<DriverQueryPosition<'_>> {
+        driver_query_position(&self.query, &self.db_err)
+    }
+}
+
+impl std::error::Error for DatabaseFailure {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(self.error.as_ref())
+        Some(&self.db_err)
     }
 }
 
-pub(super) fn is_positioned_error(error: &anyhow::Error) -> bool {
-    error.downcast_ref::<NicePositionedError>().is_some()
-}
-
-/// Display a database error without any position information
 #[must_use]
-pub(super) fn display_db_error(
-    source_file: &Path,
-    query: &str,
-    db_err: sqlx::error::Error,
-) -> anyhow::Error {
-    anyhow::Error::new(NiceDatabaseError {
-        source_file: source_file.to_path_buf(),
-        db_err,
-        query: query.to_string(),
-        query_position: None,
-    })
-}
-
-/// Display a database error with a highlighted line and character offset.
-#[must_use]
-pub(super) fn display_stmt_db_error(
-    source_file: &Path,
-    query: &str,
-    query_position: SourceSpan,
-    db_err: sqlx::error::Error,
-) -> anyhow::Error {
-    anyhow::Error::new(NiceDatabaseError {
-        source_file: source_file.to_path_buf(),
+pub(super) fn database_failure(query: &str, db_err: sqlx::error::Error) -> anyhow::Error {
+    anyhow::Error::new(DatabaseFailure {
         db_err,
         query: query.to_owned(),
-        query_position: Some(query_position),
     })
 }
 
-#[must_use]
-pub(super) fn display_stmt_error(
-    source_file: &Path,
-    query_position: SourceSpan,
-    error: anyhow::Error,
-) -> anyhow::Error {
-    anyhow::Error::new(NicePositionedError {
-        source_file: source_file.to_path_buf(),
-        query_position,
-        error,
-    })
-}
-
-/// Highlight a line with a character offset.
-pub(super) fn highlight_line_offset<W: Write>(msg: &mut W, line: &str, offset: usize) {
-    writeln!(msg, "{line}").unwrap();
-    writeln!(msg, "{}⬆️", " ".repeat(offset)).unwrap();
-}
-
-/// Highlight an error given a line and a character offset
-/// line and `col_num` are 1-based
-pub(super) fn quote_source_with_highlight(source: &str, line_num: u64, col_num: u64) -> String {
-    let mut msg = String::new();
-    let col_num_usize = usize::try_from(col_num)
-        .unwrap_or_default()
-        .saturating_sub(1);
-    for (current_line_num, line) in (1_u64..).zip(source.lines()) {
-        if current_line_num + 1 == line_num || current_line_num == line_num + 1 {
-            writeln!(msg, "{line}").unwrap();
-        } else if current_line_num == line_num {
-            highlight_line_offset(&mut msg, line, col_num_usize);
-        } else if current_line_num > line_num + 1 {
-            break;
-        }
+#[test]
+fn driver_offsets_use_their_own_units() {
+    let source = "SELECT 'é',\n    bad_token";
+    let bad_token = source.find("bad_token").unwrap();
+    let char_position = source[..bad_token].chars().count() + 1;
+    for location in [
+        byte_offset(source, bad_token),
+        postgres_position(source, char_position),
+    ] {
+        assert_eq!(location.unwrap().to_string(), "Line 2, column 5");
     }
-    msg
-}
-
-#[test]
-fn test_display_stmt_error_includes_file_and_line() {
-    let err = display_stmt_error(
-        Path::new("example.sql"),
-        SourceSpan {
-            start: super::sql::SourceLocation {
-                line: 12,
-                column: 3,
-            },
-            end: super::sql::SourceLocation {
-                line: 12,
-                column: 17,
-            },
-        },
-        anyhow::anyhow!("boom"),
+    assert!(byte_offset("é", 1).is_none());
+    assert!(postgres_position("é", 0).is_none());
+    assert!(postgres_position("é", 3).is_none());
+    assert_eq!(
+        postgres_position("é", 2).unwrap().to_string(),
+        "Line 1, column 2"
     );
-    let message = err.to_string();
-    assert!(message.contains("In \"example.sql\": boom"));
-    assert!(message.contains("example.sql: line 12"));
-}
-
-#[test]
-fn test_display_stmt_error_includes_error_chain() {
-    let err = display_stmt_error(
-        Path::new("example.sql"),
-        SourceSpan {
-            start: super::sql::SourceLocation { line: 4, column: 1 },
-            end: super::sql::SourceLocation {
-                line: 4,
-                column: 20,
-            },
-        },
-        anyhow::anyhow!("native database error").context("Failed to set variable x"),
-    );
-    let message = err.to_string();
-    assert!(message.contains("Failed to set variable x: native database error"));
-}
-
-#[test]
-fn test_quote_source_with_highlight() {
-    let source = "SELECT *\nFROM table\nWHERE <syntax error>";
-    let expected = "FROM table\nWHERE <syntax error>\n     ⬆️\n";
-    assert_eq!(quote_source_with_highlight(source, 3, 6), expected);
 }

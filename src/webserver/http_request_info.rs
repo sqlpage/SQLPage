@@ -88,6 +88,33 @@ pub struct RequestInfo {
     pub server_timing: Arc<ServerTiming>,
 }
 
+impl RequestInfo {
+    /// Build the development report lazily, after the response disclosure check.
+    pub(crate) fn diagnostic_body(&self) -> Vec<(String, String)> {
+        let mut fields = Vec::new();
+        if !self.post_variables.is_empty() {
+            fields.push((
+                "Form data".into(),
+                serde_json::json!(self.post_variables).to_string(),
+            ));
+        }
+        if let Some(body) = &self.raw_body {
+            fields.push(("Request body".into(), format!("{} bytes", body.len())));
+        }
+        for (name, file) in &self.uploaded_files.0 {
+            fields.push((
+                format!("Upload: {name}"),
+                format!(
+                    "{} ({} bytes)",
+                    file.file_name.as_deref().unwrap_or("file"),
+                    file.size
+                ),
+            ));
+        }
+        fields
+    }
+}
+
 #[derive(Debug)]
 pub struct ExecutionContext {
     pub request: Rc<RequestInfo>,

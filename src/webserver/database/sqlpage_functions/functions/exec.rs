@@ -1,8 +1,9 @@
 use std::borrow::Cow;
+use std::io::ErrorKind;
 
-use anyhow::Context;
 use tracing::Instrument;
 
+use crate::diagnostic::Diagnostic;
 use crate::webserver::http_request_info::RequestInfo;
 
 /// Executes an external command and returns its output.
@@ -12,9 +13,9 @@ pub(super) async fn exec<'a>(
     args: Vec<Cow<'a, str>>,
 ) -> anyhow::Result<String> {
     if !request.app_state.config.allow_exec {
-        anyhow::bail!("The sqlpage.exec() function is disabled in the configuration, for security reasons.
-        Make sure you understand the security implications before enabling it, and never allow user input to be passed as the first argument to this function.
-        You can enable it by setting the allow_exec option to true in the sqlpage.json configuration file.")
+        return Err(Diagnostic::new("The sqlpage.exec() function is disabled")
+            .hint("Use allow_exec to enable trusted commands. Keep the executable name under your control.")
+            .into());
     }
     let exec_span = tracing::info_span!(
         "subprocess",
@@ -27,19 +28,24 @@ pub(super) async fn exec<'a>(
         .output()
         .instrument(exec_span)
         .await
-        .with_context(|| {
-            let mut s = format!("Unable to execute command: {program_name}");
-            for arg in args {
-                s.push(' ');
-                s.push_str(&arg);
-            }
-            s
+        .map_err(|error| {
+            let diagnostic = match error.kind() {
+                ErrorKind::NotFound => Diagnostic::new(format!(
+                    "Missing executable or interpreter for {program_name:?}"
+                ))
+                .hint("Check the executable path and any interpreter path it declares."),
+                ErrorKind::PermissionDenied => Diagnostic::new(format!(
+                    "Permission denied starting command {program_name:?}"
+                )),
+                _ => Diagnostic::new(format!("Could not start command {program_name:?}")),
+            };
+            diagnostic.with_cause(error)
         })?;
     if !res.status.success() {
-        anyhow::bail!(
-            "Command '{program_name}' failed with exit code {}: {}",
-            res.status,
-            String::from_utf8_lossy(&res.stderr)
+        return Err(
+            Diagnostic::new(format!("Command {program_name:?} failed ({})", res.status))
+                .detail("Standard error", String::from_utf8_lossy(&res.stderr))
+                .into(),
         );
     }
     Ok(String::from_utf8_lossy(&res.stdout).into_owned())

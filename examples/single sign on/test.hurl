@@ -5,7 +5,7 @@ header "Content-Type" contains "text/html"
 body contains "Welcome"
 body contains "Log in"
 body htmlUnescape contains "/protected"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/protected
 HTTP 303
@@ -47,4 +47,4 @@ body htmlUnescape contains "You're in, John Smith"
 body contains "demo@example.com"
 body contains "You have access to this protected page."
 body htmlUnescape contains "/assets/welcome.jpeg"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"

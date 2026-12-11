@@ -1,6 +1,7 @@
-use std::{future::Future, mem::take, sync::Arc, time::Duration};
+use std::{future::Future, mem::take, path::PathBuf, sync::Arc, time::Duration};
 
 use super::Database;
+use super::error_highlighting::{DriverQueryPosition, driver_query_position};
 use crate::{
     ON_CONNECT_FILE, ON_RESET_FILE,
     app_config::AppConfig,
@@ -71,7 +72,7 @@ impl Database {
                 config.database_connection_acquire_timeout_seconds,
             ));
         pool_options = add_on_return_to_pool(pool_options, on_reset);
-        pool_options = add_on_connection_handler(config, pool_options, on_connect);
+        pool_options = add_on_connection_handler(pool_options, on_connect);
         pool_options
     }
 }
@@ -123,8 +124,8 @@ fn max_connections(config: &AppConfig, kind: AnyKind) -> u32 {
 }
 
 struct ConnectionHooks {
-    on_connect: Option<Arc<str>>,
-    on_reset: Option<Arc<str>>,
+    on_connect: Option<Arc<ConnectionHook>>,
+    on_reset: Option<Arc<ConnectionHook>>,
 }
 
 impl ConnectionHooks {
@@ -136,26 +137,45 @@ impl ConnectionHooks {
     }
 }
 
-fn read_hook(config: &AppConfig, file_name: &str, handler: &str) -> Option<Arc<str>> {
-    let hook_file = config.configuration_directory.join(file_name);
-    if !hook_file.exists() {
+struct ConnectionHook {
+    path: PathBuf,
+    sql: String,
+}
+
+impl ConnectionHook {
+    fn log_error(&self, error: &sqlx::error::Error) {
+        let file = self.path.display();
+        match driver_query_position(&self.sql, error) {
+            Some(DriverQueryPosition::Sent(location)) => {
+                log::error!("Database hook {file} ({location}) failed: {error}");
+            }
+            Some(DriverQueryPosition::Internal { location, .. }) => {
+                log::error!(
+                    "Database hook {file} failed in SQL generated inside PostgreSQL ({location}): {error}"
+                );
+            }
+            None => log::error!("Database hook {file} failed: {error}"),
+        }
+    }
+}
+
+fn read_hook(config: &AppConfig, file_name: &str, handler: &str) -> Option<Arc<ConnectionHook>> {
+    let path = config.configuration_directory.join(file_name);
+    if !path.exists() {
         log::debug!(
             "Not creating a custom SQL {handler} because {} does not exist",
-            hook_file.display()
+            path.display()
         );
         return None;
     }
-    log::info!(
-        "Creating a custom SQL {handler} from {}",
-        hook_file.display()
-    );
-    match std::fs::read_to_string(&hook_file) {
+    log::info!("Creating a custom SQL {handler} from {}", path.display());
+    match std::fs::read_to_string(&path) {
         Ok(sql) => {
             log::trace!("The custom SQL {handler} is:\n{sql}");
-            Some(Arc::from(sql))
+            Some(Arc::new(ConnectionHook { path, sql }))
         }
         Err(e) => {
-            log::error!("Unable to read the file {}: {}", hook_file.display(), e);
+            log::error!("Unable to read the file {}: {}", path.display(), e);
             None
         }
     }
@@ -163,13 +183,13 @@ fn read_hook(config: &AppConfig, file_name: &str, handler: &str) -> Option<Arc<s
 
 fn add_on_return_to_pool(
     pool_options: PoolOptions<Any>,
-    sql: Option<Arc<str>>,
+    hook: Option<Arc<ConnectionHook>>,
 ) -> PoolOptions<Any> {
     pool_options.after_release(move |conn, meta| {
-        let sql = sql.clone();
+        let hook = hook.clone();
         Box::pin(async move {
-            if let Some(sql) = sql {
-                on_return_to_pool(conn, meta, sql).await
+            if let Some(hook) = hook {
+                on_return_to_pool(conn, meta, hook).await
             } else {
                 Ok(true)
             }
@@ -180,16 +200,19 @@ fn add_on_return_to_pool(
 fn on_return_to_pool(
     conn: &mut AnyConnection,
     meta: sqlx::pool::PoolConnectionMetadata,
-    sql: Arc<str>,
+    hook: Arc<ConnectionHook>,
 ) -> BoxFuture<'_, Result<bool, sqlx::error::Error>> {
     use sqlx::row::Row;
     Box::pin(async move {
         log::trace!("Running the custom SQL connection cleanup handler. {meta:?}");
-        let query_result = conn.fetch_optional(&*sql).await?;
+        let query_result = conn
+            .fetch_optional(hook.sql.as_str())
+            .await
+            .inspect_err(|error| hook.log_error(error))?;
         if let Some(query_result) = query_result {
             let is_healthy = query_result.try_get::<bool, _>(0);
             log::debug!("Is the connection healthy? {is_healthy:?}");
-            is_healthy
+            is_healthy.inspect_err(|error| hook.log_error(error))
         } else {
             log::debug!("No result from the custom SQL connection cleanup handler");
             Ok(true)
@@ -198,22 +221,18 @@ fn on_return_to_pool(
 }
 
 fn add_on_connection_handler(
-    config: &AppConfig,
     pool_options: PoolOptions<Any>,
-    sql: Option<Arc<str>>,
+    hook: Option<Arc<ConnectionHook>>,
 ) -> PoolOptions<Any> {
-    let on_connect_file_display = config
-        .configuration_directory
-        .join(ON_CONNECT_FILE)
-        .display()
-        .to_string();
     pool_options.after_connect(move |conn, _| {
-        let sql = sql.clone();
-        let on_connect_file_display = on_connect_file_display.clone();
+        let hook = hook.clone();
         Box::pin(async move {
-            if let Some(sql) = sql {
-                log::debug!("Running {on_connect_file_display} on new connection");
-                let r = conn.execute(&*sql).await?;
+            if let Some(hook) = hook {
+                log::debug!("Running {} on new connection", hook.path.display());
+                let r = conn
+                    .execute(hook.sql.as_str())
+                    .await
+                    .inspect_err(|error| hook.log_error(error))?;
                 log::debug!("Finished running connection handler on new connection: {r:?}");
             }
             Ok(())

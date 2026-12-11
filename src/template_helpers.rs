@@ -184,6 +184,7 @@ impl CanHelp for StaticPathHelper {
         let path = match name {
             "sqlpage.js" => static_filename!("sqlpage.js"),
             "sqlpage.css" => static_filename!("sqlpage.css"),
+            "error-report.js" => static_filename!("error-report.js"),
             "apexcharts.js" => static_filename!("apexcharts.js"),
             "tomselect.js" => static_filename!("tomselect.js"),
             "favicon.svg" => static_filename!("favicon.svg"),

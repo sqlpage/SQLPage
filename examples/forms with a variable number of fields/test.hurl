@@ -5,7 +5,7 @@ body contains "Pass an order"
 body contains "Quantity of Invisible Umbrella"
 body contains "Quantity of Silent Alarm Clock"
 body contains "Quantity of Pet Rock 2.0"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/order_insert.sql
 [FormParams]
@@ -31,4 +31,4 @@ body contains "1 x Silent Alarm Clock"
 body contains "Subtotal: 1 x 49.95"
 body contains "Total: 249.93 €"
 body not contains "Pet Rock 2.0"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"

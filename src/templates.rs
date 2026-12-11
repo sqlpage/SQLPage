@@ -1,10 +1,11 @@
 use crate::app_config::AppConfig;
+use crate::diagnostic::Annotation;
 use crate::file_cache::AsyncFromStrWithState;
 use crate::filesystem::FileAccess;
 use crate::template_helpers::register_all_helpers;
 use crate::{AppState, FileCache, TEMPLATES_DIR};
 use async_trait::async_trait;
-use handlebars::{Handlebars, Template, template::TemplateElement};
+use handlebars::{Handlebars, RenderError, Template, template::TemplateElement};
 use include_dir::{Dir, include_dir};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -20,6 +21,93 @@ impl SplitTemplate {
     pub fn name(&self) -> Option<&str> {
         self.before_list.name.as_deref()
     }
+}
+
+pub(crate) struct SourcedTemplate {
+    pub(crate) parts: Arc<SplitTemplate>,
+    source: Option<TemplateSource>,
+}
+
+impl SourcedTemplate {
+    fn compile(source: &str, path: &Path, template_name: String) -> anyhow::Result<Self> {
+        let parts = compile_template(source, path, template_name)?;
+        Ok(Self {
+            parts: Arc::new(parts),
+            source: Some(TemplateSource {
+                path: path.to_owned(),
+                text: Arc::from(source),
+            }),
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_split(parts: SplitTemplate) -> Self {
+        Self {
+            parts: Arc::new(parts),
+            source: None,
+        }
+    }
+
+    pub(crate) fn render_error(&self, error: RenderError) -> anyhow::Error {
+        let Some(source) = &self.source else {
+            return error.into();
+        };
+        // Inline blocks inherit a phase name from this split template. A
+        // separately registered partial can supply a different name and
+        // coordinates into its own template, which we do not have here.
+        let from_this_template = error.template_name.as_ref().is_some_and(|name| {
+            [
+                &self.parts.before_list,
+                &self.parts.list_content,
+                &self.parts.after_list,
+            ]
+            .iter()
+            .any(|phase| phase.name.as_ref() == Some(name))
+        });
+        if !from_this_template {
+            return error.into();
+        }
+        let failure = TemplateFailure {
+            path: source.path.clone(),
+            source: Arc::clone(&source.text),
+            position: error.line_no.zip(error.column_no),
+        };
+        Annotation::attach(failure, anyhow::Error::new(error))
+    }
+}
+
+struct TemplateSource {
+    path: PathBuf,
+    text: Arc<str>,
+}
+
+#[derive(Debug)]
+pub(crate) struct TemplateFailure {
+    pub(crate) path: PathBuf,
+    pub(crate) source: Arc<str>,
+    pub(crate) position: Option<(usize, usize)>,
+}
+
+impl std::fmt::Display for TemplateFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.path.display().fmt(f)?;
+        if let Some((line, column)) = self.position {
+            write!(f, " (Line {line}, column {column})")?;
+        }
+        Ok(())
+    }
+}
+
+fn compile_template(source: &str, path: &Path, name: String) -> anyhow::Result<SplitTemplate> {
+    let template = Template::compile_with_name(source, name).map_err(|error| {
+        let failure = TemplateFailure {
+            path: path.to_owned(),
+            source: Arc::from(source),
+            position: error.pos(),
+        };
+        Annotation::attach(failure, anyhow::Error::new(error))
+    })?;
+    Ok(split_template(template))
 }
 
 pub fn split_template(mut original: Template) -> SplitTemplate {
@@ -63,8 +151,19 @@ impl AsyncFromStrWithState for SplitTemplate {
         source_path: &Path,
     ) -> anyhow::Result<Self> {
         log::debug!("Compiling template \"{}\"", source_path.display());
-        let tpl = Template::compile_with_name(source, "SQLPage component".to_string())?;
-        Ok(split_template(tpl))
+        compile_template(source, source_path, source_path.display().to_string())
+    }
+}
+
+#[async_trait(? Send)]
+impl AsyncFromStrWithState for SourcedTemplate {
+    async fn from_str_with_state(
+        _app_state: &AppState,
+        source: &str,
+        source_path: &Path,
+    ) -> anyhow::Result<Self> {
+        log::debug!("Compiling template \"{}\"", source_path.display());
+        Self::compile(source, source_path, source_path.display().to_string())
     }
 }
 
@@ -98,7 +197,7 @@ fn is_template_list_item(element: &TemplateElement) -> bool {
 #[allow(clippy::module_name_repetitions)]
 pub struct AllTemplates {
     pub handlebars: Handlebars<'static>,
-    split_templates: FileCache<SplitTemplate>,
+    split_templates: FileCache<SourcedTemplate>,
 }
 
 const STATIC_TEMPLATES: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/sqlpage/templates");
@@ -127,8 +226,7 @@ impl AllTemplates {
                 .to_string_lossy()
                 .to_string();
             let source = String::from_utf8_lossy(file.contents());
-            let tpl = Template::compile_with_name(&source, name)?;
-            let split_template = split_template(tpl);
+            let split_template = SourcedTemplate::compile(&source, &path, name)?;
             self.split_templates.add_static(path, split_template);
         }
         Ok(())
@@ -148,6 +246,16 @@ impl AllTemplates {
         app_state: &AppState,
         name: &str,
     ) -> anyhow::Result<Arc<SplitTemplate>> {
+        Ok(Arc::clone(
+            &self.get_sourced_template(app_state, name).await?.parts,
+        ))
+    }
+
+    pub(crate) async fn get_sourced_template(
+        &self,
+        app_state: &AppState,
+        name: &str,
+    ) -> anyhow::Result<Arc<SourcedTemplate>> {
         use anyhow::Context;
         let path = Self::template_path(name);
         self.split_templates
@@ -157,6 +265,13 @@ impl AllTemplates {
     }
 
     pub fn get_static_template(&self, name: &str) -> anyhow::Result<Arc<SplitTemplate>> {
+        Ok(Arc::clone(&self.get_sourced_static_template(name)?.parts))
+    }
+
+    pub(crate) fn get_sourced_static_template(
+        &self,
+        name: &str,
+    ) -> anyhow::Result<Arc<SourcedTemplate>> {
         let path = Self::template_path(name);
         self.split_templates.get_static(&path)
     }

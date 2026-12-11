@@ -69,6 +69,7 @@ extern crate core;
 
 pub mod app_config;
 pub mod cli;
+mod diagnostic;
 pub mod dynamic_component;
 pub mod file_cache;
 pub mod filesystem;

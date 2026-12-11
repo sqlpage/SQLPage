@@ -3,7 +3,7 @@ HTTP 200
 [Asserts]
 body contains "SQLPage Authentication Demo"
 body contains "Access protected page"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/signin.sql
 HTTP 200
@@ -46,7 +46,7 @@ HTTP 200
 [Asserts]
 body contains "Welcome, hurl_user"
 body contains "top secret"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/logout.sql
 HTTP 302
