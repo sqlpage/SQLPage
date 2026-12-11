@@ -46,7 +46,7 @@ use crate::diagnostic::Diagnostic;
 use crate::templates::SourcedTemplate;
 use crate::webserver::ErrorWithStatus;
 use crate::webserver::database::{SqlFile, diagnostic::SqlSource, sql::SourceSpan};
-use crate::webserver::error::{ClientError, html_data};
+use crate::webserver::error::{ClientError, anyhow_error_status, html_data};
 use crate::webserver::http::{RequestContext, ResponseFormat};
 use crate::webserver::response_writer::{AsyncResponseWriter, ResponseWriter};
 use actix_web::body::MessageBody;
@@ -145,26 +145,28 @@ impl HeaderContext {
         at_statement(result, &file, span)
     }
 
-    pub async fn handle_error(mut self, err: anyhow::Error) -> anyhow::Result<PageContext> {
+    pub async fn handle_error(self, err: anyhow::Error) -> anyhow::Result<PageContext> {
         if self.request_context.response_format != ResponseFormat::Html
-            || err
-                .downcast_ref::<sqlx::error::Error>()
-                .is_some_and(|e| matches!(e, sqlx::error::Error::PoolTimedOut))
+            || anyhow_error_status(&err).is_some()
         {
             return Err(err);
         }
-        self.response
+        // The page hasn't sent its headers. Its length, media type, cookies and
+        // other headers belong to the successful response, not the error page.
+        let mut error_page = Self::new(self.app_state, self.request_context, self.writer);
+        error_page
+            .response
             .status(StatusCode::INTERNAL_SERVER_ERROR)
             .insert_header((header::CACHE_CONTROL, "no-store"));
         let mut data = html_data(
             &err,
-            &self.app_state,
-            Some(&self.request_context),
+            &error_page.app_state,
+            Some(&error_page.request_context),
             None,
             false,
         );
         data["component"] = json!("error");
-        self.start_body(data, None).await
+        error_page.start_body(data, None).await
     }
 
     fn status_code(mut self, data: &JsonValue) -> anyhow::Result<Self> {

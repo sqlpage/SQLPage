@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 
+use crate::diagnostic::Annotation;
 use anyhow::Context as _;
 use serde_json::Value;
 use sqlparser::tokenizer::Span;
@@ -258,10 +259,9 @@ impl<Input> SqlPageExpr<Input> {
                         }
                         let context = FunctionFailure {
                             function: call.function,
-                            message: error.to_string(),
                             name_span: call.name_span,
                         };
-                        error.context(context)
+                        Annotation::attach(context, error)
                     })?;
                 Ok(result.map_or(SqlPageValue::Null, SqlPageValue::Text))
             }
@@ -362,7 +362,7 @@ fn missing_row_input_keeps_the_authored_expression_span() {
         panic!("expected missing row input");
     };
     assert!(matches!(
-        error.downcast_ref::<SqlLocation>(),
+        Annotation::<SqlLocation>::find(&error),
         Some(SqlLocation::TokenSpan(location)) if *location == span
     ));
 }

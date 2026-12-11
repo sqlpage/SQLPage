@@ -2,21 +2,17 @@
 use super::super::database::{
     DbInfo, SupportedDatabase,
     diagnostic::{
-        CachedFileError, FunctionFailure, ParseFailure, SourceLine, SqlLocation, SqlSource,
-        excerpt, full_source,
+        FunctionFailure, ParseFailure, SourceLine, SqlLocation, SqlSource, excerpt, full_source,
     },
-    error_highlighting::{DriverQueryPosition, NiceDatabaseError},
+    error_highlighting::{DatabaseFailure, DriverQueryPosition},
     sql::dialect::parser_dialect,
 };
 use super::super::http::RequestContext;
-use super::super::http_request_info::DiagnosticForm;
-use crate::diagnostic::Diagnostic;
+use crate::diagnostic::{Annotation, Diagnostic};
 use crate::templates::TemplateFailure;
-use actix_web::HttpMessage as _;
+use handlebars::{RenderError, RenderErrorReason, TemplateError, TemplateErrorReason};
 use serde::Serialize;
 use std::fmt::Write as _;
-use std::path::Path;
-use std::rc::Rc;
 
 #[derive(Serialize)]
 pub(super) struct Report {
@@ -57,53 +53,65 @@ impl SourceExcerpt {
 
 fn from_error_chain(
     error: &anyhow::Error,
-    source: Option<&SqlSource>,
     primary: Option<Diagnostic>,
+    function: Option<&FunctionFailure>,
+    has_template_source: bool,
 ) -> (Diagnostic, Vec<String>) {
-    let location = error.downcast_ref::<SqlLocation>().map(ToString::to_string);
-    let source_label = source.map(ToString::to_string);
-    let authored = error.downcast_ref::<Diagnostic>();
-    let authored_text = authored.map(ToString::to_string);
-    let function_failure = error.downcast_ref::<FunctionFailure>();
-    let function_context = function_failure.map(ToString::to_string);
-    let function_message = function_failure
-        .filter(|_| authored.is_none())
-        .map(|failure| failure.message.as_str());
-    let template = error.downcast_ref::<TemplateFailure>();
-    let template_context = template.map(ToString::to_string);
-    // These contexts already have their own presentation. Keep every other cause
-    // verbatim, including multiline dependency messages.
-    let mut messages = error
-        .chain()
-        .filter(|cause| {
-            !cause.is::<NiceDatabaseError>()
-                && (template.is_none()
-                    || !(cause.is::<handlebars::TemplateError>()
-                        || cause.is::<handlebars::RenderError>()))
-        })
-        .map(ToString::to_string)
-        .filter(|text| {
-            Some(text) != source_label.as_ref()
-                && Some(text) != location.as_ref()
-                && Some(text) != authored_text.as_ref()
-                && Some(text) != function_context.as_ref()
-                && Some(text) != template_context.as_ref()
-                && Some(text.as_str()) != function_message
-        });
-    let diagnostic = primary.or_else(|| authored.cloned()).unwrap_or_else(|| {
-        let message = template
-            .map(|failure| failure.message.as_str())
-            .or(function_message)
-            .map_or_else(|| messages.next().unwrap_or_default(), str::to_owned);
-        Diagnostic::from_text(&message, "Error details")
+    let authored = Annotation::<Diagnostic>::find(error).or_else(|| {
+        error
+            .chain()
+            .find_map(|cause| cause.downcast_ref::<Diagnostic>())
     });
+    let mut diagnostic = primary.or_else(|| authored.cloned());
     let mut causes = Vec::new();
-    for cause in messages {
-        if cause != diagnostic.title && !causes.contains(&cause) {
-            causes.push(cause);
+    let mut inside_function = function.is_none();
+    for cause in error.chain() {
+        // These diagnostics already present the dependency's error.
+        if cause.is::<DatabaseFailure>() || cause.is::<ParseFailure>() {
+            break;
+        }
+        if cause.is::<Annotation<FunctionFailure>>() {
+            inside_function = true;
+            continue;
+        }
+        if cause.is::<Annotation<SqlSource>>()
+            || cause.is::<Annotation<SqlLocation>>()
+            || cause.is::<Annotation<Diagnostic>>()
+            || cause.is::<Annotation<TemplateFailure>>()
+            || cause.is::<Diagnostic>()
+        {
+            continue;
+        }
+        if has_template_source {
+            let reason = cause
+                .downcast_ref::<RenderError>()
+                .map(|error| error.reason() as &dyn std::error::Error)
+                .or_else(|| {
+                    cause
+                        .downcast_ref::<TemplateError>()
+                        .map(|error| error.reason() as &dyn std::error::Error)
+                });
+            if let Some(reason) = reason {
+                diagnostic.get_or_insert_with(|| {
+                    Diagnostic::from_text(&reason.to_string(), "Template message")
+                });
+                continue;
+            }
+            if cause.is::<RenderErrorReason>() || cause.is::<TemplateErrorReason>() {
+                continue;
+            }
+        }
+        let message = cause.to_string();
+        if diagnostic.is_none() && inside_function && !has_template_source {
+            diagnostic = Some(Diagnostic::from_text(&message, "Error details"));
+        } else {
+            causes.push(message);
         }
     }
-    (diagnostic, causes)
+    (
+        diagnostic.unwrap_or_else(|| Diagnostic::new("SQLPage error")),
+        causes,
+    )
 }
 
 impl Report {
@@ -112,39 +120,36 @@ impl Report {
         db: &DbInfo,
         context: Option<&RequestContext>,
     ) -> Self {
-        let cached = error.downcast_ref::<CachedFileError>();
-        let source = cached
-            .map(|cached| &cached.source)
-            .or_else(|| error.downcast_ref::<SqlSource>());
-        let error = cached.map_or(error, |cached| cached.cause.as_ref());
-        let (diagnostic, causes) = if let Some(parse) = error.downcast_ref::<ParseFailure>() {
-            (
-                Diagnostic::from_text(&parse.title, "Parser message"),
-                Vec::new(),
-            )
-        } else if let Some(problem) = error.downcast_ref::<NiceDatabaseError>() {
+        let source = Annotation::<SqlSource>::find(error);
+        let template = Annotation::<TemplateFailure>::find(error);
+        let function = Annotation::<FunctionFailure>::find(error);
+        let parse = error
+            .chain()
+            .find_map(|cause| cause.downcast_ref::<ParseFailure>());
+        let database = error
+            .chain()
+            .find_map(|cause| cause.downcast_ref::<DatabaseFailure>());
+        let primary = if let Some(parse) = parse {
+            Some(Diagnostic::from_text(&parse.message(), "Parser message"))
+        } else if let Some(problem) = database {
             let message = match &problem.db_err {
                 sqlx::error::Error::Database(native) => {
                     std::borrow::Cow::Borrowed(native.message())
                 }
                 other => std::borrow::Cow::Owned(other.to_string()),
             };
-            from_error_chain(
-                error,
-                source,
-                Some(Diagnostic::from_text(&message, "Database message")),
-            )
+            Some(Diagnostic::from_text(&message, "Database message"))
         } else {
-            from_error_chain(error, source, None)
+            None
         };
+        let (diagnostic, causes) = from_error_chain(error, primary, function, template.is_some());
         let driver = if db.kind == sqlx::any::AnyKind::Odbc {
             "ODBC"
         } else {
             "native"
         };
         let mut report = Self {
-            stage: error
-                .downcast_ref::<FunctionFailure>()
+            stage: function
                 .map_or_else(|| "SQLPage".into(), |failure| failure.function.to_string()),
             diagnostic,
             file: context.map(|ctx| ctx.source_path.display().to_string()),
@@ -162,27 +167,21 @@ impl Report {
             body: Vec::new(),
             copy_text: String::new(),
         };
-        if let Some(template) = error.downcast_ref::<TemplateFailure>() {
+        if let Some(template) = template {
             report.add_template(template, source, db);
         } else if let Some(source) = source {
-            report.source(&source.path, Some(&source.text), Some(&source.location), db);
+            report.file = Some(source.path.display().to_string());
+            report.location = Some(source.location.to_string());
+            let dialect = parser_dialect(db.database_type);
+            report.lines = excerpt(&source.text, Some(dialect.as_ref()), &source.location);
         }
-        if let Some(parse) = error.downcast_ref::<ParseFailure>() {
-            report.stage = match parse.location {
-                SqlLocation::Token(_) => "SQLPage tokenizer",
-                _ => "SQLPage parser",
+        if let Some(parse) = parse {
+            report.stage = match parse {
+                ParseFailure::Tokenizer(_) => "SQLPage tokenizer",
+                ParseFailure::Statement { .. } => "SQLPage parser",
             }
             .into();
-        } else if let Some(problem) = error.downcast_ref::<NiceDatabaseError>() {
-            if source.is_none() {
-                let location = problem.location();
-                report.source(
-                    &problem.source_file,
-                    problem.source.as_deref(),
-                    location.as_ref(),
-                    db,
-                );
-            }
+        } else if let Some(problem) = database {
             report.add_database_query(problem, db);
         }
         report.copy_text = report.plain_text();
@@ -219,7 +218,7 @@ impl Report {
         }
     }
 
-    fn add_database_query(&mut self, problem: &NiceDatabaseError, db: &DbInfo) {
+    fn add_database_query(&mut self, problem: &DatabaseFailure, db: &DbInfo) {
         self.stage = db.database_type.display_name().into();
         if let sqlx::error::Error::Database(native) = &problem.db_err {
             if let Some(code) = native.code() {
@@ -272,7 +271,7 @@ impl Report {
                 name.as_str(),
                 "cookie" | "authorization" | "proxy-authorization"
             );
-            let value = if sensitive && !ctx.copy_credentials {
+            let value = if sensitive {
                 "[redacted]".into()
             } else {
                 String::from_utf8_lossy(value.as_bytes())
@@ -280,27 +279,8 @@ impl Report {
             let _ = write!(self.copy_text, "\n{name}: {value}");
         }
         self.body = ctx.request.diagnostic_body();
-        if let Some(form) = req.extensions().get::<Rc<DiagnosticForm>>() {
-            form.append_to_report(&mut self.copy_text);
-        } else {
-            for (label, value) in &self.body {
-                let _ = write!(self.copy_text, "\n\n{label}\n{value}");
-            }
-        }
-    }
-
-    fn source(
-        &mut self,
-        path: &Path,
-        text: Option<&str>,
-        location: Option<&SqlLocation>,
-        db: &DbInfo,
-    ) {
-        self.file = Some(path.display().to_string());
-        self.location = location.map(ToString::to_string);
-        if let Some((text, location)) = text.zip(location) {
-            let dialect = parser_dialect(db.database_type);
-            self.lines = excerpt(text, Some(dialect.as_ref()), location);
+        for (label, value) in &self.body {
+            let _ = write!(self.copy_text, "\n\n{label}\n{value}");
         }
     }
 

@@ -1,4 +1,3 @@
-use anyhow::{self, Context as _};
 use serde_json::Value as JsonValue;
 
 use crate::diagnostic::Diagnostic;
@@ -110,8 +109,9 @@ fn dynamic_properties_to_result_vec(
     mut properties_obj: JsonValue,
 ) -> anyhow::Result<Vec<JsonValue>> {
     if let JsonValue::String(s) = properties_obj {
-        properties_obj = serde_json::from_str::<JsonValue>(&s)
-            .with_context(|| Diagnostic::new("Invalid JSON in dynamic component properties"))?;
+        properties_obj = serde_json::from_str::<JsonValue>(&s).map_err(|error| {
+            Diagnostic::new("Invalid JSON in dynamic component properties").with_cause(error)
+        })?;
     }
     match properties_obj {
         obj @ JsonValue::Object(_) => Ok(vec![obj]),

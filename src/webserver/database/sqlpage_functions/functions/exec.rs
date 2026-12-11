@@ -39,7 +39,7 @@ pub(super) async fn exec<'a>(
                 )),
                 _ => Diagnostic::new(format!("Could not start command {program_name:?}")),
             };
-            anyhow::Error::new(error).context(diagnostic)
+            diagnostic.with_cause(error)
         })?;
     if !res.status.success() {
         return Err(

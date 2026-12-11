@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::path::Path;
 
 use anyhow::Context;
 use futures_util::StreamExt;
@@ -15,7 +14,7 @@ use tokio::io::AsyncRead;
 use crate::webserver::http_request_info::RequestInfo;
 
 use super::diagnostic::SqlLocation;
-use super::error_highlighting::{QueryKind, display_db_error};
+use super::error_highlighting::database_failure;
 use super::make_placeholder;
 
 #[derive(Debug, PartialEq)]
@@ -195,7 +194,7 @@ async fn run_csv_import_postgres(
     file: impl AsyncRead + Unpin + Send,
 ) -> anyhow::Result<()> {
     log::debug!("Running CSV import with postgres");
-    let database_error = |error| display_csv_db_error(&csv_import.query, error);
+    let database_error = |error| database_failure(&csv_import.query, error);
     let mut copy_transact = db
         .copy_in_raw(csv_import.query.as_str())
         .await
@@ -218,10 +217,6 @@ async fn run_csv_import_postgres(
     }
 }
 
-fn display_csv_db_error(query: &str, error: sqlx::error::Error) -> anyhow::Error {
-    display_db_error(Path::new("CSV import"), query, error, QueryKind::Sent)
-}
-
 async fn run_csv_import_insert(
     db: &mut AnyConnection,
     csv_import: &CsvImport,
@@ -238,7 +233,7 @@ async fn run_csv_import_insert(
         process_csv_record(&record, db, &insert_stmt, csv_import, &col_idxs)
             .await
             .map_err(|error| {
-                at_csv_line(display_csv_db_error(&insert_stmt, error), record.position())
+                at_csv_line(database_failure(&insert_stmt, error), record.position())
             })?;
     }
     Ok(())
@@ -416,7 +411,9 @@ async fn test_end_to_end() {
         .await
         .unwrap_err();
     assert_eq!(
-        error.downcast_ref::<SqlLocation>().unwrap().to_string(),
+        crate::diagnostic::Annotation::<SqlLocation>::find(&error)
+            .unwrap()
+            .to_string(),
         "Line 1, column 22"
     );
     assert!(format!("{error:#}").contains("CSV line 1"));

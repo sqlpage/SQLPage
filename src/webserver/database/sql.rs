@@ -33,6 +33,7 @@ use super::csv_import::extract_csv_copy_statement;
 use super::diagnostic::{ParseFailure, SqlLocation};
 use super::{Database, DbInfo};
 use crate::AppState;
+use crate::diagnostic::Annotation;
 use crate::file_cache::AsyncFromStrWithState;
 
 pub(crate) mod dialect;
@@ -64,7 +65,7 @@ impl SqlFile {
         );
         let statements = parse_sql(database, dialect.as_ref(), sql).unwrap_or_else(|error| {
             vec![FileStatement::Error {
-                location: error.location.clone(),
+                location: error.location(),
                 cause: Arc::new(error.into()),
             }]
         });
@@ -95,10 +96,7 @@ fn parse_sql(
     log::trace!("Parsing {} SQL: {sql}", database.dbms_name);
     let tokens = Tokenizer::new(dialect, sql)
         .tokenize_with_location()
-        .map_err(|error| ParseFailure {
-            title: error.message,
-            location: SqlLocation::Token(error.location),
-        })?;
+        .map_err(ParseFailure::Tokenizer)?;
     let mut parser = Parser::new(dialect).with_tokens_with_locations(tokens);
     let mut statements = Vec::new();
     loop {
@@ -107,13 +105,9 @@ fn parse_sql(
             break;
         }
         let start = first.span.start;
-        let statement = parser.parse_statement().map_err(|error| ParseFailure {
-            title: match error {
-                sqlparser::parser::ParserError::ParserError(message) => message,
-                other => other.to_string(),
-            },
-            location: SqlLocation::StatementStart(start),
-        })?;
+        let statement = parser
+            .parse_statement()
+            .map_err(|error| ParseFailure::Statement { error, start })?;
         let end = parser.get_current_token().span.end.max(start);
         let mut semicolon = false;
         while parser.consume_token(&SemiColon) {
@@ -126,8 +120,7 @@ fn parse_sql(
         let statement =
             rewrite_statement(statement, database, semicolon, span).unwrap_or_else(|error| {
                 FileStatement::Error {
-                    location: error
-                        .downcast_ref::<SqlLocation>()
+                    location: Annotation::<SqlLocation>::find(&error)
                         .cloned()
                         .unwrap_or_else(|| span.into()),
                     cause: Arc::new(error),

@@ -7,11 +7,12 @@ use std::sync::Arc;
 use serde::Serialize;
 use sqlparser::dialect::Dialect;
 use sqlparser::keywords::Keyword;
-use sqlparser::tokenizer::{Location, Span, Token, Tokenizer, Whitespace};
+use sqlparser::parser::ParserError;
+use sqlparser::tokenizer::{Location, Span, Token, Tokenizer, TokenizerError, Whitespace};
 
-use super::error_highlighting::NiceDatabaseError;
 use super::sql::{SourceSpan, SqlFile};
 use super::sqlpage_functions::functions::SqlPageFunctionName;
+use crate::diagnostic::Annotation;
 
 #[derive(Debug, Clone)]
 pub(crate) enum SqlLocation {
@@ -28,10 +29,10 @@ impl SqlLocation {
     }
 
     pub(super) fn at_span(error: anyhow::Error, span: Span) -> anyhow::Error {
-        if !error.is::<Self>()
+        if Annotation::<Self>::find(&error).is_none()
             && let Some(location) = Self::for_span(span)
         {
-            return error.context(location);
+            return Annotation::attach(location, error);
         }
         error
     }
@@ -79,24 +80,48 @@ impl fmt::Display for SqlLocation {
     }
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct ParseFailure {
-    pub title: String,
-    pub location: SqlLocation,
+#[derive(Debug)]
+pub(crate) enum ParseFailure {
+    Tokenizer(TokenizerError),
+    Statement { error: ParserError, start: Location },
+}
+
+impl ParseFailure {
+    pub(super) fn location(&self) -> SqlLocation {
+        match self {
+            Self::Tokenizer(error) => SqlLocation::Token(error.location),
+            Self::Statement { start, .. } => SqlLocation::StatementStart(*start),
+        }
+    }
+
+    pub(crate) fn message(&self) -> std::borrow::Cow<'_, str> {
+        match self {
+            Self::Tokenizer(error) => (&error.message).into(),
+            Self::Statement {
+                error: ParserError::ParserError(message),
+                ..
+            } => message.into(),
+            Self::Statement { error, .. } => error.to_string().into(),
+        }
+    }
 }
 
 impl fmt::Display for ParseFailure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.title)
+        f.write_str(match self {
+            Self::Tokenizer(_) => "Could not tokenize SQL",
+            Self::Statement { .. } => "Could not parse SQL statement",
+        })
     }
 }
 
-impl std::error::Error for ParseFailure {}
-
-#[derive(Debug, Clone)]
-pub(crate) struct CachedFileError {
-    pub cause: Arc<anyhow::Error>,
-    pub source: SqlSource,
+impl std::error::Error for ParseFailure {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(match self {
+            Self::Tokenizer(error) => error,
+            Self::Statement { error, .. } => error,
+        })
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -115,12 +140,8 @@ impl SqlSource {
         }
     }
 
-    pub(super) fn is_attached_to(error: &anyhow::Error) -> bool {
-        error.is::<CachedFileError>()
-            || error.is::<Self>()
-            || error
-                .downcast_ref::<NiceDatabaseError>()
-                .is_some_and(|db| db.source.is_some())
+    pub(crate) fn is_attached_to(error: &anyhow::Error) -> bool {
+        Annotation::<Self>::find(error).is_some()
     }
 
     pub(crate) fn attach(
@@ -131,7 +152,7 @@ impl SqlSource {
         if Self::is_attached_to(&error) {
             error
         } else {
-            error.context(Self::new(file, location))
+            Annotation::attach(Self::new(file, location), error)
         }
     }
 }
@@ -141,7 +162,6 @@ impl SqlSource {
 #[derive(Debug)]
 pub(crate) struct FunctionFailure {
     pub(crate) function: SqlPageFunctionName,
-    pub(crate) message: String,
     pub(super) name_span: Span,
 }
 
@@ -154,23 +174,6 @@ impl fmt::Display for FunctionFailure {
 impl fmt::Display for SqlSource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} ({})", self.path.display(), self.location)
-    }
-}
-
-impl fmt::Display for CachedFileError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.cause.is::<SqlLocation>() {
-            // The cause already supplies the location.
-            self.source.path.display().fmt(f)
-        } else {
-            self.source.fmt(f)
-        }
-    }
-}
-
-impl std::error::Error for CachedFileError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(self.cause.as_ref().as_ref())
     }
 }
 

@@ -1,8 +1,41 @@
-//! Human-readable context that can be used as an error or attached with anyhow's
-//! `context`. Native errors remain in the cause chain.
+//! Diagnostic metadata stays inspectable in the standard error chain.
 
 use serde::Serialize;
 use std::fmt;
+use std::sync::Arc;
+
+#[derive(Debug)]
+pub(crate) struct Annotation<T> {
+    pub(crate) value: T,
+    cause: Arc<anyhow::Error>,
+}
+
+impl<T: fmt::Debug + fmt::Display + Send + Sync + 'static> Annotation<T> {
+    pub(crate) fn attach(value: T, cause: impl Into<Arc<anyhow::Error>>) -> anyhow::Error {
+        anyhow::Error::new(Self {
+            value,
+            cause: cause.into(),
+        })
+    }
+
+    pub(crate) fn find(error: &anyhow::Error) -> Option<&T> {
+        error
+            .chain()
+            .find_map(|cause| cause.downcast_ref::<Self>().map(|meta| &meta.value))
+    }
+}
+
+impl<T: fmt::Display> fmt::Display for Annotation<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.value.fmt(f)
+    }
+}
+
+impl<T: fmt::Debug + fmt::Display> std::error::Error for Annotation<T> {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(self.cause.as_ref().as_ref())
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct Diagnostic {
@@ -25,6 +58,10 @@ pub(crate) struct Detail {
 }
 
 impl Diagnostic {
+    pub(crate) fn with_cause(self, cause: impl Into<anyhow::Error>) -> anyhow::Error {
+        Annotation::attach(self, cause.into())
+    }
+
     pub(crate) fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),

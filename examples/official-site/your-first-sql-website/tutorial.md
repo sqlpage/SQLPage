@@ -32,7 +32,7 @@ All the components you can use and their properties are documented in [SQLPage's
 
 If a SQL file fails, the development error page shows the original file line numbers and highlights the failing expression or statement. An unknown SQLPage function also links to the function reference. A template failure shows the available Handlebars location and the SQL statement that produced the affected component or row. When SQLite or PostgreSQL reports a position in the SQL sent to it, look for that position under **SQL, request and runtime**.
 
-**Copy report** puts the SQL, request headers and database details on your clipboard. The button shows **Copied** when it succeeds. If clipboard access is unavailable, **Save report** downloads the same text. Developers can include credential headers on their own requests using the `development_report_key_sha256` setting. On a production site, visitors see a support reference you can search for in the server logs.
+**Copy report** puts the SQL, request headers and database details on your clipboard. Cookie and authorization header values are redacted, but review the report before sharing it. If clipboard access is unavailable, **Save report** downloads the same text. On a production site, visitors see a support reference you can search for in the server logs.
 
 ## Your database schema
 

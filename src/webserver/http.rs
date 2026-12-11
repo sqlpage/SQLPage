@@ -3,7 +3,6 @@
 //! request contexts and response headers.
 
 use crate::render::{AnyRenderBodyContext, HeaderContext, PageContext};
-use crate::webserver::ErrorWithStatus;
 use crate::webserver::content_security_policy::ContentSecurityPolicy;
 use crate::webserver::database::DbItem;
 use crate::webserver::database::execute_queries::{
@@ -62,7 +61,6 @@ pub enum ResponseFormat {
 pub struct RequestContext {
     pub request: std::rc::Rc<super::http_request_info::RequestInfo>,
     pub(crate) http_request: actix_web::HttpRequest,
-    pub(crate) copy_credentials: bool,
     pub reference: Option<tracing_actix_web::RequestId>,
     pub is_embedded: bool,
     pub source_path: PathBuf,
@@ -77,7 +75,6 @@ impl RequestContext {
         req: &ServiceRequest,
         file: Arc<SqlFile>,
         execution: &super::http_request_info::ExecutionContext,
-        copy_credentials: bool,
     ) -> Self {
         let request = execution.request.clone();
         let response_format = Accept::parse(req)
@@ -89,7 +86,6 @@ impl RequestContext {
                 .get::<tracing_actix_web::RequestId>()
                 .copied(),
             http_request: req.request().clone(),
-            copy_credentials,
             is_embedded: request.url_params.contains_key("_sqlpage_embed"),
             source_path: file.source_path.clone(),
             sql_file: file,
@@ -204,14 +200,6 @@ async fn build_response_header_and_stream<S: Stream<Item = (DbItem, Option<Sourc
                 log::debug!("finished query");
                 continue;
             }
-            DbItem::Error(source_err)
-                if matches!(
-                    source_err.downcast_ref(),
-                    Some(&ErrorWithStatus { status: _ })
-                ) =>
-            {
-                return Err(source_err);
-            }
             DbItem::Error(source_err) => head_context.handle_error(source_err).await?,
         };
         match page_context {
@@ -253,22 +241,6 @@ enum ResponseWithWriter<S> {
     },
 }
 
-fn take_report_key(req: &mut ServiceRequest, config: &AppConfig) -> bool {
-    // Consume the operator key before SQLPage exposes request headers to SQL or logging.
-    let key = req.headers_mut().remove("x-sqlpage-report-key").next();
-    if config.environment.is_prod() {
-        return false;
-    }
-    key.zip(config.development_report_key_sha256.as_deref())
-        .is_some_and(|(key, digest)| {
-            use base64::Engine as _;
-            use sha2::{Digest, Sha256};
-            !key.is_empty()
-                && base64::engine::general_purpose::STANDARD.encode(Sha256::digest(key.as_bytes()))
-                    == digest
-        })
-}
-
 async fn render_sql(
     srv_req: &mut ServiceRequest,
     sql_file: Arc<SqlFile>,
@@ -280,13 +252,6 @@ async fn render_sql(
         .clone()
         .into_inner();
 
-    let copy_credentials = take_report_key(srv_req, &app_state.config);
-    if copy_credentials {
-        super::http_request_info::DiagnosticForm::capture(
-            srv_req,
-            app_state.config.max_uploaded_file_size.saturating_mul(2),
-        );
-    }
     let exec_ctx = {
         let content_type = srv_req
             .headers()
@@ -321,8 +286,7 @@ async fn render_sql(
     exec_ctx.request().server_timing.record("parse_req");
 
     let (resp_send, resp_recv) = tokio::sync::oneshot::channel::<HttpResponse>();
-    let request_context =
-        RequestContext::new(srv_req, sql_file.clone(), &exec_ctx, copy_credentials);
+    let request_context = RequestContext::new(srv_req, sql_file.clone(), &exec_ctx);
     let exec_span = tracing::info_span!(
         "sqlpage.file",
         otel.name = %sql_execution_span_name(&request_context.source_path),
@@ -367,15 +331,7 @@ async fn render_sql(
         },
         exec_span,
     ));
-    let mut response = resp_recv.await.map_err(ErrorInternalServerError)?;
-    // A later streamed row can fail after the page sends its response headers.
-    if copy_credentials {
-        response.headers_mut().insert(
-            header::CACHE_CONTROL,
-            header::HeaderValue::from_static("private, no-store"),
-        );
-    }
-    Ok(response)
+    resp_recv.await.map_err(ErrorInternalServerError)
 }
 
 fn request_span_route(request: &ServiceRequest) -> Cow<'_, str> {

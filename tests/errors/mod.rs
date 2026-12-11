@@ -95,70 +95,83 @@ async fn production_html_reports_only_a_support_reference() {
 }
 
 #[actix_web::test]
-async fn development_report_copies_credential_headers_only_for_the_operator() {
-    use base64::Engine as _;
-    use sha2::{Digest, Sha256};
-    use sqlpage::app_config::DevOrProd::{Development, Production};
-
-    let key = "test-operator-key";
-    for (environment, supplied_key, full_report) in [
-        (Development, "", false),
-        (Development, "wrong-key", false),
-        (Development, key, true),
-        (Production, key, false),
+async fn development_report_redacts_credentials_and_keeps_request_details() {
+    let request = crate::common::request_for("/tests/errors/syntax_error.sql?filter=active")
+        .method(actix_web::http::Method::POST)
+        .insert_header(("Cookie", "session=private-cookie-value"))
+        .insert_header(("Authorization", "Bearer private-bearer-value"))
+        .insert_header(("Proxy-Authorization", "Basic private-proxy-value"))
+        .append_header(("X-Example", "first"))
+        .append_header(("X-Example", "second"))
+        .set_form([("department", "example-team"), ("encoded", "A B")]);
+    let response = crate::common::send_request(request, crate::common::make_app_data().await)
+        .await
+        .unwrap();
+    let body = crate::common::read_body_string(response).await;
+    let copy = crate::common::copied_error_report(&body).unwrap();
+    assert!(copy.contains("example-team") && copy.contains("filter=active"));
+    assert!(copy.contains("x-example: first") && copy.contains("x-example: second"));
+    for (header, value) in [
+        ("cookie", "private-cookie-value"),
+        ("authorization", "private-bearer-value"),
+        ("proxy-authorization", "private-proxy-value"),
     ] {
-        let config = sqlpage::app_config::AppConfig {
-            environment,
-            development_report_key_sha256: Some(
-                base64::engine::general_purpose::STANDARD.encode(Sha256::digest(key)),
-            ),
-            ..test_config()
-        };
-        let request = crate::common::request_for("/tests/errors/syntax_error.sql?filter=active")
-            .method(actix_web::http::Method::POST)
-            .insert_header(("Cookie", "session=private-cookie-value"))
-            .insert_header(("Authorization", "Bearer private-bearer-value"))
-            .insert_header(("Proxy-Authorization", "Basic private-proxy-value"))
-            .insert_header(("X-SQLPage-Report-Key", supplied_key))
-            .append_header(("X-Example", "first"))
-            .append_header(("X-Example", "second"))
-            .set_form([("department", "example-team"), ("encoded", "A B")]);
-        let response =
-            crate::common::send_request(request, make_app_data_from_config(config).await.unwrap())
-                .await
-                .unwrap();
-        if full_report {
-            assert_eq!(
-                response.headers().get("cache-control").unwrap(),
-                "private, no-store"
-            );
-        }
+        assert!(
+            copy.lines()
+                .any(|line| line == format!("{header}: [redacted]"))
+        );
+        assert!(!body.contains(value) && !copy.contains(value));
+    }
+}
+
+#[actix_web::test]
+async fn early_production_error_discards_page_headers() {
+    let mut config = test_config();
+    config.environment = sqlpage::app_config::DevOrProd::Production;
+    let response = response_with("/tests/errors/error_after_headers.sql", config)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        response.headers().get("content-type").unwrap(),
+        "text/html; charset=utf-8"
+    );
+    assert!(!response.headers().contains_key("content-disposition"));
+    assert!(!response.headers().contains_key("content-length"));
+    let body = crate::common::read_body_string(response).await;
+    assert!(body.contains("Support reference"), "{body}");
+}
+
+#[actix_web::test]
+async fn early_machine_errors_use_the_negotiated_media_type() {
+    let mut config = test_config();
+    config.environment = sqlpage::app_config::DevOrProd::Production;
+    let app = make_app_data_from_config(config).await.unwrap();
+    for content_type in ["application/json", "application/x-ndjson"] {
+        let request = crate::common::request_for("/tests/errors/syntax_error.sql")
+            .insert_header(("Accept", content_type));
+        let response = crate::common::send_request(request, app.clone())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            response.headers().get("content-type").unwrap(),
+            content_type
+        );
         let body = crate::common::read_body_string(response).await;
-        assert!(!body.contains("x-sqlpage-report-key") && !body.contains(key));
-        if environment == Development {
-            let copy = crate::common::copied_error_report(&body).unwrap();
-            assert!(!copy.contains(key));
-            assert!(copy.contains("example-team") && copy.contains("filter"));
-            assert_eq!(copy.contains("A+B"), full_report);
-            assert!(copy.contains("x-example: first") && copy.contains("x-example: second"));
-            for value in [
-                "private-cookie-value",
-                "private-bearer-value",
-                "private-proxy-value",
-            ] {
-                assert!(!body.contains(value));
-                assert_eq!(copy.contains(value), full_report);
-            }
+        let value: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let error = if content_type == "application/json" {
+            &value[0]["error"]
         } else {
-            for value in [
-                "example-team",
-                "private-cookie-value",
-                "private-bearer-value",
-                "private-proxy-value",
-            ] {
-                assert!(!body.contains(value));
-            }
-        }
+            &value["error"]
+        };
+        assert!(
+            error
+                .as_str()
+                .unwrap()
+                .contains("contact the administrator"),
+            "{body}"
+        );
     }
 }
 

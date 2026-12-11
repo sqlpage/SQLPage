@@ -2,7 +2,7 @@
 //! HTML reports add source and request data only in development.
 
 mod report;
-use super::database::diagnostic::{CachedFileError, SqlSource};
+use super::database::diagnostic::SqlSource;
 use super::http::{RequestContext, ResponseFormat};
 use std::path::PathBuf;
 
@@ -65,7 +65,7 @@ impl ClientError {
             }
         } else {
             Self {
-                message: if error.is::<SqlSource>() || error.is::<CachedFileError>() {
+                message: if SqlSource::is_attached_to(error) {
                     format!("{error:#}")
                 } else {
                     error.to_string()
@@ -201,7 +201,6 @@ fn error_response(
     context: Option<&RequestContext>,
 ) -> HttpResponse {
     let mut resp = HttpResponseBuilder::new(StatusCode::INTERNAL_SERVER_ERROR);
-    resp.insert_header((header::CONTENT_TYPE, header::ContentType::plaintext()));
     resp.insert_header((header::CACHE_CONTROL, "no-store"));
 
     if let Some(status) = anyhow_error_status(e) {
@@ -213,9 +212,9 @@ fn error_response(
             ));
         }
     }
-    if let Some(sqlx::error::Error::PoolTimedOut) = e.downcast_ref() {
+    if is_pool_timeout(e) {
         use rand::RngExt;
-        resp.status(StatusCode::TOO_MANY_REQUESTS).insert_header((
+        resp.insert_header((
             header::RETRY_AFTER,
             header::HeaderValue::from(rand::rng().random_range(1..=15)),
         ));
@@ -226,11 +225,10 @@ fn error_response(
         log::error!("{e:#}");
         let client = ClientError::new(e, state.config.environment, None);
         let row = json!({"error": client.message()});
+        resp.content_type(ctx.response_format.content_type());
         return match ctx.response_format {
             ResponseFormat::Json => resp.json([row]),
-            _ => resp
-                .content_type(ctx.response_format.content_type())
-                .body(format!("{row}\n")),
+            _ => resp.body(format!("{row}\n")),
         };
     }
     let data = html_data(e, state, context, None, false);
@@ -245,19 +243,29 @@ fn error_response(
         }
         Err(second_err) => {
             log::error!("Unable to render error page: {second_err:#}");
-            resp.body(fallback)
+            resp.content_type(header::ContentType::plaintext())
+                .body(fallback)
         }
     }
 }
 
-fn anyhow_error_status(e: &anyhow::Error) -> Option<StatusCode> {
-    if let Some(&ErrorWithStatus { status }) = e.downcast_ref() {
-        Some(status)
-    } else if let Some(sqlx::error::Error::PoolTimedOut) = e.downcast_ref() {
-        Some(StatusCode::TOO_MANY_REQUESTS)
-    } else {
-        None
-    }
+pub(crate) fn anyhow_error_status(e: &anyhow::Error) -> Option<StatusCode> {
+    e.chain()
+        .find_map(|cause| {
+            cause
+                .downcast_ref::<ErrorWithStatus>()
+                .map(|error| error.status)
+        })
+        .or_else(|| is_pool_timeout(e).then_some(StatusCode::TOO_MANY_REQUESTS))
+}
+
+fn is_pool_timeout(e: &anyhow::Error) -> bool {
+    e.chain().any(|cause| {
+        matches!(
+            cause.downcast_ref::<sqlx::error::Error>(),
+            Some(sqlx::error::Error::PoolTimedOut)
+        )
+    })
 }
 
 pub(super) fn send_anyhow_error(

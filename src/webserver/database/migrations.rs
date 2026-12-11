@@ -1,7 +1,4 @@
-use std::path::{Path, PathBuf};
-
 use super::Database;
-use super::error_highlighting::{QueryKind, display_db_error};
 use crate::MIGRATIONS_DIR;
 use anyhow;
 use anyhow::Context;
@@ -43,12 +40,7 @@ pub async fn apply(config: &crate::app_config::AppConfig, db: &Database) -> anyh
     let error = match error {
         MigrateError::Execute(version, source) => {
             if let Some(migration) = failing_migration(&migrator.migrations, version) {
-                let error = if let Some(path) = migration_path(&migrations_dir, migration).await {
-                    display_db_error(&path, &migration.sql, source, QueryKind::Migration)
-                } else {
-                    anyhow::Error::new(source).context(format!("Migration SQL\n{}", migration.sql))
-                };
-                error.context(format!(
+                anyhow::Error::new(source).context(format!(
                     "Failed to apply {} migration {}",
                     db,
                     DisplayMigration(migration)
@@ -72,38 +64,6 @@ fn failing_migration(migrations: &[Migration], version: i64) -> Option<&Migratio
         .filter(|m| m.version == version && !m.migration_type.is_down_migration());
     let migration = matched.next()?;
     matched.next().is_none().then_some(migration)
-}
-
-async fn migration_path(directory: &Path, migration: &Migration) -> Option<PathBuf> {
-    // SQLx retains the migration contents, but discards the filename. Recover
-    // it only when the current directory still contains a unique match.
-    let mut entries = tokio::fs::read_dir(directory).await.ok()?;
-    let mut source = None;
-    while let Some(entry) = entries.next_entry().await.ok()? {
-        let filename = entry.file_name();
-        let filename = filename.to_string_lossy();
-        let Some((version, name)) = filename.split_once('_') else {
-            continue;
-        };
-        if version.parse().ok() != Some(migration.version)
-            || Path::new(&*filename).extension() != Some(std::ffi::OsStr::new("sql"))
-            || MigrationType::from_filename(name) != migration.migration_type
-            || name
-                .trim_end_matches(migration.migration_type.suffix())
-                .replace('_', " ")
-                != migration.description
-            || !entry.metadata().await.ok()?.is_file()
-        {
-            continue;
-        }
-        let path = entry.path();
-        if tokio::fs::read(&path).await.ok()?.as_slice() == migration.sql.as_bytes()
-            && source.replace(path).is_some()
-        {
-            return None;
-        }
-    }
-    source
 }
 
 struct DisplayMigration<'a>(&'a Migration);
@@ -174,7 +134,6 @@ mod tests {
         ])
         .await;
         assert!(error.contains("[0002] bad thing"), "{error}");
-        assert!(error.contains("02_bad thing.sql"), "{error}");
         assert!(error.contains("does_not_exist"), "{error}");
         assert!(!error.contains("[0001] ok"), "{error}");
     }
@@ -190,7 +149,6 @@ mod tests {
             error.contains("[0001] (ReversibleUp) add new users"),
             "{error}"
         );
-        assert!(error.contains("0001_add_new_users.up.sql"), "{error}");
         assert!(!error.contains("the down half"), "{error}");
     }
 

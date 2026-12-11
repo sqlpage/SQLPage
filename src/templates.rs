@@ -1,4 +1,5 @@
 use crate::app_config::AppConfig;
+use crate::diagnostic::Annotation;
 use crate::file_cache::AsyncFromStrWithState;
 use crate::filesystem::FileAccess;
 use crate::template_helpers::register_all_helpers;
@@ -70,9 +71,8 @@ impl SourcedTemplate {
             path: source.path.clone(),
             source: Arc::clone(&source.text),
             position: error.line_no.zip(error.column_no),
-            message: error.reason().to_string(),
         };
-        anyhow::Error::new(error).context(failure)
+        Annotation::attach(failure, anyhow::Error::new(error))
     }
 }
 
@@ -86,7 +86,6 @@ pub(crate) struct TemplateFailure {
     pub(crate) path: PathBuf,
     pub(crate) source: Arc<str>,
     pub(crate) position: Option<(usize, usize)>,
-    pub(crate) message: String,
 }
 
 impl std::fmt::Display for TemplateFailure {
@@ -105,9 +104,8 @@ fn compile_template(source: &str, path: &Path, name: String) -> anyhow::Result<S
             path: path.to_owned(),
             source: Arc::from(source),
             position: error.pos(),
-            message: error.reason().to_string(),
         };
-        anyhow::Error::new(error).context(failure)
+        Annotation::attach(failure, anyhow::Error::new(error))
     })?;
     Ok(split_template(template))
 }
