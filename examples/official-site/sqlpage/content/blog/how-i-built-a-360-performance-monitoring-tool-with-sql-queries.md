@@ -1,12 +1,10 @@
+---
+title: How I built a 360° performance monitoring tool with SQL Queries
+date: '2025-01-25'
+icon: shirt
+summary: Alexis built a performance monitoring tool with SQLPage for a 100M€/year company
+---
 
-INSERT INTO blog_posts (title, description, icon, created_at, content)
-VALUES
-    (
-        'How I built a 360° performance monitoring tool with SQL Queries',
-        'Alexis built a performance monitoring tool with SQLPage for a 100M€/year company',
-        'shirt',
-        '2025-01-25',
-        '
 # How I Built And Deployed An Exhaustive Performance Monitoring Tool For a 100M€/year Company Using SQL Queries Only
 
 ### Building web applications in SQL
@@ -48,12 +46,12 @@ I am using SQLPage to build a 360° Performance tool for my company, integrating
 
 Here are some pages I built using only SQL queries, allowing everyone in the company to instantly access any level of information, from the fiscal year 2024 revenue trends to the top-selling products in Marseille in October 2022.
 
-![](https://cdn-images-1.medium.com/max/800/1*MkORbAC7oGEG-8I1mthu6A.png)  
-    
+![](https://cdn-images-1.medium.com/max/800/1*MkORbAC7oGEG-8I1mthu6A.png)\
+
 *Performance of different channels vs last year and best sellers.
 
-![](https://cdn-images-1.medium.com/max/800/1*_3-g1om_p9ghXhdcw0zHmw.png)  
-    
+![](https://cdn-images-1.medium.com/max/800/1*_3-g1om_p9ghXhdcw0zHmw.png)\
+
 *Examples of views built with SQLPage to provide a 360° tool for the company.
 
 ### Populating a chart from a query
@@ -68,27 +66,27 @@ You can find the full list of components: [https://sql-page.com/documentation.sq
 
 Here’s an example of a parameterized SQL query that uses the “chart” component, along with the query to feed data into it:
 
-  
 
-```sql 
--- Chart Component  
-SELECT ''chart'' AS component,  
-       CONCAT(''Daily Revenue from '', $start_date_comparison, '' to '', $end_date_comparison) AS title,  
-       ''area'' AS type,  
-       ''indigo'' AS color,  
-       5 AS marker,  
-       0 AS ymin;  
-  
--- Chart Data Query  
-SELECT DATE(business_date) AS x,  
-       ROUND(SUM(value), 2) AS y  
-FROM data_example  
-WHERE DATE(business_date) BETWEEN $start_date_comparison AND $end_date_comparison  
-  AND variable_name = ''CA''  
-GROUP BY DATE(business_date)  
-ORDER BY x ASC;  
-  
--- NB: The variables $start_date_comparison and $end_date_comparison are  
+
+```sql
+-- Chart Component
+SELECT 'chart' AS component,
+       CONCAT('Daily Revenue from ', $start_date_comparison, ' to ', $end_date_comparison) AS title,
+       'area' AS type,
+       'indigo' AS color,
+       5 AS marker,
+       0 AS ymin;
+
+-- Chart Data Query
+SELECT DATE(business_date) AS x,
+       ROUND(SUM(value), 2) AS y
+FROM data_example
+WHERE DATE(business_date) BETWEEN $start_date_comparison AND $end_date_comparison
+  AND variable_name = 'CA'
+GROUP BY DATE(business_date)
+ORDER BY x ASC;
+
+-- NB: The variables $start_date_comparison and $end_date_comparison are
 -- defined dynamically in the SQL script
 ```
 And the result:
@@ -138,4 +136,3 @@ What all these projects have in common is that they were built by a single perso
 -   📹Youtube tutorial videos on SQLPage channel: [https://www.youtube.com/@SQLPage/playlists](https://www.youtube.com/@SQLPage/playlists)
 -   🤓github: [https://github.com/sqlpage/SQLPage/](https://github.com/sqlpage/SQLPage/)
 -   ☁️Host your applications: [https://datapage.app](https://datapage.app)
-');

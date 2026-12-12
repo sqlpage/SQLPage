@@ -1,12 +1,10 @@
+---
+title: How to use the pagination component
+date: '2025-11-10'
+icon: sailboat-2
+summary: A tutorial for using the pagination component
+---
 
-INSERT INTO blog_posts (title, description, icon, created_at, content)
-VALUES
-    (
-        'How to use the pagination component',
-        'A tutorial for using the pagination component',
-        'sailboat-2',
-        '2025-11-10',
-        '
 # How to use the pagination component
 
 To display a large number of records from a database, it is often practical to split these data into pages. The user can thus navigate from one page to another, as well as directly to the first or last page. With SQLPage, it is possible to perform these operations using the pagination component.
@@ -34,17 +32,17 @@ SET pages_count = (CAST($records_count AS INTEGER) / CAST($MAX_RECORD_PER_PAGE A
 ```
 
 It is possible that the number of rows in the table is greater than the estimated number of pages multiplied by the number of rows per page. In this case, it is necessary to add an additional page.
- 
+
 ```
 SET pages_count = (
-    CASE 
-        WHEN MOD(CAST($records_count AS INTEGER),CAST($MAX_RECORD_PER_PAGE AS INTEGER)) = 0 THEN $pages_count 
-        ELSE (CAST($pages_count AS INTEGER) + 1) 
+    CASE
+        WHEN MOD(CAST($records_count AS INTEGER),CAST($MAX_RECORD_PER_PAGE AS INTEGER)) = 0 THEN $pages_count
+        ELSE (CAST($pages_count AS INTEGER) + 1)
     END
 );
 ```
 
-We will need to transmit the page number to be displayed in the URL using the `page` parameter. We do the same for the number of the first page (`idx_page`) appearing at the left end of the pagination component. 
+We will need to transmit the page number to be displayed in the URL using the `page` parameter. We do the same for the number of the first page (`idx_page`) appearing at the left end of the pagination component.
 
 ![Meaning of URL parameters](blog/pagination.png)
 
@@ -58,15 +56,15 @@ SET idx_page = COALESCE($idx_page,1);
 
 ## Read the data
 
-We can now read and display the data based on the active page. To do this, we simply use a table component. 
+We can now read and display the data based on the active page. To do this, we simply use a table component.
 
 ```
-SELECT 
-    ''table'' as component;
 SELECT
-    user_id AS id, 
+    'table' as component;
+SELECT
+    user_id AS id,
     last_name AS "Last name",
-    first_name AS "First name" 
+    first_name AS "First name"
 FROM
     users
 ORDER BY user_id
@@ -89,13 +87,13 @@ SET previous_parameters = (
     CASE
         WHEN CAST($page AS INTEGER) > 1 THEN
             json_object(
-                ''page'', (CAST($page AS INTEGER) - 1),
-                ''idx_page'', (CASE 
+                'page', (CAST($page AS INTEGER) - 1),
+                'idx_page', (CASE
                     WHEN CAST($idx_page AS INTEGER) > 1 THEN (CAST($idx_page AS INTEGER) - 1)
                     ELSE $idx_page
-                END) 
+                END)
             )
-        ELSE json_object() END  
+        ELSE json_object() END
 );
 ```
 
@@ -106,11 +104,11 @@ SET next_parameters = (
     CASE
         WHEN CAST($page AS INTEGER) < CAST($pages_count AS INTEGER) THEN
             json_object(
-                ''page'', (CAST($page AS INTEGER) + 1),
-                ''idx_page'', (CASE 
+                'page', (CAST($page AS INTEGER) + 1),
+                'idx_page', (CASE
                     WHEN CAST($idx_page AS INTEGER) < (CAST($pages_count AS INTEGER) - CAST($MAX_PAGES AS INTEGER) + 1) THEN (CAST($idx_page AS INTEGER) + 1)
                     ELSE $idx_page
-                END) 
+                END)
             )
         ELSE json_object() END
 );
@@ -123,27 +121,27 @@ We can now add the pagination component, which is placed below the table display
 
 ```
 SELECT
-    ''pagination'' AS component,
+    'pagination' AS component,
     (CAST($page AS INTEGER) = 1) AS first_disabled,
     (CAST($page AS INTEGER) = 1) AS previous_disabled,
     (CAST($page AS INTEGER) = CAST($pages_count AS INTEGER)) AS next_disabled,
     (CAST($page AS INTEGER) = CAST($pages_count AS INTEGER)) AS last_disabled,
-    sqlpage.link(sqlpage.path(), json_object(''page'', 1, ''idx_page'', 1)) as first_link,
+    sqlpage.link(sqlpage.path(), json_object('page', 1, 'idx_page', 1)) as first_link,
     sqlpage.link(sqlpage.path(), $previous_parameters) AS previous_link,
     sqlpage.link(sqlpage.path(), $next_parameters) AS next_link,
     sqlpage.link(
         sqlpage.path(),
-        json_object(''page'', $pages_count, ''idx_page'', (
+        json_object('page', $pages_count, 'idx_page', (
             CASE
                 WHEN (CAST($pages_count AS INTEGER) <= CAST($MAX_PAGES AS INTEGER)) THEN 1
-                ELSE (CAST($pages_count AS INTEGER) - CAST($MAX_PAGES AS INTEGER) + 1) 
+                ELSE (CAST($pages_count AS INTEGER) - CAST($MAX_PAGES AS INTEGER) + 1)
             END)
         )
     ) AS last_link,
     TRUE AS outline;
 ```
 
-The final step is to generate the page numbers based on the number of pages and the index of the first page displayed to the left of the component. To do this, we use a recursive CTE query. 
+The final step is to generate the page numbers based on the number of pages and the index of the first page displayed to the left of the component. To do this, we use a recursive CTE query.
 
 ```
 WITH RECURSIVE page_numbers AS (
@@ -155,12 +153,11 @@ WITH RECURSIVE page_numbers AS (
     WHERE number < CAST($pages_count AS INTEGER)
     LIMIT CAST($MAX_PAGES AS INTEGER)
 )
-SELECT 
+SELECT
     number AS contents,
-    sqlpage.link(sqlpage.path(), json_object(''page'', number, ''idx_page'', $idx_page)) as link,
-    (number = CAST($page AS INTEGER)) AS active 
+    sqlpage.link(sqlpage.path(), json_object('page', number, 'idx_page', $idx_page)) as link,
+    (number = CAST($page AS INTEGER)) AS active
 FROM page_numbers;
 ```
 
 If the added page matches the content of the `page` variable, the `active` option is set to `TRUE` so that the user knows it is the current page.
-');
