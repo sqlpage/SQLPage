@@ -11,6 +11,13 @@ It is hosted as a simple Docker container on [sql-page.com](https://sql-page.com
 
 Feel free to [open a pull request](https://github.com/lovasoa/sqlpage/pulls) if you would like to add or change anything !
 
+## Guide and example directories
+
+Edit [`guides.yaml`](sqlpage/content/guides.yaml) to change the guide list.
+Use `sort_order` to set its display order. Edit
+[`projects.yaml`](sqlpage/content/projects.yaml) to update the example directory.
+Each `folder` must match a directory name under [`examples/`](../) exactly.
+
 ## Preview and deployment
 
 Run `npm ci --ignore-scripts` from the repository root, then `npm run site`.

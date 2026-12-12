@@ -55,6 +55,7 @@ async fn main() -> Result<()> {
         }
     }
     let example_count = stage_site(&site, &output, &mut tx).await?;
+    directories::insert(&mut tx, &site, &root.join("examples")).await?;
     // Publish the exact sample schema and rows used by the copyable reference queries.
     let migrations = site.join("sqlpage/migrations");
     let sample_data = [
@@ -100,6 +101,8 @@ async fn main() -> Result<()> {
 fn builds_official_site() -> Result<()> {
     main()
 }
+
+mod directories;
 
 async fn stage_site(source: &Path, output: &Path, db: &mut SqliteConnection) -> Result<usize> {
     let mut example_count = 0;
