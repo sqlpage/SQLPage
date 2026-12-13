@@ -77,10 +77,10 @@ Add a description beneath a metric to give it context on a dashboard.
         {{/if}}
        
         <div class="d-flex align-items-center mt-1">
-          <div class="h1 {{#if description}}mb-3{{else}}mb-0{{/if}} mt-auto text-nowrap text-truncate {{#if color}}text-{{color}}{{/if}}">
+          <div class="h1 {{#if description}}mb-3{{else}}mb-0{{/if}} mt-auto text-nowrap text-truncate {{#if color}}text-reset{{/if}}">
             {{#if value_link}}
               <a href="{{value_link}}"
-                 class="text-decoration-none"
+                 class="text-decoration-none{{#if color}} text-reset{{/if}}"
                  {{#if value_link_new_tab}} target="_blank" rel="noopener noreferrer"
                {{/if}}
                >

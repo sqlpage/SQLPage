@@ -77,6 +77,7 @@ body[data-bs-theme="dark"] {
   --tblr-primary-fg: var(--tblr-body-bg);
   --tblr-secondary-fg: var(--tblr-body-bg);
   --tblr-blue-fg: var(--tblr-body-bg);
+  --tblr-info: var(--tblr-primary);
   --tblr-info-fg: var(--tblr-body-bg);
   --tblr-success-fg: var(--tblr-body-bg);
   --tblr-warning-fg: var(--tblr-body-bg);
@@ -164,11 +165,6 @@ body[data-bs-theme="dark"] {
 .alert .btn {
   --tblr-focus-ring-color: currentColor;
   --tblr-focus-ring-offset: calc(-1 * var(--tblr-focus-ring-width) - 1px);
-}
-
-/* The alert action is a separate, dark button within the filled alert. */
-.alert-important .alert-link {
-  --tblr-alert-link-color: var(--tblr-body-color);
 }
 
 @supports (color: contrast-color(white)) {

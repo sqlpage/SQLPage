@@ -141,10 +141,12 @@ where
 }
 
 fn decimal_to_json(decimal: &BigDecimal) -> Value {
-    // to_plain_string always returns a valid JSON string
-    Value::Number(serde_json::Number::from_string_unchecked(
-        decimal.normalized().to_plain_string(),
-    ))
+    let number = decimal
+        .normalized()
+        .to_plain_string()
+        .parse()
+        .expect("BigDecimal in plain notation is a valid JSON number");
+    Value::Number(number)
 }
 
 pub(super) fn sql_nonnull_to_json<'r>(
@@ -214,6 +216,17 @@ mod tests {
 
     use super::*;
     use sqlx::connection::Connection;
+
+    #[test]
+    fn decimal_preserves_precision_as_a_json_number() {
+        let decimal = "-12345678901234567890.0000000000000000001200"
+            .parse()
+            .unwrap();
+        assert_eq!(
+            decimal_to_json(&decimal).to_string(),
+            "-12345678901234567890.00000000000000000012"
+        );
+    }
 
     fn setup_logging() {
         crate::telemetry::init_test_logging();

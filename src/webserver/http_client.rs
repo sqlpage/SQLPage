@@ -118,7 +118,11 @@ pub(crate) fn make_http_client_with_system_roots(
             std::env::var("SSL_CERT_DIR").unwrap_or_default()
         );
 
-        let tls_conf = rustls::ClientConfig::builder()
+        let provider = rustls::crypto::CryptoProvider::get_default()
+            .cloned()
+            .unwrap_or_else(|| rustls::crypto::aws_lc_rs::default_provider().into());
+        let tls_conf = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()?
             .with_root_certificates(roots.clone())
             .with_no_client_auth();
 

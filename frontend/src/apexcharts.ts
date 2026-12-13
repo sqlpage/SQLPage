@@ -1,4 +1,4 @@
-import type { ApexChart, ApexOptions } from "apexcharts";
+import type { ApexOptions } from "apexcharts";
 import ApexCharts from "apexcharts";
 import { type ReferenceLine, read_chart_data } from "./chart_data.ts";
 import {
@@ -31,12 +31,19 @@ export type RenderedChart = ApexCharts & {
   };
 };
 
+// ApexCharts 4 inserts legend and tooltip formatter results as HTML.
+function escapeLabel(value: unknown) {
+  const span = document.createElement("span");
+  span.textContent = String(value ?? "");
+  return span.innerHTML;
+}
+
 function linkTooltipValue(
   value: string | number | null,
   link: string | undefined,
 ) {
   const text = value == null ? "" : String(value);
-  if (!link || !value) return text;
+  if (!link || !value) return escapeLabel(text);
   const anchor = document.createElement("a");
   anchor.setAttribute("href", link);
   anchor.textContent = text;
@@ -61,6 +68,28 @@ const dateLabel = (value: number) => {
     return date.toLocaleDateString();
   return date.toLocaleString();
 };
+
+// ApexCharts 4 counts wall-clock hours. Across a clock change, space
+// hourly ticks by elapsed time and format each instant in the browser's zone.
+function hourlyTicks(series: ChartSeries[]) {
+  let start = Infinity;
+  let end = -Infinity;
+  for (const { data } of series) {
+    for (const { x } of data) {
+      if (!(x instanceof Date)) continue;
+      start = Math.min(start, x.getTime());
+      end = Math.max(end, x.getTime());
+    }
+  }
+  const hours = (end - start) / 3_600_000;
+  if (
+    hours < 1 ||
+    hours > 48 ||
+    new Date(start).getTimezoneOffset() === new Date(end).getTimezoneOffset()
+  )
+    return undefined;
+  return Math.round(hours);
+}
 
 /**
  * Bubble and scatter points carry an x, a y and a z that each need naming, and
@@ -183,7 +212,7 @@ function reference_lines(
         fillColor: color,
         strokeDashArray: 4,
         label: {
-          text: row.label,
+          text: row.label ?? "",
           orientation: column === "y" ? "horizontal" : "vertical",
           borderColor: color,
           style: { background: color, color: isDarkTheme ? "#000" : "#fff" },
@@ -223,6 +252,7 @@ function build_sqlpage_chart(c: HTMLElement) {
         y = y.map((value) => new Date(value ?? 0).getTime());
       else x = new Date(x ?? 0);
     }
+    if (data.horizontal && typeof x === "number") x = String(x);
     point_series.data.push({
       x,
       y,
@@ -253,6 +283,13 @@ function build_sqlpage_chart(c: HTMLElement) {
   const pie_labels = is_pie
     ? points.map(({ name, x }) => String(x || name))
     : [];
+  // ApexCharts checks only the first point for a bubble size. A gap
+  // inserted at the start of a series must still have a z coordinate.
+  if (chart_type === "bubble") {
+    for (const { data } of aligned_series) {
+      for (const point of data) point.z ??= 0;
+    }
+  }
   const series = is_pie
     ? points.map(({ y }) => Number.parseFloat(String(y)))
     : aligned_series;
@@ -271,6 +308,8 @@ function build_sqlpage_chart(c: HTMLElement) {
       : new Date(value ?? 0)
     ).getTime();
   const dates_are_values = is_timeseries && chart_type === "rangeBar";
+  const clockChange =
+    is_timeseries && !dates_are_values ? hourlyTicks(chart_series) : undefined;
   const to_value = dates_are_values ? to_timestamp : Number;
   const to_category =
     is_timeseries && !dates_are_values
@@ -285,10 +324,6 @@ function build_sqlpage_chart(c: HTMLElement) {
     y: data.ytitle,
     z: data.ztitle,
   };
-  const has_point_links = points.some((point) => point.link);
-  const text_x_values = chart_series.every(({ data }) =>
-    data.every(({ x }) => x == null || typeof x === "string"),
-  );
   const formatValue = (value: number | null) => {
     if (value == null) return "";
     if (dates_are_values) return dateLabel(value);
@@ -310,6 +345,10 @@ function build_sqlpage_chart(c: HTMLElement) {
       label.setAttribute("stroke-width", "0.16em");
       label.setAttribute("stroke-linejoin", "round");
       label.setAttribute("paint-order", "stroke fill");
+      // The SVG download cannot resolve CSS variables from the page.
+      const { fill, stroke } = getComputedStyle(label);
+      label.setAttribute("fill", fill);
+      label.setAttribute("stroke", stroke);
     }
   };
   const options: ApexOptions = {
@@ -332,7 +371,7 @@ function build_sqlpage_chart(c: HTMLElement) {
     chart: {
       // The query may name any type ApexCharts draws, not only the ones
       // the component documents.
-      type: chart_type as ApexChart["type"],
+      type: chart_type as NonNullable<ApexOptions["chart"]>["type"],
       fontFamily: "inherit",
       foreColor: "var(--tblr-body-color)",
       background: "transparent",
@@ -340,7 +379,7 @@ function build_sqlpage_chart(c: HTMLElement) {
       height: chartContainer.style.height,
       stacked: is_stacked,
       toolbar: {
-        show: data.toolbar,
+        show: false,
       },
       animations: {
         enabled: false,
@@ -363,6 +402,7 @@ function build_sqlpage_chart(c: HTMLElement) {
     },
     legend: {
       show: data.show_legend,
+      formatter: escapeLabel,
     },
     dataLabels: {
       enabled: data.labels,
@@ -395,10 +435,15 @@ function build_sqlpage_chart(c: HTMLElement) {
       type: xaxis_type,
       labels: {
         datetimeUTC: false,
+        showDuplicates: !!clockChange,
+        formatter: clockChange
+          ? (value) => new Date(Number(value)).toTimeString().slice(0, 5)
+          : undefined,
+        datetimeFormatter: dates_are_values ? { month: "dd MMM" } : {},
       },
       // Numeric axes count intervals; category and time axes use tickAmount
       // as a target for label density.
-      tickAmount: data.xticks || undefined,
+      tickAmount: data.xticks || clockChange,
     },
     yaxis: {
       logarithmic: data.logarithmic,
@@ -419,18 +464,31 @@ function build_sqlpage_chart(c: HTMLElement) {
     },
     tooltip: {
       fillSeriesColor: false,
-      interactive: has_point_links,
+      theme: isDarkTheme ? "dark" : "light",
       custom:
         chart_type === "bubble" || chart_type === "scatter"
           ? axisTooltip(aligned_series, axis_titles, formatValue)
           : undefined,
       x: {
-        formatter:
-          has_point_links && text_x_values
-            ? (value, args) => linkTooltipValue(value, args && pointLink(args))
-            : undefined,
+        formatter: clockChange
+          ? (value) => dateLabel(Number(value))
+          : is_timeseries && !dates_are_values
+            ? undefined
+            : (value, args) => {
+                // ApexCharts can replace category names with numeric positions.
+                const x =
+                  args &&
+                  aligned_series[args.seriesIndex]?.data[args.dataPointIndex]
+                    ?.x;
+                return linkTooltipValue(
+                  typeof x === "string" ? x : value,
+                  args && pointLink(args),
+                );
+              },
       },
+      z: { formatter: escapeLabel },
       y: {
+        title: { formatter: (name) => (name ? `${escapeLabel(name)}: ` : "") },
         formatter: (value, args) =>
           linkTooltipValue(
             formatValue(value),
@@ -452,6 +510,21 @@ function build_sqlpage_chart(c: HTMLElement) {
   };
   if (is_pie) options.labels = pie_labels;
   const chart = new ApexCharts(chartContainer, options) as RenderedChart;
+  // Use the shell's keyboard-accessible dropdown for the export menu.
+  c.querySelector("[data-chart-export]")?.addEventListener("click", (event) => {
+    if (!(event.target instanceof HTMLButtonElement)) return;
+    switch (event.target.value) {
+      case "svg":
+        chart.exports.exportToSVG();
+        break;
+      case "png":
+        chart.exports.exportToPng();
+        break;
+      case "csv":
+        chart.exports.exportToCSV({});
+        break;
+    }
+  });
   chart.render().catch(console.error);
   if (window.charts) window.charts.push(chart);
   else window.charts = [chart];
