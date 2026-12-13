@@ -215,8 +215,11 @@ impl CanHelp for AppConfigHelper {
     }
 }
 
-pub static ICON_MAP: LazyLock<HashMap<&'static str, &'static str>> =
-    LazyLock::new(|| include!(concat!(env!("OUT_DIR"), "/icons.rs")).into());
+pub static ICON_MAP: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    // Moving the whole icon array into HashMap::from overflows small stacks in debug builds.
+    static ICONS: &[(&str, &str)] = &include!(concat!(env!("OUT_DIR"), "/icons.rs"));
+    ICONS.iter().copied().collect()
+});
 
 /// Generate an image with the specified icon.
 struct IconImgHelper;
