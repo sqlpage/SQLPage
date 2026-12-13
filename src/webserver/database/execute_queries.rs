@@ -1,4 +1,4 @@
-use anyhow::{Context, anyhow};
+use anyhow::Context;
 use futures_util::stream::Stream;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use serde_json::Value;
@@ -8,14 +8,15 @@ use std::pin::Pin;
 use tracing::Instrument;
 
 use super::csv_import::run_csv_import;
-use super::error_highlighting::{display_stmt_db_error, display_stmt_error, is_positioned_error};
+use super::diagnostic::{FunctionFailure, SqlLocation, SqlSource};
+use super::error_highlighting::database_failure;
 use super::sql::{
     DatabaseQuery, FileStatement, Query, QueryBody, SourceSpan, SqlFile, StaticSimpleSelect,
 };
 use super::sqlpage_expr::{NoInputs, RowInputs};
+use crate::diagnostic::Annotation;
 use crate::dynamic_component::parse_dynamic_rows;
 use crate::utils::add_value_to_map;
-use crate::webserver::ErrorWithStatus;
 use crate::webserver::http_request_info::ExecutionContext;
 use crate::webserver::single_or_vec::SingleOrVec;
 
@@ -143,49 +144,62 @@ fn create_db_query_span(
     (span, operation_name)
 }
 
-#[allow(clippy::too_many_lines)] // Keeps the single-connection statement dispatcher together.
 pub fn stream_query_results_with_conn<'a>(
     sql_file: &'a SqlFile,
     request: &'a ExecutionContext,
     db_connection: &'a mut DbConn,
 ) -> impl Stream<Item = DbItem> + 'a {
+    stream_located_query_results_with_conn(sql_file, request, db_connection).map(|(item, _)| item)
+}
+
+#[allow(clippy::too_many_lines)] // Keeps the single-connection statement dispatcher together.
+pub(crate) fn stream_located_query_results_with_conn<'a>(
+    sql_file: &'a SqlFile,
+    request: &'a ExecutionContext,
+    db_connection: &'a mut DbConn,
+) -> impl Stream<Item = (DbItem, Option<SourceSpan>)> + 'a {
     let source_file = &sql_file.source_path;
     async_stream::try_stream! {
         for res in &sql_file.statements {
             match res {
-                FileStatement::CsvImport(csv_import) => {
-                    let connection = take_connection(&request.app_state.db, db_connection, request).await?;
-                    log::debug!("Executing CSV import: {csv_import:?}");
-                    Box::pin(run_csv_import(connection, request.app_state.db.info, csv_import, request)).await.with_context(|| format!("Failed to import the CSV file {:?} into the table {:?}", csv_import.uploaded_file, csv_import.table_name))?;
+                FileStatement::CsvImport { import, span } => {
+                    let connection = take_connection(&request.app_state.db, db_connection, request)
+                        .await
+                        .map_err(|error| with_stmt_position(sql_file, *span, error))?;
+                    log::debug!("Executing CSV import: {import:?}");
+                    Box::pin(run_csv_import(connection, request.app_state.db.info, import, request))
+                        .await
+                        .with_context(|| format!("Failed to import the CSV file {:?} into the table {:?}", import.uploaded_file, import.table_name))
+                        .map_err(|error| with_stmt_position(sql_file, *span, error))?;
                 },
                 FileStatement::Query(statement) => match &statement.body {
                   QueryBody::StaticSimpleSelect(query) => {
                     let row = execute_static_simple_select(query, request, db_connection)
                         .await
-                        .map_err(|error| with_stmt_position(source_file, statement.source_span, error))?;
+                        .map_err(|error| with_stmt_position(sql_file, statement.source_span, error))?;
                     for item in parse_dynamic_rows(DbItem::Row(row)) {
-                        yield item;
+                        yield at_statement(item, sql_file, statement.source_span);
                     }
                   }
                   QueryBody::Database(stmt) => {
                     let mut query = RunningQuery::bind(stmt, source_file, statement.source_span, request, db_connection)
-                        .await.map_err(|e| with_stmt_position(source_file, statement.source_span, e))?;
+                        .await.map_err(|e| with_stmt_position(sql_file, statement.source_span, e))?;
                     request.server_timing.record("bind_params");
                     // Fail to acquire before starting the statement or trying to roll it back.
-                    take_connection(&request.app_state.db, db_connection, request).await?;
+                    take_connection(&request.app_state.db, db_connection, request).await.map_err(|e| with_stmt_position(sql_file, statement.source_span, e))?;
                     let error = {
                         let items = query.project_rows(request, db_connection);
                         futures_util::pin_mut!(items);
                         loop {
                             match items.try_next().await {
-                                Ok(Some(item)) => for row in parse_dynamic_rows(item) { yield row; },
+                                Ok(Some(item)) => for row in parse_dynamic_rows(item) { yield at_statement(row, sql_file, statement.source_span); },
                                 Ok(None) => break None,
                                 Err(error) => break Some(error),
                             }
                         }
                     };
                     if let Some(error) = error {
-                        yield DbItem::Error(query.rollback(db_connection, error).await);
+                        yield at_statement(DbItem::Error(query.rollback(db_connection, error).await), sql_file, statement.source_span);
                     } else {
                         query.metrics.record_success(query.returned_rows);
                     }
@@ -194,25 +208,39 @@ pub fn stream_query_results_with_conn<'a>(
                 FileStatement::SetVariable { target, value} => {
                     execute_set_variable_query(db_connection, request, target, value, source_file).await
                     .with_context(|| format!("Failed to set variable {}", target.0))
-                    .map_err(|error| with_stmt_position(source_file, value.source_span, error))?;
+                    .map_err(|error| with_stmt_position(sql_file, value.source_span, error))?;
                 },
-                FileStatement::Error(e) => yield DbItem::Error(clone_anyhow_err(source_file, e)),
+                FileStatement::Error { cause, location } => {
+                    let source = SqlSource::new(sql_file, location.clone());
+                    yield (DbItem::Error(Annotation::attach(source, cause.clone())), None);
+                }
             }
         }
     }
-    .map(|res| res.unwrap_or_else(DbItem::Error))
+    .map(|res| res.unwrap_or_else(|error| (DbItem::Error(error), None)))
+}
+
+fn at_statement(item: DbItem, file: &SqlFile, span: SourceSpan) -> (DbItem, Option<SourceSpan>) {
+    match item {
+        DbItem::Error(error) => (DbItem::Error(with_stmt_position(file, span, error)), None),
+        DbItem::Row(_) => (item, Some(span)),
+        DbItem::FinishedQuery => (item, None),
+    }
 }
 
 fn with_stmt_position(
-    source_file: &Path,
+    file: &SqlFile,
     query_position: SourceSpan,
     error: anyhow::Error,
 ) -> anyhow::Error {
-    if error.downcast_ref::<ErrorWithStatus>().is_some() || is_positioned_error(&error) {
-        error
-    } else {
-        display_stmt_error(source_file, query_position, error)
-    }
+    let location = Annotation::<SqlLocation>::find(&error)
+        .cloned()
+        .or_else(|| {
+            let failure = Annotation::<FunctionFailure>::find(&error)?;
+            SqlLocation::for_span(failure.name_span)
+        })
+        .unwrap_or_else(|| query_position.into());
+    SqlSource::attach(error, file, location)
 }
 
 /// Transforms a stream of database items to stop processing after encountering the first error.
@@ -220,10 +248,23 @@ fn with_stmt_position(
 pub fn stop_at_first_error(
     results_stream: impl Stream<Item = DbItem>,
 ) -> impl Stream<Item = DbItem> {
+    stop_after_error(results_stream, |item| matches!(item, DbItem::Error(_)))
+}
+
+pub(crate) fn stop_at_first_located_error(
+    results_stream: impl Stream<Item = (DbItem, Option<SourceSpan>)>,
+) -> impl Stream<Item = (DbItem, Option<SourceSpan>)> {
+    stop_after_error(results_stream, |(item, _)| matches!(item, DbItem::Error(_)))
+}
+
+fn stop_after_error<T>(
+    results_stream: impl Stream<Item = T>,
+    is_error: impl Fn(&T) -> bool,
+) -> impl Stream<Item = T> {
     async_stream::stream! {
         futures_util::pin_mut!(results_stream);
         while let Some(item) = results_stream.next().await {
-            let failed = matches!(item, DbItem::Error(_));
+            let failed = is_error(&item);
             yield item;
             if failed {
                 break;
@@ -466,22 +507,9 @@ async fn set_trace_context(connection: &mut dyn DatabaseConnection, db: &Databas
     }
 }
 
-fn clone_anyhow_err(source_file: &Path, err: &anyhow::Error) -> anyhow::Error {
-    let mut e = anyhow!(
-        "{} contains a syntax error preventing SQLPage from parsing and preparing its SQL statements.",
-        source_file.display()
-    );
-    for c in err.chain().rev() {
-        e = e.context(c.to_string());
-    }
-    e
-}
-
 struct RunningQuery<'a> {
     statement: &'a DatabaseQuery,
     params: Vec<Option<String>>,
-    source_file: &'a Path,
-    source_span: SourceSpan,
     metrics: DbQueryMetricsContext<'a>,
     returned_rows: i64,
 }
@@ -515,8 +543,6 @@ impl<'a> RunningQuery<'a> {
         );
         Ok(Self {
             statement,
-            source_file,
-            source_span,
             params,
             metrics,
             returned_rows: 0,
@@ -538,7 +564,7 @@ impl<'a> RunningQuery<'a> {
                 let next = rows.next().instrument(self.metrics.span.clone()).await;
                 self.metrics.add_duration(start.elapsed());
                 let Some(event) = next else { break };
-                let event = event.map_err(|e| display_stmt_db_error(self.source_file, &self.statement.sql, self.source_span, e))?;
+                let event = event.map_err(|e| database_failure(&self.statement.sql, e))?;
                 if matches!(event, QueryEvent::Row(_)) { self.returned_rows += 1; }
                 yield event;
             }
@@ -726,7 +752,7 @@ mod tests {
 
     #[actix_web::test]
     async fn an_error_ends_the_stream_without_polling_the_next_statement() {
-        let error = stream::iter([DbItem::Error(anyhow!("bad query"))]);
+        let error = stream::iter([DbItem::Error(anyhow::anyhow!("bad query"))]);
         let later = stream::poll_fn(|_| panic!("polled another statement after the error"));
         assert_eq!(stop_at_first_error(error.chain(later)).count().await, 1);
     }
@@ -911,7 +937,7 @@ mod tests {
                 sqlpage.exception.details = tracing::field::Empty,
                 db.response.returned_rows = tracing::field::Empty,
             );
-            let error = anyhow!("query failed").context("while executing SELECT 1");
+            let error = anyhow::anyhow!("query failed").context("while executing SELECT 1");
             let metrics = TelemetryMetrics::default();
             let query_metrics =
                 DbQueryMetricsContext::new(span.clone(), "SELECT".to_string(), "sqlite", &metrics);

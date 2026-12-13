@@ -4,7 +4,7 @@ use crate::common::{make_app_data_from_config, response_with, response_with_data
 mod basic_auth;
 mod invalid_header;
 
-#[actix_web::test]
+#[actix_web::rt::test(system = "crate::test_database::System")]
 async fn syntax_error_precedes_redirect() {
     let resp = crate::common::response_for("/tests/errors/syntax_error.sql").await;
     let body = crate::common::read_body_string(resp).await;
@@ -14,7 +14,7 @@ async fn syntax_error_precedes_redirect() {
     assert!(body.contains("syntax_error.sql"), "{body}");
 }
 
-#[actix_web::test]
+#[actix_web::rt::test(system = "crate::test_database::System")]
 async fn command_start_failure_shows_the_command_and_the_native_cause() {
     let mut config = test_config();
     config.allow_exec = true;
@@ -37,7 +37,7 @@ async fn command_start_failure_shows_the_command_and_the_native_cause() {
     assert!(report.contains(" (os error "), "{report}");
 }
 
-#[actix_web::test]
+#[actix_web::rt::test(system = "crate::test_database::System")]
 async fn null_json_object_keys_point_to_the_key_expression() {
     let app = crate::common::make_app_data().await;
     for path in [
@@ -56,7 +56,7 @@ async fn null_json_object_keys_point_to_the_key_expression() {
     }
 }
 
-#[actix_web::test]
+#[actix_web::rt::test(system = "crate::test_database::System")]
 async fn production_html_reports_only_a_support_reference() {
     let mut config = test_config();
     config.environment = sqlpage::app_config::DevOrProd::Production;
@@ -94,7 +94,7 @@ async fn production_html_reports_only_a_support_reference() {
     }
 }
 
-#[actix_web::test]
+#[actix_web::rt::test(system = "crate::test_database::System")]
 async fn development_report_redacts_credentials_and_keeps_request_details() {
     let request = crate::common::request_for("/tests/errors/syntax_error.sql?filter=active")
         .method(actix_web::http::Method::POST)
@@ -124,7 +124,7 @@ async fn development_report_redacts_credentials_and_keeps_request_details() {
     }
 }
 
-#[actix_web::test]
+#[actix_web::rt::test(system = "crate::test_database::System")]
 async fn early_production_error_discards_page_headers() {
     let mut config = test_config();
     config.environment = sqlpage::app_config::DevOrProd::Production;
@@ -142,7 +142,7 @@ async fn early_production_error_discards_page_headers() {
     assert!(body.contains("Support reference"), "{body}");
 }
 
-#[actix_web::test]
+#[actix_web::rt::test(system = "crate::test_database::System")]
 async fn early_machine_errors_use_the_negotiated_media_type() {
     let mut config = test_config();
     config.environment = sqlpage::app_config::DevOrProd::Production;

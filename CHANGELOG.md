@@ -2,7 +2,7 @@
 
 ## unreleased
 
-- Development error pages highlight the failing SQL expression or statement with its original line numbers and include a copyable report. Template errors show the template location and the SQL that produced the affected component. SQLite and PostgreSQL error positions in generated SQL appear with the query sent to the database. Production error pages give visitors a reference to share with the site owner. Use `environment = "production"` on public sites because development reports can include form values and request headers.
+- Development error pages highlight the failing SQL expression or statement with its original line numbers and include a copyable report. Template errors show the template location and the SQL that produced the affected component. PostgreSQL error positions in generated SQL appear with the query sent to the database. Production error pages give visitors a reference to share with the site owner. Use `environment = "production"` on public sites because development reports can include form values and request headers.
 - Unhandled SQL errors before the response starts return HTTP 500 in development as they already did in production. Clients can request JSON or NDJSON error responses. Once streaming starts, the HTTP status cannot change.
 - Frozen table headers no longer let row text show through while scrolling. ([#1716](https://github.com/sqlpage/SQLPage/issues/1716))
 - A table row action without a link leaves its cell empty. ([#1709](https://github.com/sqlpage/SQLPage/pull/1709))
@@ -26,7 +26,7 @@
 - `sqlpage.regex_match` respects the order of alternatives in more cases. For example, `ab*b|ab*c` on `abbc` now matches `abb` instead of `abbc`.
 - SQLPage's bundled TLS trust store no longer includes six roots, including DigiCert Trusted Root G4. This can affect outbound HTTPS, SMTP, and database connections that rely on those bundled roots. Services that still rely on a removed root need an updated certificate chain.
 - SQLite query results preserve the full 64-bit range of `INTEGER` values. ([#1636](https://github.com/sqlpage/SQLPage/issues/1636))
-- In [SQLite 3.55.0](https://sqlite.org/releaselog/3_55_0.html), bundled with SQLPage, JSON functions accept integers outside the signed 64-bit range as floating-point values. Store larger identifiers as strings to keep every digit.
+- The upstream SQLx preview bundles SQLite 3.54.1 instead of 3.55.0.
 - Fresh `cargo install sqlpage` builds work with the latest `serde_json` and include its [JSON parsing security fix](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
 - Big number title links have a larger target for touch and pointer users.
 - Carousel slide indicators and pagination arrows now have accessible names. Keyboard users can activate carousel arrows and enabled pagination links. Screen readers announce the current page.

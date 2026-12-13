@@ -3,13 +3,9 @@ mod parameters;
 use anyhow::{Context, Result, ensure};
 use markdown::{ParseOptions, mdast::Node};
 use parameters::Document;
-use sqlx::connection::{ConnectOptions, Connection};
-use sqlx::executor::Executor;
 use sqlx::migrate::Migrator;
-use sqlx::query::query;
-use sqlx::query_as::query_as;
-use sqlx::query_scalar::query_scalar;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
+use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Executor, query, query_as, query_scalar};
 use std::fs;
 use std::path::Path;
 use walkdir::WalkDir;
@@ -73,7 +69,8 @@ async fn main() -> Result<()> {
     if let Some(names) = missing {
         anyhow::bail!("Missing component documentation for {names}");
     }
-    tx.execute(read(&site.join("reference/search-index.sql"))?.as_str())
+    let search_index = read(&site.join("reference/search-index.sql"))?;
+    tx.execute(AssertSqlSafe(search_index))
         .await
         .context("Building the documentation search index")?;
     verify_examples(&mut tx, &output, example_count).await?;

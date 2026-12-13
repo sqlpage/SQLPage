@@ -7,7 +7,7 @@ use sqlparser::dialect::{
 };
 
 /// Returns the `sqlparser` dialect matching the configured database.
-pub(super) fn parser_dialect(database: SupportedDatabase) -> &'static dyn Dialect {
+pub(crate) fn parser_dialect(database: SupportedDatabase) -> &'static dyn Dialect {
     match database {
         SupportedDatabase::Duckdb => &DuckDbDialect {},
         SupportedDatabase::Oracle => &OracleDialect {},

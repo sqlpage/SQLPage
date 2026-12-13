@@ -32,7 +32,7 @@ use self::projection_partitioning::{
     PRIVATE_ROW_INPUT_PREFIX, PartitionedProjection, ProjectionPartitioner,
     detect_public_json_columns,
 };
-use super::statement::{DatabaseQuery, OutputColumn, Query, QueryBody, SourceLocation, SourceSpan};
+use super::statement::{DatabaseQuery, OutputColumn, QueryBody};
 use crate::webserver::database::DbInfo;
 use crate::webserver::database::sqlpage_expr::RowExpr;
 
@@ -42,14 +42,10 @@ pub(super) fn rewrite_query(
     mut statement: SqlStatement,
     database: DbInfo,
     semicolon: bool,
-) -> anyhow::Result<Query> {
-    let source_span = source_span(&statement);
+) -> anyhow::Result<QueryBody> {
     let database_type = database.database_type();
     if let Some(static_select) = static_simple_select::try_plan(&mut statement, database_type)? {
-        return Ok(Query {
-            body: QueryBody::StaticSimpleSelect(static_select),
-            source_span,
-        });
+        return Ok(QueryBody::StaticSimpleSelect(static_select));
     }
 
     let mut partitioner = ProjectionPartitioner::new(database_type);
@@ -72,16 +68,13 @@ pub(super) fn rewrite_query(
     let bindings = lowerer.finish_bindings(&mut statement)?;
     let sql = format!("{statement}{}", if semicolon { ";" } else { "" });
 
-    Ok(Query {
-        body: QueryBody::Database(DatabaseQuery {
-            sql,
-            bindings,
-            row_input_json: partitioner.row_input_json.into_boxed_slice(),
-            computed_columns: computed_columns.into_boxed_slice(),
-            json_columns,
-        }),
-        source_span,
-    })
+    Ok(QueryBody::Database(DatabaseQuery {
+        sql,
+        bindings,
+        row_input_json: partitioner.row_input_json.into_boxed_slice(),
+        computed_columns: computed_columns.into_boxed_slice(),
+        json_columns,
+    }))
 }
 
 fn partition_and_lower_top_level_projection(
@@ -138,16 +131,4 @@ fn partition_and_lower_top_level_projection(
     };
     computed_column_validation::reject_references(query, &computed_columns)?;
     Ok(computed_columns)
-}
-
-fn source_span(value: &impl sqlparser::ast::Spanned) -> SourceSpan {
-    let span = value.span();
-    let location = |location: sqlparser::tokenizer::Location| SourceLocation {
-        line: usize::try_from(location.line).unwrap_or(0),
-        column: usize::try_from(location.column).unwrap_or(0),
-    };
-    SourceSpan {
-        start: location(span.start),
-        end: location(span.end),
-    }
 }

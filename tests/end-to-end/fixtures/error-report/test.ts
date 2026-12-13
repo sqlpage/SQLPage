@@ -104,13 +104,13 @@ test("late redirects keep preceding content and disclose the request", async ({
   );
 });
 
-test("the database cursor points into sent SQL without moving the authored source", async ({
+test("database errors keep authored locations separate from driver positions", async ({
   page,
 }) => {
   const database = process.env.FIXTURES_DATABASE_URL ?? "sqlite:";
   test.skip(
     !/^(sqlite|postgres|postgresql):/.test(database),
-    "This test covers native drivers that expose an error cursor",
+    "This fixture checks SQLite and PostgreSQL error reports",
   );
   await page.goto("/error-report/driver-position.sql");
   const alert = page.getByRole("alert");
@@ -120,6 +120,16 @@ test("the database cursor points into sent SQL without moving the authored sourc
   await expect(authored.getByText("Lines 3–4")).toBeVisible();
   await expect(authored).toContainText("diagnostic_missing_column");
   await alert.getByRole("button", { name: "SQL, request and runtime" }).click();
+  if (database.startsWith("sqlite:")) {
+    // SQLx 0.9.1 supplies the error message without a SQLite cursor.
+    await expect(
+      alert.getByText("SQL sent to database", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      alert.getByText(/^SELECT 'é', diagnostic_missing_column FROM/),
+    ).toBeVisible();
+    return;
+  }
   const sent = alert
     .locator("figure")
     .filter({ hasText: "SQL sent to database" });

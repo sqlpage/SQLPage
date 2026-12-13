@@ -1,4 +1,4 @@
-use std::{any::Any, sync::Arc, time::Duration};
+use std::{any::Any, path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::Context;
 use sqlx::pool::PoolOptions;
@@ -9,6 +9,7 @@ use sqlx::{
 use sqlx_odbc::OdbcConnectOptions;
 use sqlx_sqlserver::MssqlConnectOptions;
 
+use super::error_highlighting::{DriverQueryPosition, driver_query_position};
 use super::{Database, DatabasePool, DbInfo, SupportedDatabase, migrations::MigrationPool};
 use crate::{ON_CONNECT_FILE, ON_RESET_FILE, app_config::AppConfig};
 
@@ -134,7 +135,7 @@ where
     if matches!(info, DbInfo::Native(_)) {
         open_connection(&options, config.database_connection_retries).await?;
     }
-    let on_connect = read_hook(config, ON_CONNECT_FILE);
+    let on_connect = read_hook(config, ON_CONNECT_FILE, "database connection handler");
     let mut pool = PoolOptions::<DB>::new()
         .max_connections(
             config
@@ -147,24 +148,32 @@ where
             config.database_connection_acquire_timeout_seconds,
         ))
         .after_connect(move |conn, _| {
-            let sql = on_connect.clone();
+            let hook = on_connect.clone();
             Box::pin(async move {
                 if let Some(sqlite) = (conn as &mut dyn Any).downcast_mut() {
                     sqlite::register_functions(sqlite).await?;
                 }
-                if let Some(sql) = sql {
-                    conn.execute(AssertSqlSafe(sql)).await?;
+                if let Some(hook) = hook {
+                    conn.execute(AssertSqlSafe(hook.sql.as_str()))
+                        .await
+                        .inspect_err(|error| hook.log_error(error))?;
                 }
                 Ok(())
             })
         });
 
-    if let Some(on_reset) = read_hook(config, ON_RESET_FILE) {
+    if let Some(on_reset) = read_hook(config, ON_RESET_FILE, "connection cleanup handler") {
         pool = pool.after_release(move |conn, _| {
-            let sql = on_reset.clone();
+            let hook = on_reset.clone();
             Box::pin(async move {
-                match conn.fetch_optional(AssertSqlSafe(sql)).await? {
-                    Some(row) => row.try_get::<bool, _>(0),
+                match conn
+                    .fetch_optional(AssertSqlSafe(hook.sql.as_str()))
+                    .await
+                    .inspect_err(|error| hook.log_error(error))?
+                {
+                    Some(row) => row
+                        .try_get::<bool, _>(0)
+                        .inspect_err(|error| hook.log_error(error)),
                     None => Ok(true),
                 }
             })
@@ -199,19 +208,45 @@ where
     }
 }
 
-fn read_hook(config: &AppConfig, file_name: &str) -> Option<Arc<str>> {
+struct ConnectionHook {
+    path: PathBuf,
+    sql: String,
+}
+
+impl ConnectionHook {
+    fn log_error(&self, error: &sqlx::error::Error) {
+        let file = self.path.display();
+        match driver_query_position(&self.sql, error) {
+            Some(DriverQueryPosition::Sent(location)) => {
+                log::error!("Database hook {file} ({location}) failed: {error}");
+            }
+            Some(DriverQueryPosition::Internal { location, .. }) => {
+                log::error!(
+                    "Database hook {file} failed in SQL generated inside PostgreSQL ({location}): {error}"
+                );
+            }
+            None => log::error!("Database hook {file} failed: {error}"),
+        }
+    }
+}
+
+fn read_hook(config: &AppConfig, file_name: &str, handler: &str) -> Option<Arc<ConnectionHook>> {
     let path = config.configuration_directory.join(file_name);
+    if !path.exists() {
+        log::debug!(
+            "Not creating a custom SQL {handler} because {} does not exist",
+            path.display()
+        );
+        return None;
+    }
+    log::info!("Creating a custom SQL {handler} from {}", path.display());
     match std::fs::read_to_string(&path) {
         Ok(sql) => {
-            log::info!("Using SQL connection handler {}", path.display());
-            Some(Arc::from(sql))
+            log::trace!("The custom SQL {handler} is:\n{sql}");
+            Some(Arc::new(ConnectionHook { path, sql }))
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => {
-            log::error!(
-                "Unable to read SQL connection handler {}: {e}",
-                path.display()
-            );
+            log::error!("Unable to read the file {}: {}", path.display(), e);
             None
         }
     }
