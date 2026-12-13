@@ -20,6 +20,7 @@
 - Searchable selects now match `Straße` when you type `strasse`.
 - `sqlpage.send_mail` preserves quoted local parts in email addresses and handles SMTP replies and message bodies more safely, including when using STARTTLS. It rejects invalid internationalized domains and bracketed address literals that are not IP addresses.
 - The built-in web server rejects more malformed or ambiguous HTTP/1 requests. Check that custom clients and reverse proxies send a valid `Host` and at most one `Content-Type` header.
+- As in v0.48.0, [an HTTP/2 issue](https://rustsec.org/advisories/RUSTSEC-2026-0258.html) can cause excessive memory use. For public sites, terminate HTTP/2 at a reverse proxy and allow only HTTP/1.1 from the proxy to SQLPage.
 - Oversized multipart uploads return HTTP 413 instead of 400.
 - `sqlpage.fetch` and `sqlpage.fetch_with_meta` keep the method and body of non-POST requests across HTTP 301 and 302 redirects. They now report incomplete response bodies.
 - `sqlpage.regex_match` respects the order of alternatives in more cases. For example, `ab*b|ab*c` on `abbc` now matches `abb` instead of `abbc`.

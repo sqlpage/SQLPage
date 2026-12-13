@@ -266,9 +266,14 @@ test("keeps text x values as categories", async ({ page }) => {
 test("keeps time series on a datetime axis", async ({ page }) => {
   const chart = await renderChart(page, "unstacked-time-series");
 
-  expect(chart.axisLabels.map(({ text }) => text)).toEqual(
-    expect.arrayContaining(["00:01:00", "00:02:00"]),
-  );
+  // Tick spacing depends on the rendered width of the labels.
+  const labels = chart.axisLabels.map(({ text }) => text).filter(Boolean);
+  expect(labels).toEqual([...labels].sort());
+  for (const minute of ["00", "01", "02"]) {
+    expect(labels).toContainEqual(
+      expect.stringMatching(`^00:${minute}:[0-5][0-9]$`),
+    );
+  }
   expect(chart.drawnPerSeries.map(({ lefts }) => lefts.length)).toEqual([4, 3]);
 });
 
