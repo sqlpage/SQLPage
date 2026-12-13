@@ -115,11 +115,7 @@ fn from_error_chain(
 }
 
 impl Report {
-    pub(super) fn new(
-        error: &anyhow::Error,
-        db: &DbInfo,
-        context: Option<&RequestContext>,
-    ) -> Self {
+    pub(super) fn new(error: &anyhow::Error, db: DbInfo, context: Option<&RequestContext>) -> Self {
         let source = Annotation::<SqlSource>::find(error);
         let template = Annotation::<TemplateFailure>::find(error);
         let function = Annotation::<FunctionFailure>::find(error);
@@ -143,7 +139,7 @@ impl Report {
             None
         };
         let (diagnostic, causes) = from_error_chain(error, primary, function, template.is_some());
-        let driver = if db.kind == sqlx::any::AnyKind::Odbc {
+        let driver = if matches!(db, DbInfo::Odbc(_)) {
             "ODBC"
         } else {
             "native"
@@ -163,7 +159,7 @@ impl Report {
             causes,
             request: None,
             runtime: format!("SQLPage {}", env!("CARGO_PKG_VERSION")),
-            database: format!("{} ({driver} driver)", db.dbms_name),
+            database: format!("{} ({driver} driver)", db.database_type().display_name()),
             body: Vec::new(),
             copy_text: String::new(),
         };
@@ -172,8 +168,8 @@ impl Report {
         } else if let Some(source) = source {
             report.file = Some(source.path.display().to_string());
             report.location = Some(source.location.to_string());
-            let dialect = parser_dialect(db.database_type);
-            report.lines = excerpt(&source.text, Some(dialect.as_ref()), &source.location);
+            let dialect = parser_dialect(db.database_type());
+            report.lines = excerpt(&source.text, Some(dialect), &source.location);
         }
         if let Some(parse) = parse {
             report.stage = match parse {
@@ -191,12 +187,7 @@ impl Report {
         report
     }
 
-    fn add_template(
-        &mut self,
-        template: &TemplateFailure,
-        source: Option<&SqlSource>,
-        db: &DbInfo,
-    ) {
+    fn add_template(&mut self, template: &TemplateFailure, source: Option<&SqlSource>, db: DbInfo) {
         self.stage = "Handlebars".into();
         self.source_heading = "Source template";
         self.file = Some(template.path.display().to_string());
@@ -209,21 +200,21 @@ impl Report {
             self.lines = excerpt(&template.source, None, &location);
         }
         if let Some(source) = source {
-            let dialect = parser_dialect(db.database_type);
+            let dialect = parser_dialect(db.database_type());
             self.caller = Some(SourceExcerpt {
                 file: source.path.display().to_string(),
                 location: source.location.to_string(),
-                lines: excerpt(&source.text, Some(dialect.as_ref()), &source.location),
+                lines: excerpt(&source.text, Some(dialect), &source.location),
             });
         }
     }
 
-    fn add_database_query(&mut self, problem: &DatabaseFailure, db: &DbInfo) {
-        self.stage = db.database_type.display_name().into();
+    fn add_database_query(&mut self, problem: &DatabaseFailure, db: DbInfo) {
+        self.stage = db.database_type().display_name().into();
         if let sqlx::error::Error::Database(native) = &problem.db_err {
             if let Some(code) = native.code() {
                 let _ = write!(self.stage, " / {code}");
-                if db.database_type == SupportedDatabase::Sqlite && code == "1299" {
+                if db.database_type() == SupportedDatabase::Sqlite && code == "1299" {
                     self.diagnostic.hint =
                         Some("SQLite requires a non-NULL value for this column.".into());
                 }
@@ -239,20 +230,20 @@ impl Report {
             }
         }
         self.sent_sql = Some(problem.query.clone());
-        let dialect = parser_dialect(db.database_type);
+        let dialect = parser_dialect(db.database_type());
         match problem.driver_position() {
             Some(DriverQueryPosition::Sent(location)) => {
                 self.sent_source = Some(SourceExcerpt {
                     file: "SQL sent to database".into(),
                     location: location.to_string(),
-                    lines: full_source(&problem.query, dialect.as_ref(), &location),
+                    lines: full_source(&problem.query, dialect, &location),
                 });
             }
             Some(DriverQueryPosition::Internal { query, location }) => {
                 self.internal_sql = Some(SourceExcerpt {
                     file: "SQL generated inside PostgreSQL".into(),
                     location: location.to_string(),
-                    lines: full_source(query, dialect.as_ref(), &location),
+                    lines: full_source(query, dialect, &location),
                 });
             }
             None => {}

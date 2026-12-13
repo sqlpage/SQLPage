@@ -2,7 +2,7 @@
 
 ## unreleased
 
-- Development error pages highlight the failing SQL expression or statement with its original line numbers and include a copyable report. Template errors show the template location and the SQL that produced the affected component. SQLite and PostgreSQL error positions in generated SQL appear with the query sent to the database. Production error pages give visitors a reference to share with the site owner. Use `environment = "production"` on public sites because development reports can include form values and request headers.
+- Development error pages highlight the failing SQL expression or statement with its original line numbers and include a copyable report. Template errors show the template location and the SQL that produced the affected component. PostgreSQL error positions in generated SQL appear with the query sent to the database. Production error pages give visitors a reference to share with the site owner. Use `environment = "production"` on public sites because development reports can include form values and request headers.
 - Unhandled SQL errors before the response starts return HTTP 500 in development as they already did in production. Clients can request JSON or NDJSON error responses. Once streaming starts, the HTTP status cannot change.
 - Frozen table headers no longer let row text show through while scrolling. ([#1716](https://github.com/sqlpage/SQLPage/issues/1716))
 - A table row action without a link leaves its cell empty. ([#1709](https://github.com/sqlpage/SQLPage/pull/1709))
@@ -26,7 +26,7 @@
 - `sqlpage.regex_match` respects the order of alternatives in more cases. For example, `ab*b|ab*c` on `abbc` now matches `abb` instead of `abbc`.
 - SQLPage's bundled TLS trust store no longer includes six roots, including DigiCert Trusted Root G4. This can affect outbound HTTPS, SMTP, and database connections that rely on those bundled roots. Services that still rely on a removed root need an updated certificate chain.
 - SQLite query results preserve the full 64-bit range of `INTEGER` values. ([#1636](https://github.com/sqlpage/SQLPage/issues/1636))
-- In [SQLite 3.55.0](https://sqlite.org/releaselog/3_55_0.html), bundled with SQLPage, JSON functions accept integers outside the signed 64-bit range as floating-point values. Store larger identifiers as strings to keep every digit.
+- The upstream SQLx preview bundles SQLite 3.54.1 instead of 3.55.0.
 - Fresh `cargo install sqlpage` builds work with the latest `serde_json` and include its [JSON parsing security fix](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
 - Big number title links have a larger target for touch and pointer users.
 - Carousel slide indicators and pagination arrows now have accessible names. Keyboard users can activate carousel arrows and enabled pagination links. Screen readers announce the current page.
@@ -43,6 +43,9 @@
 - JSON `shell` menu items with a link are now links in the accessibility tree instead of being announced as buttons; only submenu toggles keep `role="button"`.
 - The new [`status_bar` component](https://sql-page.com/component.sql?component=status_bar) displays short status messages and links along the bottom of the screen or inline with page content.
 - A file input with `multiple` now keeps every selected file, instead of only the last one. The new [`sqlpage.persist_uploaded_files`](https://sql-page.com/functions.sql?function=persist_uploaded_files) function saves them all and returns a JSON array with the `path`, original `name`, `mime_type` and `size` of each file.
+- Native SQL Server connections now run startup migrations. Encrypted connections require [full-session TLS](./configuration.md#database-connection-strings).
+- SQLite query errors now show the failing statement without highlighting the individual token.
+- On native MySQL connections, values 0 and 1 in `BIT(2)` through `BIT(8)` columns now produce JSON booleans. Use `CAST(column_name AS UNSIGNED)` to keep numeric output.
 - Set `wrap` on a `big_number` component to show long titles and descriptions across multiple lines.
 - Inline icons now align with their labels in components such as tabs and steps.
 - Keyboard users can now Tab to a dismissible alert’s Close button and press Enter or Space to dismiss it. ([#1612](https://github.com/sqlpage/SQLPage/issues/1612))

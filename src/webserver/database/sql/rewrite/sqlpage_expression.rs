@@ -10,13 +10,13 @@ use sqlparser::ast::{
     ValueWithSpan,
 };
 
+use crate::webserver::database::SupportedDatabase;
 use crate::webserver::database::diagnostic::SqlLocation;
 use crate::webserver::database::sqlpage_expr::{
     FunctionCall, JsonObjectKey, NoRowInput, SqlPageExpr, StandaloneExpr, VariableRef,
     VariableSource,
 };
 use crate::webserver::database::sqlpage_functions::functions::SqlPageFunctionName;
-use crate::webserver::database::{DbInfo, SupportedDatabase};
 
 const SQLPAGE_FUNCTION_NAMESPACE: &str = "sqlpage";
 
@@ -110,7 +110,7 @@ pub(super) fn is_static_simple_select_expression(expression: &SqlExpr) -> anyhow
 }
 
 pub(super) fn build_sqlpage_expr<Context: SqlPageExpressionContext>(
-    database: &DbInfo,
+    database: SupportedDatabase,
     context: &mut Context,
     expression: SqlExpr,
 ) -> anyhow::Result<SqlPageExpr<Context::Input>> {
@@ -146,7 +146,7 @@ pub(super) fn build_sqlpage_expr<Context: SqlPageExpressionContext>(
                     arguments: arguments.into_boxed_slice(),
                 })
             } else if let Some(kind) = emulated_function(&function) {
-                build_emulated(kind, &function, database.database_type, |argument| {
+                build_emulated(kind, &function, database, |argument| {
                     build_sqlpage_expr(database, context, argument)
                 })
             } else {
@@ -163,7 +163,7 @@ pub(super) fn build_sqlpage_expr<Context: SqlPageExpressionContext>(
                 build_sqlpage_expr(database, context, *right)?,
             ]
             .into_boxed_slice(),
-            null_behavior: database.database_type.concat_operator_null_behavior(),
+            null_behavior: database.concat_operator_null_behavior(),
         }),
         SqlExpr::Nested(expression) => build_sqlpage_expr(database, context, *expression),
         expression => context.use_database_expr(expression),

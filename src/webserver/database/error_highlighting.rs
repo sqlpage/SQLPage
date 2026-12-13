@@ -1,6 +1,5 @@
 use sqlparser::tokenizer::Location;
 use sqlx::postgres::{PgDatabaseError, PgErrorPosition};
-use sqlx::sqlite::SqliteError;
 
 use super::diagnostic::SqlLocation;
 
@@ -20,21 +19,19 @@ pub(crate) enum DriverQueryPosition<'a> {
     },
 }
 
-fn byte_offset(source: &str, offset: usize) -> Option<SqlLocation> {
-    let prefix = source.get(..offset)?;
-    let line = u64::try_from(prefix.bytes().filter(|b| *b == b'\n').count()).ok()? + 1;
-    let column = u64::try_from(prefix.rsplit('\n').next()?.chars().count()).ok()? + 1;
-    Some(SqlLocation::Token(Location::new(line, column)))
-}
-
 fn postgres_position(source: &str, position: usize) -> Option<SqlLocation> {
-    // PostgreSQL returns a one-based character index, including end of input.
-    let offset = source
-        .char_indices()
-        .map(|(index, _)| index)
-        .chain(std::iter::once(source.len()))
-        .nth(position.checked_sub(1)?)?;
-    byte_offset(source, offset)
+    // PostgreSQL counts characters from 1, including both characters of CRLF.
+    let mut chars = source.chars();
+    let mut location = Location::new(1, 1);
+    for _ in 0..position.checked_sub(1)? {
+        if chars.next()? == '\n' {
+            location.line += 1;
+            location.column = 1;
+        } else {
+            location.column += 1;
+        }
+    }
+    Some(SqlLocation::Token(location))
 }
 
 pub(super) fn driver_query_position<'a>(
@@ -55,9 +52,7 @@ pub(super) fn driver_query_position<'a>(
             }),
         };
     }
-    if native.try_downcast_ref::<SqliteError>().is_some() {
-        return byte_offset(sql, native.offset()?).map(DriverQueryPosition::Sent);
-    }
+    // SQLx 0.9.1 does not expose SQLite error offsets (sqlx#4543).
     None
 }
 
@@ -100,17 +95,12 @@ pub(super) fn database_failure(query: &str, db_err: sqlx::error::Error) -> anyho
 }
 
 #[test]
-fn driver_offsets_use_their_own_units() {
-    let source = "SELECT 'é',\n    bad_token";
-    let bad_token = source.find("bad_token").unwrap();
-    let char_position = source[..bad_token].chars().count() + 1;
-    for location in [
-        byte_offset(source, bad_token),
-        postgres_position(source, char_position),
-    ] {
-        assert_eq!(location.unwrap().to_string(), "Line 2, column 5");
-    }
-    assert!(byte_offset("é", 1).is_none());
+fn postgres_positions_count_characters_and_crlf() {
+    let source = "SELECT 'é';\r\nSELECT '猫', missing";
+    assert_eq!(
+        postgres_position(source, 26).unwrap().to_string(),
+        "Line 2, column 13"
+    );
     assert!(postgres_position("é", 0).is_none());
     assert!(postgres_position("é", 3).is_none());
     assert_eq!(

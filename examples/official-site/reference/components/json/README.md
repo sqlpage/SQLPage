@@ -18,6 +18,8 @@ SQLPage can also return JSON or JSON Lines when the incoming request says it pre
 
 Use this component when you want to control the payload or force JSON output even for requests that would normally get HTML.
 
+With the native MySQL driver, `BIT(1)` through `BIT(8)` columns return JSON booleans for 0 and 1. Use `CAST(flags AS UNSIGNED) AS flags` to return a JSON number for every value.
+
 ## Top-level parameters
 
  - **contents** (TEXT): A single JSON payload to send. You can use your database's built-in json functions to build the value to enter here. If not provided, the contents will be taken from the next SQL statements and rendered as a JSON array.

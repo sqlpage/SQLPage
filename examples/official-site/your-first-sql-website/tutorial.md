@@ -30,7 +30,7 @@ In this case, we use the [`list` component](/component.sql?component=list) to di
 The second line defines the data that will populate the component.
 All the components you can use and their properties are documented in [SQLPage's online documentation](/components.sql).
 
-If a SQL file fails, the development error page shows the original file line numbers and highlights the failing expression or statement. An unknown SQLPage function also links to the function reference. A template failure shows the available Handlebars location and the SQL statement that produced the affected component or row. When SQLite or PostgreSQL reports a position in the SQL sent to it, look for that position under **SQL, request and runtime**.
+If a SQL file fails, the development error page shows the original file line numbers and highlights the failing expression or statement. An unknown SQLPage function also links to the function reference. A template failure shows the available Handlebars location and the SQL statement that produced the affected component or row. When PostgreSQL reports a position in the SQL sent to it, look for that position under **SQL, request and runtime**.
 
 **Copy report** puts the SQL, request headers and database details on your clipboard. Cookie and authorization header values are redacted, but review the report before sharing it. If clipboard access is unavailable, **Save report** downloads the same text. On a production site, visitors see a support reference you can search for in the server logs.
 
@@ -59,8 +59,7 @@ before making any change to your database, I can recommend [sqliteonline.com](ht
 Please read our [**introduction to database migrations**](./migrations.sql) to
 learn how to maintain your database schema in the long term.
 
-> **Note**: The migration system is not supported on Microsoft SQL Server databases.
-> If you are using a SQL Server database, you should create your tables using a different tool, such as _SQL Server Management Studio_.
+SQLPage runs startup migrations on native SQLite, PostgreSQL, MySQL, and SQL Server connections. For ODBC connections, apply the scripts using your database's migration tool.
 
 <h2 id="connect-to-a-custom-database">Connect to a custom database</h2>
 
@@ -80,10 +79,10 @@ If you then deploy your website online using a service like [DataPage.app](https
 
 Later, when you want to deploy your website online, you can switch back to a persistent database like
 
-- a SQLite file with `sqlite://your-database-file.db` ([see options](https://docs.rs/sqlx-oldapi/latest/sqlx_oldapi/sqlite/struct.SqliteConnectOptions.html)),
-- a PostgreSQL-compatible server with `postgres://user:password@host/database` ([see options](https://docs.rs/sqlx-oldapi/latest/sqlx_oldapi/postgres/struct.PgConnectOptions.html)),
-- a MySQL-compatible server with `mysql://user:password@host/database` ([see options](https://docs.rs/sqlx-oldapi/latest/sqlx_oldapi/mysql/struct.MySqlConnectOptions.html)),
-- a Microsoft SQL Server with `mssql://user:password@host/database` ([see options](https://docs.rs/sqlx-oldapi/latest/sqlx_oldapi/mssql/struct.MssqlConnectOptions.html#method.from_str), [note about named instances](https://github.com/sqlpage/SQLPage/issues/92)),
+- a SQLite file with `sqlite://your-database-file.db` ([see options](https://docs.rs/sqlx/0.9.1/sqlx/sqlite/struct.SqliteConnectOptions.html)),
+- a PostgreSQL-compatible server with `postgres://user:password@host/database` ([see options](https://docs.rs/sqlx/0.9.1/sqlx/postgres/struct.PgConnectOptions.html)),
+- a MySQL-compatible server with `mysql://user:password@host/database` ([see options](https://docs.rs/sqlx/0.9.1/sqlx/mysql/struct.MySqlConnectOptions.html)),
+- a Microsoft SQL Server with `mssql://user:password@host/database` ([see options](https://github.com/sqlpage/SQLPage/blob/main/configuration.md#database-connection-strings), [note about named instances](https://github.com/sqlpage/SQLPage/issues/92)),
 - any ODBC-compatible database like DuckDB, ClickHouse, Databricks, Snowflake, BigQuery, Oracle, Db2, and many more. See [ODBC database connection instructions](https://github.com/sqlpage/SQLPage#odbc-setup).
 
 > If `user` or `password` **contains special characters**, you should [**percent-encode**](https://en.wikipedia.org/wiki/Percent-encoding) them.
