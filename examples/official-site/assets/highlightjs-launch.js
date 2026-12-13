@@ -19,5 +19,9 @@ async function highlightCode() {
       engine.registerLanguage(language, grammar);
     }),
   );
-  engine.highlightAll();
+  // Replacing a snippet's contents clears a selection made while the CDN loaded.
+  const selection = window.getSelection();
+  for (const code of document.querySelectorAll("pre code")) {
+    if (!selection?.containsNode(code, true)) engine.highlightElement(code);
+  }
 }

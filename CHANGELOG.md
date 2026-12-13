@@ -2,7 +2,8 @@
 
 ## unreleased
 
-- Development error pages highlight the failing SQL expression or statement with its original line numbers and include a copyable report. Template errors show the template location and the SQL that produced the affected component. SQLite and PostgreSQL error positions in generated SQL appear with the query sent to the database. Production error pages give visitors a reference to share with the site owner.
+- Development error pages highlight the failing SQL expression or statement with its original line numbers and include a copyable report. Template errors show the template location and the SQL that produced the affected component. SQLite and PostgreSQL error positions in generated SQL appear with the query sent to the database. Production error pages give visitors a reference to share with the site owner. Use `environment = "production"` on public sites because development reports can include form values and request headers.
+- Unhandled SQL errors before the response starts return HTTP 500 in development as they already did in production. Clients can request JSON or NDJSON error responses. Once streaming starts, the HTTP status cannot change.
 - Frozen table headers no longer let row text show through while scrolling. ([#1716](https://github.com/sqlpage/SQLPage/issues/1716))
 - A table row action without a link leaves its cell empty. ([#1709](https://github.com/sqlpage/SQLPage/pull/1709))
 - SQLPage reports syntax errors before running any statements in the affected SQL file. ([#1706](https://github.com/sqlpage/SQLPage/discussions/1706))
@@ -10,14 +11,23 @@
 - Standard alert descriptions have higher text contrast.
 - An `alert` without `color` uses the info color again, and its `role` attribute no longer starts with a space. ([#1697](https://github.com/sqlpage/SQLPage/issues/1697))
 - New `create_new_text` and `no_results_text` properties on `select` fields translate the dropdown texts "Add …" and "No results found". The row that creates a new value is now announced by screen readers when it is the active option. ([#1699](https://github.com/sqlpage/SQLPage/issues/1699))
-- The `table` component can fetch and display HTML fragments in selected columns using `embed`.
+- The `table` component can fetch and display HTML fragments in selected columns using `embed`. Custom card and modal templates that load fragments should replace `data-pre-init="card"` with `data-pre-init="embed"` and mark the content and loading placeholder with `data-embed-content` and `data-embed-loading`.
 - New `navbar_toggle_label` property on the `shell` and `close_label` property on the `alert` component, to translate the accessible names of the menu toggle button and of the alert close button. ([#1632](https://github.com/sqlpage/SQLPage/issues/1632))
 - Charts with `time` enabled now show both occurrences of the repeated local hour when daylight saving time ends.
-- Components can use 293 new icon names, including `chart-gantt`, `brain-ai`, and `home-pin`. If you use `align-justified`, change it to `align-left-justified`.
-- `sqlpage.send_mail` preserves quoted local parts in email addresses and handles SMTP replies and message bodies more safely, including when using STARTTLS.
+- Charts use the last MIT-licensed ApexCharts release (4.7.0). The download menu moves to the chart header, and numeric axes can show fractional ticks instead of rounding them. Check logarithmic axes, irregular stacks and annotations on empty charts, which lack fixes from later releases.
+- Components can use 347 new icon names, including `chart-gantt`, `brain-ai`, and `home-pin`. If you use `align-justified`, change it to `align-left-justified`.
+- Tabler 1.8 adjusts text colors for contrast. Custom themes can set separate text colors such as `--tblr-red-text` for `.text-red`.
+- Searchable selects now match `Straße` when you type `strasse`.
+- `sqlpage.send_mail` preserves quoted local parts in email addresses and handles SMTP replies and message bodies more safely, including when using STARTTLS. It rejects invalid internationalized domains and bracketed address literals that are not IP addresses.
 - The built-in web server rejects more malformed or ambiguous HTTP/1 requests. Check that custom clients and reverse proxies send a valid `Host` and at most one `Content-Type` header.
+- As in v0.48.0, [an HTTP/2 issue](https://rustsec.org/advisories/RUSTSEC-2026-0258.html) can cause excessive memory use. For public sites, terminate HTTP/2 at a reverse proxy and allow only HTTP/1.1 from the proxy to SQLPage.
+- Oversized multipart uploads return HTTP 413 instead of 400.
+- `sqlpage.fetch` and `sqlpage.fetch_with_meta` keep the method and body of non-POST requests across HTTP 301 and 302 redirects. They now report incomplete response bodies.
+- `sqlpage.regex_match` respects the order of alternatives in more cases. For example, `ab*b|ab*c` on `abbc` now matches `abb` instead of `abbc`.
 - SQLPage's bundled TLS trust store no longer includes six roots, including DigiCert Trusted Root G4. This can affect outbound HTTPS, SMTP, and database connections that rely on those bundled roots. Services that still rely on a removed root need an updated certificate chain.
 - SQLite query results preserve the full 64-bit range of `INTEGER` values. ([#1636](https://github.com/sqlpage/SQLPage/issues/1636))
+- In [SQLite 3.55.0](https://sqlite.org/releaselog/3_55_0.html), bundled with SQLPage, JSON functions accept integers outside the signed 64-bit range as floating-point values. Store larger identifiers as strings to keep every digit.
+- Fresh `cargo install sqlpage` builds work with the latest `serde_json` and include its [JSON parsing security fix](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
 - Big number title links have a larger target for touch and pointer users.
 - Carousel slide indicators and pagination arrows now have accessible names. Keyboard users can activate carousel arrows and enabled pagination links. Screen readers announce the current page.
 - The carousel's `delay` parameter controls the interval between automatically changing slides.

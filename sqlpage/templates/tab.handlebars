@@ -28,11 +28,12 @@ Each tab links to a page and can be marked active.
             class="nav-link {{#if active~}}
                 active
             {{~/if}} {{#if color~}}
-                text-{{color}}{{#if active}} border-{{color}}{{/if}}
+                text-{{color}}
             {{~/if}} {{#if center~}}
                 mx-auto
             {{~/if}}"
 
+            {{#if (and color active)}}style="border-color: currentColor"{{/if}}
             href="{{#if link}}
                 {{~link~}}
             {{~else~}}

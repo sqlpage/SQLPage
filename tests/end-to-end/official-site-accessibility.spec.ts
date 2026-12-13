@@ -25,9 +25,6 @@ const upstreamContrast: Record<string, Partial<Record<Theme, number>>> = {
   button: { light: 3, dark: 4 },
   divider: { dark: 1 },
   tab: { dark: 2 },
-  // axe uses Tabler's masked card stripe as the background for card text.
-  // https://github.com/dequelabs/axe-core/issues/5573
-  card: { documentation: 7, light: 6, dark: 7 },
   // Leaflet's attribution links over its translucent attribution background.
   // https://github.com/Leaflet/Leaflet/issues/7538
   map: { documentation: 3, dark: 3 },
