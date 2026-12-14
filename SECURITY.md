@@ -92,8 +92,7 @@ Please report cases where SQLPage itself crosses that boundary. Examples:
 - SQLPage parameter handling turns `$name`, `:name`, or `?name` into executable
   SQL instead of a bound database value.
 - A value in a data position causes SQL execution, command execution, host file
-  access, response-header injection, unsafe HTML execution, or another
-  instruction-position effect.
+  access, response-header injection, or another instruction-position effect.
 - A database value in any position reliably crashes or panics SQLPage instead
   of producing a response or application-level error.
 - HTTP routing, path decoding, static file serving, caching, `run_sql`, or file
@@ -105,7 +104,10 @@ Please report cases where SQLPage itself crosses that boundary. Examples:
 - Built-in OIDC handling accepts forged, expired, wrong-issuer,
   wrong-audience, wrong-nonce, or wrong-signature tokens, or applies configured
   public/protected path rules incorrectly.
-- Default-safe rendering or safe Markdown executes browser script.
+- **Low severity** applies when an attacker can inject HTML where SQLPage
+  does not explicitly allow it, even if the browser blocks scripts.
+- **High severity** applies when an attacker can run arbitrary JavaScript in
+  another user's browser under SQLPage's default Content Security Policy.
 - SQLPage-generated production error responses expose source code, stack
   traces, SQL text, parameters, environment values, or configuration values.
 - Upload handling allows path traversal, overwrite of unintended files, or file
