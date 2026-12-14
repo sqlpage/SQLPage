@@ -204,6 +204,24 @@ type MarkerStyle = Leaflet.MarkerOptions &
     size?: number | string;
   };
 
+// Leaflet renders some layer options, including attribution, as HTML.
+const geoJSONStyleKeys = new Set([
+  "title",
+  "size",
+  "stroke",
+  "color",
+  "weight",
+  "opacity",
+  "lineCap",
+  "lineJoin",
+  "dashArray",
+  "dashOffset",
+  "fill",
+  "fillColor",
+  "fillOpacity",
+  "fillRule",
+]);
+
 let is_leaflet_injected = false;
 let is_leaflet_loaded = false;
 const pending_maps = new Set<HTMLElement>();
@@ -356,17 +374,20 @@ function sqlpage_map(root: InitRoot) {
     if (options.color) {
       options.color = get_tabler_color(options.color) || options.color;
     }
+    function featureStyle(properties: Record<string, unknown> | null) {
+      const styles = Object.entries(properties ?? {}).filter(([key]) =>
+        geoJSONStyleKeys.has(key),
+      );
+      return { ...options, ...Object.fromEntries(styles) };
+    }
     return L.geoJSON(JSON.parse(geojson), {
-      style: (feature) => {
-        const properties = feature?.properties;
-        if (typeof properties !== "object") return options;
-        return { ...options, ...properties };
-      },
+      style: (feature) => featureStyle(feature?.properties),
       pointToLayer: (feature, latlng) =>
-        createMarkerAt(marker_elem, [latlng.lat, latlng.lng], {
-          ...options,
-          ...feature.properties,
-        }),
+        createMarkerAt(
+          marker_elem,
+          [latlng.lat, latlng.lng],
+          featureStyle(feature.properties),
+        ),
     });
   }
 }
