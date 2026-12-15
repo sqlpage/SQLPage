@@ -8,8 +8,8 @@
     "typecheck": "tsc && tsc -p tests/js && tsc -p tests/end-to-end",
     "format": "biome format --write .",
     "fix": "biome check --fix --unsafe .",
-    "site:build": "cargo run --locked --example build-site",
-    "site:test": "cargo test --locked --example build-site",
+    "site:build": "cargo run --locked --features config-schema --example build-site",
+    "site:test": "cargo test --locked --features config-schema --example build-site",
     "site": "npm run build && npm run site:build && cd target/official-site && cargo run --locked --manifest-path ../../Cargo.toml"
   },
   "repository": {

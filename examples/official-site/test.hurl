@@ -19,6 +19,36 @@ xpath "string(//main//a[normalize-space()='Components']/@href)" == "/components.
 xpath "string(//main//a[normalize-space()='Functions']/@href)" == "/functions.sql"
 body not contains "data-sqlpage-error"
 
+GET http://localhost:8080/configuration
+HTTP 200
+[Asserts]
+xpath "//*[@id='listen_on']//a[@href='#listen_on']" count == 1
+xpath "normalize-space(//*[@id='listen_on']/dd)" contains "443"
+xpath "normalize-space(//*[@id='database_connection_idle_timeout_seconds']/dd)" contains "1800 seconds"
+xpath "normalize-space(//*[@id='max_database_pool_connections']/dd)" contains "128 for SQLite URLs containing :memory:"
+xpath "normalize-space(//*[@id='max_database_pool_connections']/dd)" contains "16 for other SQLite URLs (including ?mode=memory)"
+body not contains "data-sqlpage-error"
+
+GET http://localhost:8080/search.sql?search=LISTEN_ON
+HTTP 302
+[Asserts]
+header "Location" == "/configuration#listen_on"
+
+GET http://localhost:8080/search.sql?search=web_root
+HTTP 302
+[Asserts]
+header "Location" == "/functions.sql?function=web_root"
+
+GET http://localhost:8080/search.sql?search=SQLPAGE_WEB_ROOT
+HTTP 302
+[Asserts]
+header "Location" == "/configuration#web_root"
+
+GET http://localhost:8080/search.sql?search=SMTP
+HTTP 200
+[Asserts]
+xpath "//main//a[starts-with(@href, '/configuration#smtp_')]" count > 1
+
 GET http://localhost:8080/components.sql
 HTTP 200
 [Asserts]

@@ -1,3 +1,4 @@
+mod configuration;
 mod parameters;
 
 mod blog;
@@ -81,6 +82,7 @@ async fn main() -> Result<()> {
     if let Some(names) = missing {
         anyhow::bail!("Missing component documentation for {names}");
     }
+    configuration::insert(&mut tx).await?;
     tx.execute(read(&site.join("reference/search-index.sql"))?.as_str())
         .await
         .context("Building the documentation search index")?;

@@ -14,7 +14,10 @@
                         {{#if required}}<strong class="ms-2 text-primary">Required</strong>{{/if}}
                     </small>
                 </dt>
-                <dd class="col-sm mb-0 text-break remove-bottom-margin">{{{markdown description_md}}}</dd>
+                <dd class="col-sm mb-0 text-break remove-bottom-margin">
+                    {{{markdown description_md}}}
+                    {{#if default_md}}<div class="mt-2 text-secondary remove-bottom-margin">{{{markdown default_md}}}</div>{{/if}}
+                </dd>
             </div>
         {{/each}}
     </dl>
