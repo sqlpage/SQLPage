@@ -9,6 +9,7 @@ use crate::common::{
 };
 
 mod path_aliases;
+mod static_files;
 
 /// Creates the `sqlpage_files` table if needed and stores `contents` at `path`.
 /// Other tests share this database, so the table is never dropped.

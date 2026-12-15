@@ -38,7 +38,7 @@ use crate::webserver::routing::RoutingAction::{
 use crate::webserver::routing::{AppFileStore, CanonicalRequestPath, ResolvedRoute, resolve_route};
 use actix_web::body::MessageBody;
 use anyhow::{Context, bail};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Timelike, Utc};
 use futures_util::StreamExt;
 use futures_util::stream::Stream;
 use std::borrow::Cow;
@@ -472,44 +472,32 @@ async fn serve_file(
     let path = strip_site_prefix(path, state);
     let access =
         FileAccess::unprivileged(path.as_ref()).map_err(|e| anyhow_err_to_actix(e, state))?;
-    if let Some(IfModifiedSince(date)) = if_modified_since {
-        let since = DateTime::<Utc>::from(SystemTime::from(date));
-        let modified = state
-            .file_system
-            .modified_since(state, access, since)
-            .await
-            .with_context(|| format!("Unable to get modification time of file {path:?}"))
-            .map_err(|e| anyhow_err_to_actix(e, state))?;
-        if !modified {
-            return Ok(HttpResponse::NotModified().finish());
+    let mut response = HttpResponse::Ok();
+    match state.file_system.modified_at(state, access).await {
+        Ok(Some(modified)) if (DateTime::UNIX_EPOCH..=Utc::now()).contains(&modified) => {
+            // HTTP dates only carry whole seconds. Compare exactly what we send.
+            let date = HttpDate::from(SystemTime::from(modified.with_nanosecond(0).unwrap()));
+            if if_modified_since.is_some_and(|since| date <= since.0) {
+                return Ok(HttpResponse::NotModified().finish());
+            }
+            response.insert_header(LastModified(date));
         }
+        Ok(_) => {}
+        Err(e) => log::debug!("Unable to get modification time of file {path:?}: {e:#}"),
     }
-    // The file's real modification time, not `SystemTime::now()`.
-    //
-    // `now()` changed on every request, so `Last-Modified` advanced by a second between
-    // two fetches of a file that had not changed since 2020. A client doing
-    // `If-Modified-Since` revalidation could never get a meaningful answer, and no cache
-    // could key on it. Omitted entirely when the mtime is unknown: a header that says
-    // "now" is worse than an absent one, because a client believes it.
-    let last_modified = state.file_system.modified_at(state, access).await;
-    state
+    let bytes = state
         .file_system
         .read_file(state, access)
         .await
         .with_context(|| format!("Unable to read file {path:?}"))
-        .map_err(|e| anyhow_err_to_actix(e, state))
-        .map(|b| {
-            let mut response = HttpResponse::Ok();
-            response.insert_header(
-                mime_guess::from_path(path)
-                    .first()
-                    .map_or_else(ContentType::octet_stream, ContentType),
-            );
-            if let Some(modified) = last_modified {
-                response.insert_header(LastModified(HttpDate::from(SystemTime::from(modified))));
-            }
-            response.body(b)
-        })
+        .map_err(|e| anyhow_err_to_actix(e, state))?;
+    Ok(response
+        .insert_header(
+            mime_guess::from_path(path)
+                .first()
+                .map_or_else(ContentType::octet_stream, ContentType),
+        )
+        .body(bytes))
 }
 
 /// Strips the site prefix from a path
