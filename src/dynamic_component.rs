@@ -1,6 +1,6 @@
-use anyhow::{self, Context as _};
 use serde_json::Value as JsonValue;
 
+use crate::diagnostic::Diagnostic;
 use crate::webserver::database::DbItem;
 
 pub fn parse_dynamic_rows(row: DbItem) -> impl Iterator<Item = DbItem> {
@@ -80,10 +80,11 @@ fn extract_dynamic_properties(data: &mut JsonValue) -> anyhow::Result<Option<Jso
     let component = data.get("component").and_then(|v| v.as_str());
     if component == Some("dynamic") {
         let Some(properties) = data.get_mut("properties").map(JsonValue::take) else {
-            anyhow::bail!(
-                "The dynamic component requires a property named \"properties\". \
-                Instead, it received the following: {data}"
-            );
+            return Err(Diagnostic::new(
+                "The dynamic component requires a property named \"properties\"",
+            )
+            .hint("Provide a component object or an array of component objects as properties.")
+            .into());
         };
         Ok(Some(properties))
     } else {
@@ -108,15 +109,16 @@ fn dynamic_properties_to_result_vec(
     mut properties_obj: JsonValue,
 ) -> anyhow::Result<Vec<JsonValue>> {
     if let JsonValue::String(s) = properties_obj {
-        properties_obj = serde_json::from_str::<JsonValue>(&s)
-            .with_context(|| format!("Invalid json in dynamic component properties: {s}"))?;
+        properties_obj = serde_json::from_str::<JsonValue>(&s).map_err(|error| {
+            Diagnostic::new("Invalid JSON in dynamic component properties").with_cause(error)
+        })?;
     }
     match properties_obj {
         obj @ JsonValue::Object(_) => Ok(vec![obj]),
         JsonValue::Array(values) => {
             let mut vec = Vec::with_capacity(values.len());
             for value in values {
-                vec.extend_from_slice(&dynamic_properties_to_result_vec(value)?);
+                vec.extend(dynamic_properties_to_result_vec(value)?);
             }
             Ok(vec)
         }
@@ -132,30 +134,35 @@ mod tests {
 
     #[test]
     fn test_dynamic_properties_to_result_vec() {
-        let mut properties = JsonValue::String(r#"{"a": 1}"#.to_string());
+        for properties in [
+            serde_json::json!({"a": 1}),
+            serde_json::json!(r#"{"a": 1}"#),
+            serde_json::json!([r#"{"a": 1}"#]),
+        ] {
+            assert_eq!(
+                dynamic_properties_to_result_vec(properties).unwrap(),
+                vec![serde_json::json!({"a": 1})]
+            );
+        }
+        let properties = serde_json::json!([
+            [],
+            [{"first": {"nested": [1, 2]}}, [r#"{"second": 2}"#]],
+            r#"[{"third": 3}, []]"#,
+            {"fourth": 4}
+        ]);
         assert_eq!(
-            dynamic_properties_to_result_vec(properties.clone()).unwrap(),
-            vec![JsonValue::Object(
-                serde_json::from_str(r#"{"a": 1}"#).unwrap()
-            )]
+            JsonValue::Array(dynamic_properties_to_result_vec(properties).unwrap()),
+            serde_json::json!([
+                {"first": {"nested": [1, 2]}}, {"second": 2}, {"third": 3}, {"fourth": 4}
+            ])
         );
-
-        properties = JsonValue::Array(vec![JsonValue::String(r#"{"a": 1}"#.to_string())]);
-        assert_eq!(
-            dynamic_properties_to_result_vec(properties.clone()).unwrap(),
-            vec![serde_json::json!({"a": 1})]
-        );
-
-        properties = JsonValue::Object(serde_json::from_str(r#"{"a": 1}"#).unwrap());
-        assert_eq!(
-            dynamic_properties_to_result_vec(properties.clone()).unwrap(),
-            vec![JsonValue::Object(
-                serde_json::from_str(r#"{"a": 1}"#).unwrap()
-            )]
-        );
-
-        properties = JsonValue::Null;
-        assert!(dynamic_properties_to_result_vec(properties).is_err());
+        for invalid in [
+            JsonValue::Null,
+            serde_json::json!([{}, [null]]),
+            serde_json::json!(["{"]),
+        ] {
+            assert!(dynamic_properties_to_result_vec(invalid).is_err());
+        }
     }
 
     #[test]

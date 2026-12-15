@@ -7,7 +7,10 @@
     "test": "biome check . && npm run typecheck && node --test \"tests/js/**/*.spec.ts\"",
     "typecheck": "tsc && tsc -p tests/js && tsc -p tests/end-to-end",
     "format": "biome format --write .",
-    "fix": "biome check --fix --unsafe ."
+    "fix": "biome check --fix --unsafe .",
+    "site:build": "cargo run --locked --example build-site",
+    "site:test": "cargo test --locked --example build-site",
+    "site": "npm run build && npm run site:build && cd target/official-site && cargo run --locked --manifest-path ../../Cargo.toml"
   },
   "repository": {
     "type": "git",
@@ -15,15 +18,16 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@tabler/core": "1.5.0",
-    "@tabler/icons-sprite": "3.46.0",
-    "apexcharts": "7.1.0",
-    "tom-select": "2.6.2"
+    "@tabler/core": "1.8.2",
+    "@tabler/icons-sprite": "3.58.0",
+    "apexcharts": "4.7.0",
+    "tom-select": "2.7.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.11",
-    "@types/node": "^26.4.0",
-    "rolldown": "^1.2.8",
+    "@biomejs/biome": "^2.6.11",
+    "@types/leaflet": "^1.9.23",
+    "@types/node": "^26.6.12",
+    "rolldown": "^1.5.0",
     "typescript": "^7.0.2"
   },
   "workspaces": [

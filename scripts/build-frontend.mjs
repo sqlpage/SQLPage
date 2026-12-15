@@ -5,12 +5,13 @@ import { rolldown } from "rolldown";
 
 const DIST = "frontend/dist";
 
-const SCRIPTS = ["sqlpage", "apexcharts", "tomselect"];
+const SCRIPTS = ["sqlpage", "apexcharts", "tomselect", "error-report"];
 
 const STYLESHEET = [
   "node_modules/@tabler/core/dist/css/tabler.min.css",
   "node_modules/tom-select/dist/css/tom-select.bootstrap5.css",
   "node_modules/@tabler/core/dist/css/tabler-vendors.min.css",
+  "frontend/src/icons.css",
   "frontend/src/sqlpage.css",
 ];
 
@@ -33,17 +34,30 @@ async function serve(name, content) {
 
 async function script(entry) {
   const build = await rolldown({
-    input: { [entry]: `frontend/src/${entry}.js` },
+    input: { [entry]: `frontend/src/${entry}` },
     onwarn: refuse,
   });
   const { output } = await build.generate({ format: "iife", minify: true });
   await build.close();
-  await serve(`${entry}.js`, output[0].code);
+  let code = output[0].code;
+  if (entry === "apexcharts") {
+    // Keep 4.7.0 pinned. The 5.0.0 package still says MIT in package.json
+    // but its LICENSE restricts commercial use. Ship the MIT notice with the JS.
+    const license = await readFile("node_modules/apexcharts/LICENSE", "utf8");
+    if (!license.startsWith("The MIT License")) {
+      throw new Error("SQLPage requires MIT-licensed ApexCharts");
+    }
+    code = `/*! ${license} */\n${code}`;
+  }
+  await serve(`${entry}.js`, code);
 }
+
+const SOURCE_MAP_COMMENT = /\/\*# sourceMappingURL=\S+ \*\//g;
 
 async function stylesheet() {
   const parts = await Promise.all(STYLESHEET.map((p) => readFile(p, "utf8")));
-  await serve("sqlpage.css", parts.join("\n"));
+  const joined = parts.join("\n").replaceAll(SOURCE_MAP_COMMENT, "");
+  await serve("sqlpage.css", joined);
 }
 
 await mkdir(DIST, { recursive: true });

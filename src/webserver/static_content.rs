@@ -10,6 +10,7 @@ use actix_web::{
 pub(super) fn is_builtin_asset_path(path: &str) -> bool {
     [
         static_filename!("sqlpage.js"),
+        static_filename!("error-report.js"),
         static_filename!("apexcharts.js"),
         static_filename!("tomselect.js"),
         static_filename!("sqlpage.css"),
@@ -52,6 +53,11 @@ macro_rules! static_file_endpoint {
 #[must_use]
 pub(super) fn js() -> Resource {
     static_file_endpoint!("sqlpage", "js", "application/javascript")
+}
+
+#[must_use]
+pub(super) fn error_report_js() -> Resource {
+    static_file_endpoint!("error-report", "js", "application/javascript")
 }
 
 #[must_use]

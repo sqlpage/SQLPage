@@ -1,24 +1,177 @@
-use actix_web::{
-    http::{self, StatusCode},
-    test,
-};
-use sqlpage::{AppState, webserver::http::main_handler};
+use actix_web::http::StatusCode;
 
-use crate::common::{make_app_data_from_config, req_path, req_path_with_app_data, test_config};
+use crate::common::{make_app_data_from_config, response_with, response_with_data, test_config};
 mod basic_auth;
 mod invalid_header;
 
-/// Sends a direct unprivileged GET request through the main handler and returns the
-/// resulting HTTP status, whether the handler returned an `Ok` response or an `Err`.
-async fn direct_request_status(path: &str, app_data: actix_web::web::Data<AppState>) -> StatusCode {
-    let req = test::TestRequest::get()
-        .uri(path)
-        .app_data(app_data)
-        .insert_header(http::header::Accept::html())
-        .to_srv_request();
-    match main_handler(req).await {
-        Ok(resp) => resp.status(),
-        Err(e) => e.error_response().status(),
+#[actix_web::test]
+async fn syntax_error_precedes_redirect() {
+    let resp = crate::common::response_for("/tests/errors/syntax_error.sql").await;
+    let body = crate::common::read_body_string(resp).await;
+    assert!(body.contains("found: ) at Line: 2, Column: 13"), "{body}");
+    assert!(body.contains("Statement starts on line 2"), "{body}");
+    assert!(!body.contains("⬆️"), "{body}");
+    assert!(body.contains("syntax_error.sql"), "{body}");
+}
+
+#[actix_web::test]
+async fn command_start_failure_shows_the_command_and_the_native_cause() {
+    let mut config = test_config();
+    config.allow_exec = true;
+    let response = response_with(
+        "/tests/end-to-end/fixtures/error-report/function-exec.sql",
+        config,
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body = crate::common::read_body_string(response).await;
+    let report = crate::common::copied_error_report(&body).unwrap();
+    assert!(
+        report.starts_with(
+            "Missing executable or interpreter for \"./sqlpage-diagnostic-command-that-does-not-exist\"\n"
+        ),
+        "{report}"
+    );
+    assert!(report.contains("Line 3, column 13"), "{report}");
+    assert!(report.contains(" (os error "), "{report}");
+}
+
+#[actix_web::test]
+async fn null_json_object_keys_point_to_the_key_expression() {
+    let app = crate::common::make_app_data().await;
+    for path in [
+        "/tests/errors/json_object_null_key.sql",
+        "/tests/errors/json_object_null_row_key.sql",
+    ] {
+        let response = response_with_data(path, app.clone()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = crate::common::read_body_string(response).await;
+        let report = crate::common::copied_error_report(&body).unwrap();
+        assert!(
+            report.starts_with("JSON object keys cannot be NULL\n"),
+            "{report}"
+        );
+        assert!(report.contains("Line 2, column 5"), "{report}");
+    }
+}
+
+#[actix_web::test]
+async fn production_html_reports_only_a_support_reference() {
+    let mut config = test_config();
+    config.environment = sqlpage::app_config::DevOrProd::Production;
+    let app = make_app_data_from_config(config).await.unwrap();
+    for (path, status, title) in [
+        (
+            "/tests/errors/syntax_error.sql",
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "This page couldn’t be displayed",
+        ),
+        (
+            "/tests/data_formats/text_error_leak.sql",
+            StatusCode::OK,
+            "The rest of this page couldn’t be displayed",
+        ),
+    ] {
+        let response =
+            response_with_data(&format!("{path}?private=unique_request_value"), app.clone())
+                .await
+                .unwrap();
+        assert_eq!(response.status(), status);
+        let body = crate::common::read_body_string(response).await;
+        assert!(
+            body.contains(title) && body.contains("Support reference"),
+            "{body}"
+        );
+        for secret in [
+            "unique_request_value",
+            path,
+            "definitely_missing_table_xyz",
+            "Copy report",
+        ] {
+            assert!(!body.contains(secret), "{body}");
+        }
+    }
+}
+
+#[actix_web::test]
+async fn development_report_redacts_credentials_and_keeps_request_details() {
+    let request = crate::common::request_for("/tests/errors/syntax_error.sql?filter=active")
+        .method(actix_web::http::Method::POST)
+        .insert_header(("Cookie", "session=private-cookie-value"))
+        .insert_header(("Authorization", "Bearer private-bearer-value"))
+        .insert_header(("Proxy-Authorization", "Basic private-proxy-value"))
+        .append_header(("X-Example", "first"))
+        .append_header(("X-Example", "second"))
+        .set_form([("department", "example-team"), ("encoded", "A B")]);
+    let response = crate::common::send_request(request, crate::common::make_app_data().await)
+        .await
+        .unwrap();
+    let body = crate::common::read_body_string(response).await;
+    let copy = crate::common::copied_error_report(&body).unwrap();
+    assert!(copy.contains("example-team") && copy.contains("filter=active"));
+    assert!(copy.contains("x-example: first") && copy.contains("x-example: second"));
+    for (header, value) in [
+        ("cookie", "private-cookie-value"),
+        ("authorization", "private-bearer-value"),
+        ("proxy-authorization", "private-proxy-value"),
+    ] {
+        assert!(
+            copy.lines()
+                .any(|line| line == format!("{header}: [redacted]"))
+        );
+        assert!(!body.contains(value) && !copy.contains(value));
+    }
+}
+
+#[actix_web::test]
+async fn early_production_error_discards_page_headers() {
+    let mut config = test_config();
+    config.environment = sqlpage::app_config::DevOrProd::Production;
+    let response = response_with("/tests/errors/error_after_headers.sql", config)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        response.headers().get("content-type").unwrap(),
+        "text/html; charset=utf-8"
+    );
+    assert!(!response.headers().contains_key("content-disposition"));
+    assert!(!response.headers().contains_key("content-length"));
+    let body = crate::common::read_body_string(response).await;
+    assert!(body.contains("Support reference"), "{body}");
+}
+
+#[actix_web::test]
+async fn early_machine_errors_use_the_negotiated_media_type() {
+    let mut config = test_config();
+    config.environment = sqlpage::app_config::DevOrProd::Production;
+    let app = make_app_data_from_config(config).await.unwrap();
+    for content_type in ["application/json", "application/x-ndjson"] {
+        let request = crate::common::request_for("/tests/errors/syntax_error.sql")
+            .insert_header(("Accept", content_type));
+        let response = crate::common::send_request(request, app.clone())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            response.headers().get("content-type").unwrap(),
+            content_type
+        );
+        let body = crate::common::read_body_string(response).await;
+        let value: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let error = if content_type == "application/json" {
+            &value[0]["error"]
+        } else {
+            &value["error"]
+        };
+        assert!(
+            error
+                .as_str()
+                .unwrap()
+                .contains("contact the administrator"),
+            "{body}"
+        );
     }
 }
 
@@ -35,14 +188,14 @@ async fn test_private_path_not_accessible_after_privileged_cache_priming() {
     // Keep cache entries "fresh" so the bug (skipping the path guard on fresh hits) is exercised.
     let mut config = test_config();
     config.cache_stale_duration_ms = Some(60_000);
-    let app_data = make_app_data_from_config(config).await;
+    let app_data = make_app_data_from_config(config).await.unwrap();
 
     // 1. A trusted page primes the cache by loading the reserved file with privilege.
-    let prime = req_path_with_app_data("/tests/errors/prime_private_cache.sql", app_data.clone())
+    let prime = response_with_data("/tests/errors/prime_private_cache.sql", app_data.clone())
         .await
         .expect("priming page should render");
     assert_eq!(prime.status(), StatusCode::OK);
-    let prime_body = String::from_utf8(test::read_body(prime).await.to_vec()).unwrap();
+    let prime_body = crate::common::read_body_string(prime).await;
     assert!(
         prime_body.contains("private cache bypass secret"),
         "priming page should have executed the private file via run_sql, got: {prime_body}"
@@ -54,7 +207,11 @@ async fn test_private_path_not_accessible_after_privileged_cache_priming() {
         // Extensionless alias: routing appends .sql and finds the fresh cache entry.
         "/sqlpage/private_cache_bypass_test",
     ] {
-        let status = direct_request_status(path, app_data.clone()).await;
+        let status = response_with_data(path, app_data.clone())
+            .await
+            .unwrap_err()
+            .as_response_error()
+            .status_code();
         assert_eq!(
             status,
             StatusCode::FORBIDDEN,
@@ -65,15 +222,14 @@ async fn test_private_path_not_accessible_after_privileged_cache_priming() {
 
 #[actix_web::test]
 async fn test_privileged_paths_are_not_accessible() {
-    let resp_result = req_path("/sqlpage/migrations/0001_init.sql").await;
+    let resp_result = response_with("/sqlpage/migrations/0001_init.sql", test_config()).await;
     assert!(
         resp_result.is_err(),
         "Accessing a migration file should be forbidden, but received success: {resp_result:?}"
     );
     let resp = resp_result.unwrap_err().error_response();
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
-    let srv_resp = test::TestRequest::default().to_srv_response(resp);
-    let body = test::read_body(srv_resp).await;
+    let body = actix_web::body::to_bytes(resp.into_body()).await.unwrap();
     assert!(
         String::from_utf8_lossy(&body)
             .to_lowercase()
@@ -83,100 +239,50 @@ async fn test_privileged_paths_are_not_accessible() {
 
 #[actix_web::test]
 async fn test_404_fallback() {
+    let app_data = crate::common::make_app_data().await;
     for f in [
         "/tests/errors/does_not_exist.sql",
         "/tests/errors/does_not_exist.html",
         "/tests/errors/does_not_exist/",
     ] {
-        let resp_result = req_path(f).await;
-        let resp = resp_result.unwrap();
+        let resp = response_with_data(f, app_data.clone()).await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK, "{f} isnt 200");
-
-        let body = test::read_body(resp).await;
-        assert!(body.starts_with(b"<!DOCTYPE html>"));
-        let body = String::from_utf8(body.to_vec()).unwrap();
-        assert!(body.contains("But the "));
-        assert!(body.contains("404.sql"));
-        assert!(body.contains("file saved the day!"));
-        assert!(!body.contains("error"));
+        let body = crate::common::read_body_string(resp).await;
+        assert!(body.starts_with("<!DOCTYPE html>"));
+        for marker in ["But the ", "404.sql", "file saved the day!"] {
+            assert!(body.contains(marker), "{f} should contain {marker:?}");
+        }
+        assert!(!body.contains("error"), "{f} should not contain an error");
     }
 }
 
 #[actix_web::test]
 async fn test_default_404() {
+    let app_data = crate::common::make_app_data().await;
+    let msg = "The page you were looking for does not exist";
     for f in [
         "/i-do-not-exist.html",
         "/i-do-not-exist.sql",
         "/i-do-not-exist/",
+        "/i-do-not-exist",
+        "/tests/it_works.txt/site/wp-includes/wlwmanifest.xml",
     ] {
-        let resp_result = req_path(f).await;
-        let resp = resp_result.unwrap();
+        let resp = response_with_data(f, app_data.clone()).await.unwrap();
         assert_eq!(
             resp.status(),
             StatusCode::NOT_FOUND,
             "{f} should return 404"
         );
-
-        let body = test::read_body(resp).await;
-        assert!(body.starts_with(b"<!DOCTYPE html>"));
-        let body = String::from_utf8(body.to_vec()).unwrap();
-        let msg = "The page you were looking for does not exist";
-        assert!(
-            body.contains(msg),
-            "{f} should contain '{msg}' but got:\n{body}"
-        );
-        assert!(!body.contains("error"));
+        let body = crate::common::read_body_string(resp).await;
+        assert!(body.starts_with("<!DOCTYPE html>"), "{f} is not HTML");
+        assert!(body.contains(msg), "{f} should contain {msg:?}");
+        assert!(!body.contains("error"), "{f} should not contain an error");
     }
 }
 
 #[actix_web::test]
-async fn test_default_404_with_redirect() {
-    let resp_result = req_path("/i-do-not-exist").await;
-    let resp = resp_result.unwrap();
-    assert_eq!(
-        resp.status(),
-        StatusCode::NOT_FOUND,
-        "/i-do-not-exist should return 404"
-    );
-
-    let resp_result = req_path("/i-do-not-exist/").await;
-    let resp = resp_result.unwrap();
-    assert_eq!(
-        resp.status(),
-        StatusCode::NOT_FOUND,
-        "/i-do-not-exist/ should return 404"
-    );
-
-    let body = test::read_body(resp).await;
-    assert!(body.starts_with(b"<!DOCTYPE html>"));
-    let body = String::from_utf8(body.to_vec()).unwrap();
-    let msg = "The page you were looking for does not exist";
-    assert!(
-        body.contains(msg),
-        "/i-do-not-exist/ should contain '{msg}' but got:\n{body}"
-    );
-    assert!(!body.contains("error"));
-}
-
-#[actix_web::test]
-async fn test_default_404_when_request_path_descends_into_file() {
-    let resp_result = req_path("/tests/it_works.txt/site/wp-includes/wlwmanifest.xml").await;
-    let resp = resp_result.unwrap();
-    assert_eq!(
-        resp.status(),
-        StatusCode::NOT_FOUND,
-        "descending into a file path should behave like a missing resource"
-    );
-
-    let body = test::read_body(resp).await;
-    let body = String::from_utf8(body.to_vec()).unwrap();
-    assert!(body.contains("The page you were looking for does not exist"));
-    assert!(!body.contains("error"));
-}
-
-#[actix_web::test]
 async fn test_requesting_a_directory_is_not_found() {
-    let resp_result = req_path("/tests/errors/is_a_directory.d").await;
+    let resp_result = response_with("/tests/errors/is_a_directory.d", test_config()).await;
     let status = match resp_result {
         Ok(resp) => resp.status(),
         Err(e) => e.as_response_error().status_code(),

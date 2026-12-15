@@ -1,3 +1,33 @@
+{{!--
+Write paragraphs using plain text or Markdown.
+
+Each row is rendered as a span inside the paragraph and can have its own styling.
+
+## Top-level parameters
+
+ - **article** (BOOLEAN): Makes long texts more readable by increasing the line height, adding margins, using a serif font, and decorating the initial letter.
+ - **center** (BOOLEAN): Whether to center the title.
+ - **contents** (TEXT): A top-level paragraph of text to display, without any formatting, without having to make additional queries.
+ - **contents_md** (TEXT): Rich text in the markdown format. Among others, this allows you to write bold text using `**bold**`, italics using `*italics*`, and links using `[text](https://example.com)`.
+ - **html** (TEXT): Raw html code to include on the page. Don't use that if you are not sure what you are doing, it may have security implications.
+ - **id** (TEXT)
+ - **title** (TEXT): Text header before the paragraph.
+ - **unsafe_contents_md** (TEXT): Markdown format with html blocks. Use this only with trusted content. See the html-blocks section of the Commonmark spec for additional info.
+
+## Row-level parameters
+
+ - **contents** (TEXT, required): A span of text to display
+ - **bold** (BOOLEAN): Whether the span of text should be displayed as bold.
+ - **break** (BOOLEAN): Indicates that the current span of text starts a new paragraph.
+ - **code** (BOOLEAN): Use a monospace font. Useful to display the text as code.
+ - **color** (COLOR): The name of a color for this span of text.
+ - **contents_md** (TEXT): Rich text in the markdown format. Among others, this allows you to write bold text using `**bold**`, italics using `*italics*`, and links using `[text](https://example.com)`.
+ - **italics** (BOOLEAN): Whether the span of text should be displayed as italics.
+ - **link** (URL): An URL to which the user should be taken when they click on this span of text.
+ - **size** (INTEGER): A number between 1 and 6 indicating the font size.
+ - **underline** (BOOLEAN): Whether the span of text should be underlined.
+ - **unsafe_contents_md** (TEXT): Markdown format with html blocks. Use this only with trusted content. See the html-blocks section of the Commonmark spec for additional info.
+--}}
 {{{~html~}}}
 {{~#if title~}}
     <h1 id="{{id}}" class="mt-3 {{#if center}}text-center{{/if}}">{{title}}</h1>

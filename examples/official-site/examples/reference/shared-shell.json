@@ -1,0 +1,8 @@
+{
+  "component": "shell",
+  "title": "Shared JSON navigation",
+  "menu_item": [
+    { "title": "Component catalog", "link": "/components.sql" },
+    { "title": "SQL functions", "link": "/functions.sql" }
+  ]
+}

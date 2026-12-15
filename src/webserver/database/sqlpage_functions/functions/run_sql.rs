@@ -5,6 +5,7 @@ use futures_util::StreamExt;
 use tracing::Instrument;
 
 use crate::{
+    diagnostic::Diagnostic,
     filesystem::FileAccess,
     webserver::{
         database::execute_queries::DbConn, http_request_info::ExecutionContext,
@@ -48,14 +49,10 @@ pub(super) async fn run_sql<'a>(
     };
     let max_recursion_depth = app_state.config.max_recursion_depth;
     if tmp_req.clone_depth > max_recursion_depth {
-        anyhow::bail!(
-            "Too many nested inclusions. run_sql can include a file that includes another file, but the depth is limited to {max_recursion_depth} levels. \n\
-        Executing sqlpage.run_sql('{sql_file_path}') would exceed this limit. \n\
-        This is to prevent infinite loops and stack overflows.\n\
-        Make sure that your SQL file does not try to run itself, directly or through a chain of other files.\n\
-        If you need to include more files, you can increase max_recursion_depth in the configuration file.\
-        "
-        );
+        return Err(Diagnostic::new("Too many nested inclusions")
+            .hint("Check for a SQL file that includes itself through sqlpage.run_sql. For intentional nesting, increase max_recursion_depth.")
+            .detail("Include limit", format!("Including {sql_file_path:?} would exceed the limit of {max_recursion_depth} levels."))
+            .into());
     }
     let mut results_stream =
         crate::webserver::database::execute_queries::stream_query_results_boxed(

@@ -38,10 +38,12 @@ where name = $product_name;
 > but using `sqlpage.link` is better because it ensures that the URL is properly encoded.
 > `sqlpage.link` will work even if the product name contains special characters like `&`, while `CONCAT(...)` would break the URL.
 
-### Parameters
- - `file` (TEXT): The name of the SQLPage file to link to.
- - `parameters` (JSON): The parameters to pass to the linked file.
- - `fragment` (TEXT): An optional fragment (hash) to append to the URL. This is useful for linking to a specific section of a page. For instance if `product.sql` contains `select ''text'' as component, ''product_description'' as id;`, you can link to the product description section with `sqlpage.link(''product.sql'', json_object(''product_name'', name), ''product_description'')`.
+To link directly to a section, pass its `id` as the third argument, without the `#`:
+
+```sql
+select sqlpage.link(''product.sql'', json_object(''product_name'', name), ''product_description'') as link
+from products;
+```
 '
     );
 

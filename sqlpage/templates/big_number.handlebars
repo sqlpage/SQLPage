@@ -1,3 +1,33 @@
+{{!--
+Highlight a metric with a trend or progress indicator.
+
+Add a description beneath a metric to give it context on a dashboard.
+
+## Top-level parameters
+
+ - **class** (TEXT)
+ - **columns** (INTEGER): The number of columns to display the big numbers in (default is one column per item).
+ - **id** (TEXT)
+ - **wrap** (BOOLEAN): Wrap long titles and descriptions onto multiple lines. By default, they are truncated with an ellipsis.
+
+## Row-level parameters
+
+ - **value** (TEXT, required): The main value to be displayed prominently.
+ - **change_percent** (INTEGER): The percentage change in value (e.g., 7 for 7% increase, -8 for 8% decrease).
+ - **class** (TEXT)
+ - **color** (COLOR): The color of the card background and its main value.
+ - **description** (TEXT): A description or additional context for the big number.
+ - **dropdown_item** (JSON): A list of JSON objects containing links. e.g. {"label":"This week", "link":"?days=7"}
+ - **id** (TEXT)
+ - **progress_color** (TEXT): The color of the progress bar (e.g., "primary", "success", "danger").
+ - **progress_percent** (INTEGER): The value of the progress (0-100).
+ - **title** (TEXT): The title or label for the big number.
+ - **title_link** (TEXT): A link for the Big Number title. If set, the entire title becomes clickable.
+ - **title_link_new_tab** (BOOLEAN): If true, the title link will open in a new tab/window.
+ - **unit** (TEXT): The unit of measurement for the value.
+ - **value_link** (TEXT): A link for the Big Number value. If set, the entire value becomes clickable.
+ - **value_link_new_tab** (BOOLEAN): If true, the value link will open in a new tab/window.
+--}}
 <div {{#if id}} id="{{id}}" {{/if~}}
   class="row g-3 h-100 mb-2
   {{~#if columns}} row-cols-1 row-cols-sm-2 row-cols-lg-{{columns~}} {{/if~}}
@@ -8,14 +38,14 @@
   {{#unless ../columns}}style="min-width: 9rem;"{{/unless}}
   {{~#if id}} id="{{id}}"{{/if~}}
   >
-    <div class="card flex-fill {{#if color}}bg-{{color}}-lt{{/if}}" style="--tblr-card-spacer-y: 1rem;">
+    <div class="card flex-fill {{#if ../wrap}}h-100 {{/if}}{{#if color}}bg-{{color}}-lt{{/if}}" style="--tblr-card-spacer-y: 1rem;">
       <div class="card-body d-flex flex-column">
         
         {{#if title}}
         <div class="d-flex align-items-center">
-          <div class="subheader text-truncate me-2">
+          <div class="subheader me-2{{#unless ../wrap}} text-truncate{{/unless}}"{{#if ../wrap}} style="overflow-wrap: anywhere;"{{/if}}>
             {{#if title_link}}
-              <a href="{{title_link}}" class="text-decoration-none"
+              <a href="{{title_link}}" class="text-decoration-none d-inline-flex align-items-center" style="min-width: 24px; min-height: 24px;"
                  {{#if title_link_new_tab}}
                    target="_blank" rel="noopener noreferrer"
                  {{/if}}
@@ -47,10 +77,10 @@
         {{/if}}
        
         <div class="d-flex align-items-center mt-1">
-          <div class="h1 {{#if description}}mb-3{{else}}mb-0{{/if}} mt-auto text-nowrap text-truncate {{#if color}}text-{{color}}{{/if}}">
+          <div class="h1 {{#if description}}mb-3{{else}}mb-0{{/if}} mt-auto text-nowrap text-truncate {{#if color}}text-reset{{/if}}">
             {{#if value_link}}
               <a href="{{value_link}}"
-                 class="text-decoration-none"
+                 class="text-decoration-none{{#if color}} text-reset{{/if}}"
                  {{#if value_link_new_tab}} target="_blank" rel="noopener noreferrer"
                {{/if}}
                >
@@ -79,7 +109,7 @@
        
         {{#if description}}
         <div class="d-flex flex-wrap mb-2" title="{{description}}">
-          <div class="text-truncate me-2">{{description}}</div>
+          <div class="me-2{{#unless ../wrap}} text-truncate{{/unless}}"{{#if ../wrap}} style="overflow-wrap: anywhere;"{{/if}}>{{description}}</div>
           {{#if change_percent}}
           <div class="ms-auto">
             <span class="text-{{#if (gte change_percent 0)}}success{{else}}danger{{/if}} d-inline-flex align-items-center lh-1">
