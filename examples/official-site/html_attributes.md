@@ -1,13 +1,13 @@
 # Custom attributes and HTMX
 
-When you write `select 'form' as component`, SQLPage sends the browser a description of a form in a language called HTML.
-The browser reads that HTML and draws the form. Each part of the page, such as a button or a text field, is an **element**.
+When you write `select 'form' as component`, SQLPage sends the browser a description of a form in [HTML](https://developer.mozilla.org/en-US/docs/Web/HTML).
+The browser reads that HTML and draws the form. Each part of the page, such as a button or a text field, is an HTML **element**.
 An **attribute** is a named setting on an element.
 
 You already set some attributes through SQLPage. For example, `'email' as name` on a form field gives the browser a name to use when sending the field's value.
-Use `html_attributes` for settings that the component doesn't offer directly.
+Use `html_attributes` for HTML attributes that the component doesn't offer directly.
 
-## Give an icon button a name
+## Accessibility
 
 A pencil icon can mean “Edit” to someone who sees it. How will someone using a screen reader know what the button does?
 The HTML attribute `aria-label` gives it a name the screen reader can announce.
