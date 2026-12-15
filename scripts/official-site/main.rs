@@ -17,6 +17,7 @@ use std::path::Path;
 use walkdir::WalkDir;
 
 mod content;
+mod directories;
 
 const COMPONENTS: &str = "reference/components";
 
@@ -106,8 +107,6 @@ async fn main() -> Result<()> {
 fn builds_official_site() -> Result<()> {
     main()
 }
-
-mod directories;
 
 async fn stage_site(source: &Path, output: &Path, db: &mut SqliteConnection) -> Result<usize> {
     let mut example_count = 0;

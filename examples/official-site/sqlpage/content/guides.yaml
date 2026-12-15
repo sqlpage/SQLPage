@@ -27,3 +27,7 @@ entries:
     title: Managed hosting
     link: /your-first-sql-website/hosted.sql
     description: Try SQLPage online or publish your website with DataPage.
+  - sort_order: 8
+    title: Custom attributes and HTMX
+    link: /html_attributes.sql
+    description: Add HTML attributes to built-in components and update part of a page with HTMX.
