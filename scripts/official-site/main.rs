@@ -17,6 +17,7 @@ use std::path::Path;
 use walkdir::WalkDir;
 
 mod content;
+mod directories;
 
 const COMPONENTS: &str = "reference/components";
 
@@ -61,6 +62,7 @@ async fn main() -> Result<()> {
     }
     functions::insert(&mut tx, &site).await?;
     let example_count = stage_site(&site, &output, &mut tx).await?;
+    directories::insert(&mut tx, &site, &root.join("examples")).await?;
     // Publish the exact sample schema and rows used by the copyable reference queries.
     let migrations = site.join("sqlpage/migrations");
     let sample_data = [
