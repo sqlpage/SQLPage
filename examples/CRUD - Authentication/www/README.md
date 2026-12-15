@@ -63,23 +63,23 @@ The login form passes it further in a similar fashion to the create_session.sql 
 SELECT
     'form'  AS component,
     'Login' AS title,
-    'create_session.sql' || ifnull('?path=' || $path, '') AS action;
+    'create_session.sql' || ifnull('?path=' || sqlpage.url_encode($path), '') AS action;
 ```
 If authentication fails, create_session.sql redirects back to login.sql and makes sure to pass the $path value alone (as a part of the "link" property):
 
 ```sql
 SELECT
     'authentication' AS component,
-    'login.sql?' || ifnull('path=' || $path, '') || '&error=1' AS link,
+    'login.sql?' || ifnull('path=' || sqlpage.url_encode($path), '') || '&error=1' AS link,
     :password AS password,
     (SELECT password_hash
      FROM "accounts"
      WHERE username = :username) AS password_hash;
 ```
 
-If authentication succeeds, create_session.sql redirects back to the starting page only when `$path` is a local URL path. It accepts paths beginning with one `/`, relative page names such as `currencies_list.sql`, and relative `./` or `../` paths. It rejects external URLs, authority-relative URLs (`//example.com`), backslashes, percent escapes, and control characters. An unsafe value falls back to `/` after login or `/login.sql` after logout. Keep this check when adapting the example to your own pages; add any extra return routes to your application's allowlist if you use one.
+Login, logout and currency edits use [local_path.sql](local_path.sql) to check the return path. It accepts local paths such as `/currencies_list.sql`, `currencies_list.sql`, `./intro.sql` and `../intro.sql`. It rejects external URLs, paths starting with `//`, backslashes, percent escapes and control characters.
 
-See [create_session.sql](create_session.sql) for the full local-path check. [logout.sql](logout.sql) applies the same check before redirecting.
+If the path is missing or unsafe, login redirects to `/`, logout to `/login.sql` and currency edits to `/currencies_list.sql`.
 
 ### Adding User/Login/Logout buttons to the page menu
 
