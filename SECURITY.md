@@ -70,7 +70,8 @@ instructions or capability arguments. Examples include:
 - file paths passed to `run_sql`, `read_file_as_text`, or
   `read_file_as_data_url`;
 - URLs and request options passed to `fetch` or `fetch_with_meta`;
-- raw HTML and unsafe Markdown;
+- raw HTML, unsafe Markdown, and custom HTML attribute names and values
+  (`html_attributes` and `_sqlpage_html_attributes`);
 - command names and arguments passed to `exec` when `allow_exec` is enabled.
 
 Placing a database value in an instruction position is an application decision.
@@ -123,7 +124,10 @@ SQLPage vulnerabilities:
   executes SQL from untrusted data.
 - Trusted SQL selects a value into an instruction position such as `component`,
   `dynamic.properties`, a redirect target, header value, file path, `run_sql`
-  target, `fetch` URL, raw HTML, unsafe Markdown, or `exec` argument.
+  target, `fetch` URL, raw HTML, unsafe Markdown, custom HTML attribute, or
+  `exec` argument. Application authors are responsible for the behavior of
+  custom attributes. SQLPage remains responsible for validating attribute
+  names and escaping values within their quotes.
 - Trusted SQL intentionally reads a host file, including an absolute path, and
   returns it to a client.
 - An operator intentionally changes configuration to expose files, trust a

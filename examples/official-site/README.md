@@ -48,7 +48,7 @@ The code component renders text as escaped, highlighted source.
 --}}
 ```
 
-Parameters are optional by default. Add `, required` after the type for a required parameter. The standard `id` and `class` parameters inherit their HTML descriptions. Give them a description when their behavior differs.
+Parameters are optional by default. Add `, required` after the type for a required parameter. The standard `id` and `class` parameters inherit their HTML descriptions. Give them a description when their behavior differs. For `html_attributes` and `_sqlpage_html_attributes`, describe only the target element, for example `the button group`. The generator adds the shared guidance and link.
 
 Put each component's examples in its directory under `reference/components/`. Set its icon, category, and the version that introduced it in `sqlpage/migrations/82_reference_catalog.sql`.
 

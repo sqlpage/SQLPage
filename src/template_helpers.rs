@@ -25,6 +25,7 @@ pub fn register_all_helpers(h: &mut Handlebars<'_>, config: &AppConfig) {
     register_helper(h, "any", HelperCheckTruthy(true));
 
     register_helper(h, "stringify", stringify_helper as H);
+    register_helper(h, "render_attrs", render_attrs as EH);
     register_helper(h, "parse_json", parse_json_helper as EH);
     register_helper(h, "default", default_helper as HH);
     register_helper(h, "entries", entries_helper as H);
@@ -90,6 +91,41 @@ fn parse_json_helper(v: &JsonValue) -> Result<JsonValue, anyhow::Error> {
         serde_json::value::Value::String(s) => serde_json::from_str(s)?,
         other => other.clone(),
     })
+}
+
+// Insert only at the end of an opening tag. HTML keeps the first occurrence
+// of an attribute, so attributes already emitted by the component take priority.
+fn render_attrs(value: &JsonValue) -> anyhow::Result<JsonValue> {
+    if value.is_null() {
+        return Ok(JsonValue::Null);
+    }
+    let parsed = parse_json_helper(value)?;
+    let attrs = parsed
+        .as_object()
+        .context("html_attributes must be a JSON object")?;
+    let mut html = String::new();
+    for (name, value) in attrs {
+        anyhow::ensure!(
+            !name.is_empty()
+                && name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"-_.:".contains(&c)),
+            "Invalid HTML attribute name: {name:?}"
+        );
+        let text = match value {
+            JsonValue::Null | JsonValue::Bool(false) => continue,
+            JsonValue::Bool(true) => Cow::Borrowed(""),
+            JsonValue::String(s) => Cow::Borrowed(s.as_str()),
+            JsonValue::Number(n) => Cow::Owned(n.to_string()),
+            _ => anyhow::bail!("Expected a scalar value for HTML attribute {name}"),
+        };
+        html.push(' ');
+        html.push_str(name);
+        html.push_str("=\"");
+        html.push_str(&handlebars::html_escape(&text));
+        html.push('"');
+    }
+    Ok(html.into())
 }
 
 fn default_helper(v: &JsonValue, default: &JsonValue) -> JsonValue {
@@ -801,10 +837,60 @@ mod tests {
         use handlebars::Handlebars;
         use serde_json::json;
 
-        fn render(template: &str) -> String {
+        fn registry() -> Handlebars<'static> {
             let mut registry = Handlebars::new();
             register_all_helpers(&mut registry, &test_config());
-            registry.render_template(template, &json!({})).unwrap()
+            registry
+        }
+
+        fn render(template: &str) -> String {
+            registry().render_template(template, &json!({})).unwrap()
+        }
+
+        const ATTR_TEMPLATE: &str = "<div{{{render_attrs attrs}}}></div>";
+
+        #[test]
+        fn custom_attributes_render_in_an_opening_tag() {
+            let registry = registry();
+            for (attrs, expected) in [
+                (json!(null), ""),
+                (json!({}), ""),
+                (json!({"x":null,"y":false}), ""),
+                (json!({"x":true}), r#" x="""#),
+                (json!({"x":0}), r#" x="0""#),
+                (json!({"x":""}), r#" x="""#),
+                (json!({"x":"§**ù£$<"}), r#" x="§**ù£$&lt;""#),
+                (
+                    json!({"x":"\" autofocus=\"yes"}),
+                    r#" x="&quot; autofocus&#x3D;&quot;yes""#,
+                ),
+                (json!({"hx-on:click":"go()"}), r#" hx-on:click="go()""#),
+                (json!(r#"{"x":1,"x":2}"#), r#" x="2""#),
+            ] {
+                let html = registry
+                    .render_template(ATTR_TEMPLATE, &json!({"attrs":attrs}))
+                    .unwrap();
+                assert_eq!(html, format!("<div{expected}></div>"), "{attrs}");
+            }
+        }
+
+        #[test]
+        fn custom_attributes_reject_invalid_names_and_values() {
+            let registry = registry();
+            for attrs in [
+                json!({"%&:=1":"§**ù£$<"}),
+                json!({"x y":1}),
+                json!({"x\">":1}),
+                json!({"":1}),
+                json!({"x":[]}),
+                json!({"x":{}}),
+                json!([]),
+                json!(42),
+                json!("bad json"),
+            ] {
+                let result = registry.render_template(ATTR_TEMPLATE, &json!({"attrs":attrs}));
+                assert!(result.is_err(), "{attrs} rendered as {result:?}");
+            }
         }
 
         #[test]
