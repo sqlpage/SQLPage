@@ -92,6 +92,8 @@ Sometimes, you don't want to protect your entire website with a login, but only 
 You can achieve this by adding the `oidc_protected_paths` option to your `sqlpage.json` file.
 
 This option takes a list of URL prefixes. If a user requests a page whose address starts with one of these prefixes, they will be required to log in.
+SQLPage decodes and normalizes path aliases such as `/admin/./dashboard.sql` before checking these prefixes, so another spelling of a protected URL still requires login. Public exceptions keep their configured spelling, and `/public/` remains distinct from `/public`.
+For SQL files, the check also covers the file the URL resolves to. Protecting `/admin/dashboard.sql` therefore protects its shorter `/admin/dashboard` URL, and protecting `/admin/index.sql` protects `/admin/`.
 
 **Example:** Protect only pages in the `/admin` folder.
 
@@ -154,7 +156,9 @@ When deploying to production:
 - **Provider Discovery**: If SQLPage fails to discover your provider's configuration, verify the `oidc_issuer_url` is correct and accessible by loading `{oidc_issuer_url}/.well-known/openid-configuration` in your browser.
 
 ### Debugging Tips
-- Check SQLPage's logs for detailed error messages. You can enable verbose logging with the `RUST_LOG=trace` environment variable.
+- On startup, SQLPage logs the callback URL to register and whether the provider advertises a logout endpoint.
+- Look for warnings when a login reaches the retry limit or when a provider metadata refresh fails and SQLPage keeps using cached signing keys.
+- To see individual attempts and provider response times, temporarily run SQLPage with `RUST_LOG=info,sqlpage::webserver::oidc=trace`. SQLPage's OIDC diagnostics omit tokens, session cookies, and user claims. SQLPage also omits callback and logout query strings from request traces. Check your reverse proxy's logs separately.
 - Verify your OIDC provider's logs for authentication attempts
 - In production, confirm your domain name matches exactly in both the OIDC provider settings and `sqlpage.json`
 - If [using a reverse proxy](/your-first-sql-website/nginx.sql), ensure it's properly configured to handle the OIDC callback path.

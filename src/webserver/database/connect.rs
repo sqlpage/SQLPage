@@ -1,6 +1,7 @@
-use std::{mem::take, time::Duration};
+use std::{future::Future, mem::take, path::PathBuf, sync::Arc, time::Duration};
 
 use super::Database;
+use super::error_highlighting::{DriverQueryPosition, driver_query_position};
 use crate::{
     ON_CONNECT_FILE, ON_RESET_FILE,
     app_config::AppConfig,
@@ -35,22 +36,8 @@ impl Database {
         );
         set_custom_connect_options(&mut connect_options, config);
         log::debug!("Connecting to database: {database_url}");
-        let mut retries = config.database_connection_retries;
-
-        let mut conn: AnyConnection = loop {
-            match AnyConnection::connect_with(&connect_options).await {
-                Ok(c) => break c,
-                Err(e) => {
-                    if retries == 0 {
-                        return Err(anyhow::Error::new(e)
-                            .context(format!("Unable to open connection to {database_url}")));
-                    }
-                    log::warn!("Failed to connect to the database: {e:#}. Retrying in 5 seconds.");
-                    retries -= 1;
-                    tokio::time::sleep(Duration::from_secs(5)).await;
-                }
-            }
-        };
+        let mut conn: AnyConnection =
+            retry_connecting(config, || AnyConnection::connect_with(&connect_options)).await?;
         let dbms_name: String = conn.dbms_name().await?;
         let database_type = SupportedDatabase::from_dbms_name(&dbms_name);
         drop(conn);
@@ -73,69 +60,136 @@ impl Database {
     }
 
     fn create_pool_options(config: &AppConfig, kind: AnyKind) -> PoolOptions<Any> {
+        let ConnectionHooks {
+            on_connect,
+            on_reset,
+        } = ConnectionHooks::read(config);
         let mut pool_options = PoolOptions::new()
-            .max_connections(if let Some(max) = config.max_database_pool_connections {
-                max
-            } else {
-                // Different databases have a different number of max concurrent connections allowed by default
-                match kind {
-                    AnyKind::Postgres | AnyKind::Odbc => 50, // Default to PostgreSQL-like limits for Generic
-                    AnyKind::MySql => 75,
-                    AnyKind::Sqlite => {
-                        if config.database_url.contains(":memory:") {
-                            128
-                        } else {
-                            16
-                        }
-                    }
-                    AnyKind::Mssql => 100,
-                }
-            })
+            .max_connections(max_connections(config, kind))
             .idle_timeout(config.database_connection_idle_timeout)
             .max_lifetime(config.database_connection_max_lifetime)
             .acquire_timeout(Duration::from_secs_f64(
                 config.database_connection_acquire_timeout_seconds,
             ));
-        pool_options = add_on_return_to_pool(config, pool_options);
-        pool_options = add_on_connection_handler(config, pool_options);
+        pool_options = add_on_return_to_pool(pool_options, on_reset);
+        pool_options = add_on_connection_handler(pool_options, on_connect);
         pool_options
     }
 }
 
-fn add_on_return_to_pool(config: &AppConfig, pool_options: PoolOptions<Any>) -> PoolOptions<Any> {
-    let on_disconnect_file = config.configuration_directory.join(ON_RESET_FILE);
-    let sql = if on_disconnect_file.exists() {
-        log::info!(
-            "Creating a custom SQL connection cleanup handler from {}",
-            on_disconnect_file.display()
-        );
-        match std::fs::read_to_string(&on_disconnect_file) {
-            Ok(sql) => {
-                log::trace!("The custom SQL connection cleanup handler is:\n{sql}");
-                Some(std::sync::Arc::new(sql))
-            }
+async fn retry_connecting<C, E, F>(
+    config: &AppConfig,
+    mut connect: impl FnMut() -> F,
+) -> anyhow::Result<C>
+where
+    F: Future<Output = Result<C, E>>,
+    E: std::error::Error + Send + Sync + 'static,
+{
+    let mut retries = config.database_connection_retries;
+    loop {
+        match connect().await {
+            Ok(connection) => return Ok(connection),
             Err(e) => {
-                log::error!(
-                    "Unable to read the file {}: {}",
-                    on_disconnect_file.display(),
-                    e
-                );
-                None
+                if retries == 0 {
+                    return Err(anyhow::Error::new(e).context(format!(
+                        "Unable to open connection to {}",
+                        config.database_url
+                    )));
+                }
+                log::warn!("Failed to connect to the database: {e:#}. Retrying in 5 seconds.");
+                retries -= 1;
+                tokio::time::sleep(Duration::from_secs(5)).await;
             }
         }
-    } else {
-        log::debug!(
-            "Not creating a custom SQL connection cleanup handler because {} does not exist",
-            on_disconnect_file.display()
-        );
-        None
-    };
+    }
+}
 
+fn max_connections(config: &AppConfig, kind: AnyKind) -> u32 {
+    if let Some(max) = config.max_database_pool_connections {
+        return max;
+    }
+    // Different databases have a different number of max concurrent connections allowed by default
+    match kind {
+        AnyKind::Postgres | AnyKind::Odbc => 50, // Default to PostgreSQL-like limits for Generic
+        AnyKind::MySql => 75,
+        AnyKind::Sqlite => {
+            if config.database_url.contains(":memory:") {
+                128
+            } else {
+                16
+            }
+        }
+        AnyKind::Mssql => 100,
+    }
+}
+
+struct ConnectionHooks {
+    on_connect: Option<Arc<ConnectionHook>>,
+    on_reset: Option<Arc<ConnectionHook>>,
+}
+
+impl ConnectionHooks {
+    fn read(config: &AppConfig) -> Self {
+        Self {
+            on_connect: read_hook(config, ON_CONNECT_FILE, "database connection handler"),
+            on_reset: read_hook(config, ON_RESET_FILE, "connection cleanup handler"),
+        }
+    }
+}
+
+struct ConnectionHook {
+    path: PathBuf,
+    sql: String,
+}
+
+impl ConnectionHook {
+    fn log_error(&self, error: &sqlx::error::Error) {
+        let file = self.path.display();
+        match driver_query_position(&self.sql, error) {
+            Some(DriverQueryPosition::Sent(location)) => {
+                log::error!("Database hook {file} ({location}) failed: {error}");
+            }
+            Some(DriverQueryPosition::Internal { location, .. }) => {
+                log::error!(
+                    "Database hook {file} failed in SQL generated inside PostgreSQL ({location}): {error}"
+                );
+            }
+            None => log::error!("Database hook {file} failed: {error}"),
+        }
+    }
+}
+
+fn read_hook(config: &AppConfig, file_name: &str, handler: &str) -> Option<Arc<ConnectionHook>> {
+    let path = config.configuration_directory.join(file_name);
+    if !path.exists() {
+        log::debug!(
+            "Not creating a custom SQL {handler} because {} does not exist",
+            path.display()
+        );
+        return None;
+    }
+    log::info!("Creating a custom SQL {handler} from {}", path.display());
+    match std::fs::read_to_string(&path) {
+        Ok(sql) => {
+            log::trace!("The custom SQL {handler} is:\n{sql}");
+            Some(Arc::new(ConnectionHook { path, sql }))
+        }
+        Err(e) => {
+            log::error!("Unable to read the file {}: {}", path.display(), e);
+            None
+        }
+    }
+}
+
+fn add_on_return_to_pool(
+    pool_options: PoolOptions<Any>,
+    hook: Option<Arc<ConnectionHook>>,
+) -> PoolOptions<Any> {
     pool_options.after_release(move |conn, meta| {
-        let sql = sql.clone();
+        let hook = hook.clone();
         Box::pin(async move {
-            if let Some(sql) = sql {
-                on_return_to_pool(conn, meta, sql).await
+            if let Some(hook) = hook {
+                on_return_to_pool(conn, meta, hook).await
             } else {
                 Ok(true)
             }
@@ -146,16 +200,19 @@ fn add_on_return_to_pool(config: &AppConfig, pool_options: PoolOptions<Any>) -> 
 fn on_return_to_pool(
     conn: &mut AnyConnection,
     meta: sqlx::pool::PoolConnectionMetadata,
-    sql: std::sync::Arc<String>,
+    hook: Arc<ConnectionHook>,
 ) -> BoxFuture<'_, Result<bool, sqlx::error::Error>> {
     use sqlx::row::Row;
     Box::pin(async move {
         log::trace!("Running the custom SQL connection cleanup handler. {meta:?}");
-        let query_result = conn.fetch_optional(sql.as_str()).await?;
+        let query_result = conn
+            .fetch_optional(hook.sql.as_str())
+            .await
+            .inspect_err(|error| hook.log_error(error))?;
         if let Some(query_result) = query_result {
             let is_healthy = query_result.try_get::<bool, _>(0);
             log::debug!("Is the connection healthy? {is_healthy:?}");
-            is_healthy
+            is_healthy.inspect_err(|error| hook.log_error(error))
         } else {
             log::debug!("No result from the custom SQL connection cleanup handler");
             Ok(true)
@@ -164,45 +221,18 @@ fn on_return_to_pool(
 }
 
 fn add_on_connection_handler(
-    config: &AppConfig,
     pool_options: PoolOptions<Any>,
+    hook: Option<Arc<ConnectionHook>>,
 ) -> PoolOptions<Any> {
-    let on_connect_file = config.configuration_directory.join(ON_CONNECT_FILE);
-    let on_connect_file_display = on_connect_file.display().to_string();
-    let sql = if on_connect_file.exists() {
-        log::info!(
-            "Creating a custom SQL database connection handler from {}",
-            on_connect_file.display()
-        );
-        match std::fs::read_to_string(&on_connect_file) {
-            Ok(sql) => {
-                log::trace!("The custom SQL database connection handler is:\n{sql}");
-                Some(std::sync::Arc::new(sql))
-            }
-            Err(e) => {
-                log::error!(
-                    "Unable to read the file {}: {}",
-                    on_connect_file.display(),
-                    e
-                );
-                None
-            }
-        }
-    } else {
-        log::debug!(
-            "Not creating a custom SQL database connection handler because {} does not exist",
-            on_connect_file.display()
-        );
-        None
-    };
-
     pool_options.after_connect(move |conn, _| {
-        let sql = sql.clone();
-        let on_connect_file_display = on_connect_file_display.clone();
+        let hook = hook.clone();
         Box::pin(async move {
-            if let Some(sql) = sql {
-                log::debug!("Running {on_connect_file_display} on new connection");
-                let r = conn.execute(sql.as_str()).await?;
+            if let Some(hook) = hook {
+                log::debug!("Running {} on new connection", hook.path.display());
+                let r = conn
+                    .execute(hook.sql.as_str())
+                    .await
+                    .inspect_err(|error| hook.log_error(error))?;
                 log::debug!("Finished running connection handler on new connection: {r:?}");
             }
             Ok(())
@@ -269,5 +299,93 @@ fn set_database_password(options: &mut AnyConnectOptions, password: &str) {
         log::warn!("Setting a password for a SQLite database is not supported");
     } else {
         unreachable!("Unsupported database type");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::row::Row;
+    use tempfile::TempDir;
+
+    fn config_in(dir: &TempDir, database_url: &str) -> AppConfig {
+        let mut config = crate::app_config::tests::test_config();
+        config.database_url = database_url.to_owned();
+        config.configuration_directory = dir.path().to_path_buf();
+        config.max_database_pool_connections = Some(1);
+        config
+    }
+
+    #[actix_web::test]
+    async fn on_connect_sql_runs_on_new_pool_connections() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(
+            dir.path().join(ON_CONNECT_FILE),
+            "CREATE TEMPORARY TABLE on_connect_marker(value TEXT);
+             INSERT INTO on_connect_marker(value) VALUES ('on_connect ran');",
+        )
+        .unwrap();
+
+        let db = Database::init(&config_in(&dir, "sqlite::memory:"))
+            .await
+            .unwrap();
+        let value: String = sqlx::query::query("SELECT value FROM on_connect_marker")
+            .fetch_one(&db.connection)
+            .await
+            .unwrap()
+            .try_get(0)
+            .unwrap();
+
+        assert_eq!(value, "on_connect ran");
+    }
+
+    #[actix_web::test]
+    async fn on_reset_sql_runs_when_a_connection_returns_to_the_pool() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(
+            dir.path().join(ON_CONNECT_FILE),
+            "CREATE TABLE IF NOT EXISTS reset_log(id INTEGER);",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join(ON_RESET_FILE),
+            "INSERT INTO reset_log(id) VALUES (1);
+             SELECT 1 AS is_healthy;",
+        )
+        .unwrap();
+        let db_file = dir.path().join("on_reset.db");
+        let config = config_in(&dir, &format!("sqlite://{}?mode=rwc", db_file.display()));
+
+        let db = Database::init(&config).await.unwrap();
+        drop(db.connection.acquire().await.unwrap());
+        let resets: i64 = sqlx::query::query("SELECT COUNT(*) FROM reset_log")
+            .fetch_one(&db.connection)
+            .await
+            .unwrap()
+            .try_get(0)
+            .unwrap();
+
+        assert!(resets > 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connection_retries_wait_five_seconds_before_giving_up() {
+        for (retries, expected_wait) in [(0, Duration::ZERO), (2, Duration::from_secs(10))] {
+            let dir = TempDir::new().unwrap();
+            let missing = dir.path().join("nonexistent_directory").join("db.sqlite");
+            let mut config = config_in(&dir, &format!("sqlite://{}", missing.display()));
+            config.database_connection_retries = retries;
+
+            let start = tokio::time::Instant::now();
+            let Err(error) = Database::init(&config).await else {
+                panic!("connecting to a missing database must fail");
+            };
+
+            assert_eq!(start.elapsed(), expected_wait, "{retries} retries");
+            assert!(
+                format!("{error:#}").contains("Unable to open connection to"),
+                "{error:#}"
+            );
+        }
     }
 }

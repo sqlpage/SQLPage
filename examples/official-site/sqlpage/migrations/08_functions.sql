@@ -76,8 +76,7 @@ VALUES (
         'header',
         '0.7.2',
         'heading',
-        'Reads a [header](https://en.wikipedia.org/wiki/List_of_HTTP_header_fields) with the given name from the request.
-    Returns the value of the header as text, or NULL if the header is not present.
+        'Reads one [HTTP request header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers). Names are case-insensitive: `sqlpage.header(''User-Agent'')` and `sqlpage.header(''user-agent'')` read the same value. An absent header returns SQL `NULL`.
 
 ### Example
 
@@ -135,7 +134,7 @@ SELECT ''authentication'' AS component,
         '0.7.2',
         'key',
         'Returns the password from the [Basic Authentication](https://en.wikipedia.org/wiki/Basic_access_authentication) header of the request.
-        If the header is not present, this function raises an authorization error that will prompt the user to enter their credentials.
+If the header is absent, SQLPage sends an HTTP Basic challenge. Browsers normally respond by prompting for credentials.
 
 ### Example
 
@@ -262,7 +261,7 @@ Currently running from `/home/user/my_sqlpage_website`
 
 The current working directory is the directory from which the SQLPage server process was started.
 By default, this is also the directory from which `.sql` files are loaded and served.
-However, this can be changed by setting the `web_root` [configuration option](https://github.com/sqlpage/SQLPage/blob/main/configuration.md).
+Setting [`web_root`](https://github.com/sqlpage/SQLPage/blob/main/configuration.md) changes where SQLPage serves files. It does not change the process working directory. Use [`sqlpage.web_root()`](?function=web_root) to get the directory actually being served.
 '
     );
 INSERT INTO sqlpage_functions (

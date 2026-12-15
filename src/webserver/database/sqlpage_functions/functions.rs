@@ -5,7 +5,7 @@
 //! the [`sqlpage_functions!`](super::function_traits::sqlpage_functions) call. Argument conversion
 //! and dispatch are handled generically in [`super::function_traits`].
 
-use std::fmt::Write;
+use crate::diagnostic::Diagnostic;
 
 use super::function_traits::sqlpage_functions;
 
@@ -27,6 +27,7 @@ mod link;
 mod oidc_logout_url;
 mod path;
 mod persist_uploaded_file;
+mod persist_uploaded_files;
 mod protocol;
 mod random_string;
 mod read_file_as_data_url;
@@ -67,6 +68,7 @@ sqlpage_functions! {
     oidc_logout_url,
     path,
     persist_uploaded_file,
+    persist_uploaded_files,
     protocol,
     random_string,
     read_file_as_data_url,
@@ -98,10 +100,12 @@ impl ::std::str::FromStr for SqlPageFunctionName {
             .copied()
             .find(|function| function.name().eq_ignore_ascii_case(name))
             .ok_or_else(|| {
-                anyhow::anyhow!(
-                    "Unknown function {name:?}. Supported functions:\n{}",
-                    supported_function_list()
-                )
+                Diagnostic::new(format!("Unknown SQLPage function sqlpage.{name}"))
+                    .help(
+                        "SQLPage function reference",
+                        "https://sql-page.com/functions.sql",
+                    )
+                    .into()
             })
     }
 }
@@ -111,14 +115,6 @@ impl ::std::fmt::Display for SqlPageFunctionName {
         f.write_str("sqlpage.")?;
         f.write_str(self.name())
     }
-}
-
-fn supported_function_list() -> String {
-    let mut supported = String::new();
-    for function in SqlPageFunctionName::ALL {
-        writeln!(supported, "  - {function}").expect("writing to a String cannot fail");
-    }
-    supported
 }
 
 #[cfg(test)]

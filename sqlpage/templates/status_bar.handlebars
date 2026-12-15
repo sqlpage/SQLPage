@@ -1,0 +1,50 @@
+{{!--
+Show status messages and links in a horizontal bar.
+
+Each row adds one segment. When there are several segments, the last one aligns to the far edge. Scroll horizontally when the segments extend past the edge of the page.
+
+## Top-level parameters
+
+ - **class** (TEXT)
+ - **fixed** (BOOLEAN): Keep the bar at the bottom of the screen while the page scrolls. Defaults to true. A fixed bar overlays page content, so leave space below your last item if needed. Set to false to place the bar in the page where the SQL appears.
+ - **id** (TEXT)
+ - **label** (TEXT): Accessible name for the bar. Defaults to "Status bar".
+
+## Row-level parameters
+
+ - **class** (TEXT)
+ - **color** (COLOR): Color of the segment text and icon.
+ - **icon** (ICON): Icon displayed before the text.
+ - **link** (URL): URL to open when the segment is clicked.
+ - **title** (TEXT): Text displayed in the segment.
+ - **tooltip** (TEXT): Text shown when hovering over the segment or focusing its link. For an icon without a title, supply a tooltip to give the segment an accessible name.
+--}}
+<style nonce="{{@csp_nonce}}">
+    /* Tabler's boxed page normally contains fixed elements. Let the bar use the viewport. */
+    :is(.layout-boxed, html[data-bs-layout="boxed"] body) > .page:has(.status-bar.fixed-bottom) {
+        contain: none;
+
+        /* Keep the boxed menu anchored to the page. */
+        > #sqlpage_header > .fixed-top {
+            position: absolute;
+        }
+    }
+    .status-bar > * + :last-child {
+        margin-inline-start: auto;
+    }
+    .status-bar > a:focus-visible {
+        outline-offset: -2px;
+    }
+</style>
+<div role="status" aria-label="{{default label 'Status bar'}}"
+    {{#if id}}id="{{id}}"{{/if}}
+    class="status-bar d-flex divide-x overflow-x-auto bg-surface fs-5 {{#if (default fixed true)}}fixed-bottom border-top{{else}}my-2 border rounded{{/if}} {{class}}">
+    {{#each_row}}
+        {{#if link}}<a href="{{link}}"{{else}}<span{{/if}}
+            class="d-flex flex-shrink-0 align-items-center gap-1 text-nowrap px-3 py-1 {{#if color}}text-{{color}}{{/if}} {{class}}"
+            {{#if tooltip}}data-bs-toggle="tooltip" title="{{tooltip}}"{{/if}}>
+            {{#if icon}}<span aria-hidden="true">{{~icon_img icon 16~}}</span>{{/if}}
+            {{#if title includeZero=true}}{{title}}{{else}}<span class="visually-hidden">{{tooltip}}</span>{{/if}}
+        {{#if link}}</a>{{else}}</span>{{/if}}
+    {{/each_row}}
+</div>

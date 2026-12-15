@@ -4,7 +4,7 @@ HTTP 200
 body contains "Rich text editor"
 body contains "Create a new blog post"
 body contains "Blog posts"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/create_blog_post
 [FormParams]
@@ -23,7 +23,7 @@ body contains "Hurl Rich Post"
 body contains "Hurl"
 body contains "rich"
 body contains "Edit"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/edit?id=1
 [FormParams]
@@ -38,4 +38,4 @@ HTTP 200
 [Asserts]
 body contains "Hurl Updated Post"
 body contains "Updated rich content"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"

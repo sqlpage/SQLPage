@@ -1,13 +1,13 @@
 //! Assigns selected expressions to the database or per-row `SQLPage` evaluation.
 
 use sqlparser::ast::{
-    BinaryOperator, DataType, Expr as SqlExpr, FunctionArg, FunctionArgExpr, FunctionArguments,
-    Ident, ObjectNamePart, SelectItem, SetExpr, Statement as SqlStatement,
+    BinaryOperator, DataType, Expr as SqlExpr, Ident, ObjectNamePart, SelectItem, SetExpr, Spanned,
+    Statement as SqlStatement,
 };
 
 use super::sqlpage_expression::{
-    SqlPageExpressionContext, build_emulated, build_sqlpage_expr, emulated_function,
-    recognize_sqlpage_function, take_expression_arguments,
+    EmulatedFunction, SqlPageExpressionContext, build_emulated, build_sqlpage_expr,
+    emulated_function, expression_arguments, recognize_sqlpage_function,
 };
 use crate::webserver::database::sqlpage_expr::{RowExpr, RowInputId, SqlPageExpr};
 use crate::webserver::database::{DbInfo, SupportedDatabase};
@@ -41,12 +41,13 @@ impl SqlPageExpressionContext for PerRowContext<'_> {
     fn use_database_expr(&mut self, expression: SqlExpr) -> anyhow::Result<RowExpr> {
         let index = self.row_input_json.len();
         let decode_as_json = is_json_expression(&expression);
+        let span = expression.span();
         self.private_projection.push(SelectItem::ExprWithAlias {
             expr: expression,
             alias: Ident::with_quote('"', format!("{PRIVATE_ROW_INPUT_PREFIX}{index}")),
         });
         self.row_input_json.push(decode_as_json);
-        Ok(SqlPageExpr::Input(RowInputId::new(index)))
+        Ok(SqlPageExpr::Input(RowInputId::new(index, span)))
     }
 }
 
@@ -77,17 +78,14 @@ impl<'a> ProjectionPartitioner<'a> {
                 }
                 let kind = emulated_function(&function)
                     .expect("per-row function ownership was already classified");
-                let arguments = take_expression_arguments(function)?
-                    .into_iter()
-                    .map(|argument| {
-                        let projection = self.partition_projection(argument)?;
-                        self.projection_into_row_expr(projection)
-                    })
-                    .collect::<anyhow::Result<Vec<_>>>()?;
                 Ok(PartitionedProjection::PerRow(build_emulated(
                     kind,
-                    arguments,
+                    &function,
                     self.database.database_type,
+                    |argument| {
+                        let projection = self.partition_projection(argument)?;
+                        self.projection_into_row_expr(projection)
+                    },
                 )?))
             }
             SqlExpr::BinaryOp {
@@ -145,19 +143,12 @@ fn projection_is_per_row(expression: &SqlExpr) -> anyhow::Result<bool> {
             if recognize_sqlpage_function(function)?.is_some() {
                 return Ok(true);
             }
-            if emulated_function(function).is_none() {
+            let Some(kind) = emulated_function(function) else {
                 return Ok(false);
-            }
-            let FunctionArguments::List(arguments) = &function.args else {
-                anyhow::bail!("Unsupported arguments to {}", function.name);
             };
-            if arguments.duplicate_treatment.is_some() || !arguments.clauses.is_empty() {
-                anyhow::bail!("Unsupported arguments to {}", function.name);
-            }
-            for argument in &arguments.args {
-                let FunctionArg::Unnamed(FunctionArgExpr::Expr(expression)) = argument else {
-                    anyhow::bail!("Named and wildcard function arguments are not supported");
-                };
+            let arguments =
+                expression_arguments(function, matches!(kind, EmulatedFunction::JsonObject))?;
+            for expression in arguments {
                 if projection_is_per_row(expression)? {
                     return Ok(true);
                 }

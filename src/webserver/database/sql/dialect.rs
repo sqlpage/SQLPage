@@ -16,7 +16,7 @@ pub(super) enum PlaceholderStyle {
 }
 
 /// Returns the `sqlparser` dialect matching the configured database.
-pub(super) fn parser_dialect(database: SupportedDatabase) -> Box<dyn Dialect> {
+pub(crate) fn parser_dialect(database: SupportedDatabase) -> Box<dyn Dialect> {
     match database {
         SupportedDatabase::Duckdb => Box::new(DuckDbDialect {}),
         SupportedDatabase::Oracle => Box::new(OracleDialect {}),

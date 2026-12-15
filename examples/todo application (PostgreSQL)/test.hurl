@@ -3,7 +3,7 @@ HTTP 200
 [Asserts]
 body contains "Todo"
 body contains "Add new todo"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/todo_form.sql
 [FormParams]
@@ -20,7 +20,7 @@ todo_id: xpath "substring-after(string((//a[contains(@href, 'todo_form.sql?todo_
 body contains "Created by Hurl"
 body htmlUnescape contains "todo_form.sql?todo_id={{todo_id}}"
 body htmlUnescape contains "delete.sql?todo_id={{todo_id}}"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/todo_form.sql?todo_id={{todo_id}}
 [FormParams]
@@ -35,7 +35,7 @@ HTTP 200
 body contains "Confirm deletion"
 body contains "Edited by Hurl"
 body htmlUnescape contains "?todo_id={{todo_id}}&confirm=yes"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/delete.sql?todo_id={{todo_id}}&confirm=yes
 HTTP 302
@@ -46,4 +46,4 @@ GET http://localhost:8080/
 HTTP 200
 [Asserts]
 body not contains "Edited by Hurl"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"

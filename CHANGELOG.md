@@ -1,5 +1,115 @@
 # CHANGELOG.md
 
+## unreleased
+
+- Add custom HTML attributes to forms, buttons, datagrids, cards, lists and tables with `html_attributes` (`_sqlpage_html_attributes` on table rows). Check queries using `SELECT *` for these newly interpreted columns before upgrading. ([#631](https://github.com/sqlpage/SQLPage/issues/631))
+- The `map` component ignores unsupported GeoJSON feature properties to prevent untrusted data from inserting HTML into map credits.
+- Development error pages highlight the failing SQL expression or statement with its original line numbers and include a copyable report. Template errors show the template location and the SQL that produced the affected component. SQLite and PostgreSQL error positions in generated SQL appear with the query sent to the database. Production error pages give visitors a reference to share with the site owner. Use `environment = "production"` on public sites because development reports can include form values and request headers.
+- Unhandled SQL errors before the response starts return HTTP 500 in development as they already did in production. Clients can request JSON or NDJSON error responses. Once streaming starts, the HTTP status cannot change.
+- Frozen table headers no longer let row text show through while scrolling. ([#1716](https://github.com/sqlpage/SQLPage/issues/1716))
+- A table row action without a link leaves its cell empty. ([#1709](https://github.com/sqlpage/SQLPage/pull/1709))
+- SQLPage reports syntax errors before running any statements in the affected SQL file. ([#1706](https://github.com/sqlpage/SQLPage/discussions/1706))
+- OIDC logs focus on configuration and failures. SQLPage omits tokens, cookie values, user claims, and callback and logout query strings from OIDC diagnostics.
+- Standard alert descriptions have higher text contrast.
+- An `alert` without `color` uses the info color again, and its `role` attribute no longer starts with a space. ([#1697](https://github.com/sqlpage/SQLPage/issues/1697))
+- New `create_new_text` and `no_results_text` properties on `select` fields translate the dropdown texts "Add …" and "No results found". The row that creates a new value is now announced by screen readers when it is the active option. ([#1699](https://github.com/sqlpage/SQLPage/issues/1699))
+- The `table` component can fetch and display HTML fragments in selected columns using `embed`. Custom card and modal templates that load fragments should replace `data-pre-init="card"` with `data-pre-init="embed"` and mark the content and loading placeholder with `data-embed-content` and `data-embed-loading`.
+- New `navbar_toggle_label` property on the `shell` and `close_label` property on the `alert` component, to translate the accessible names of the menu toggle button and of the alert close button. ([#1632](https://github.com/sqlpage/SQLPage/issues/1632))
+- Charts with `time` enabled now show both occurrences of the repeated local hour when daylight saving time ends.
+- Charts use the last MIT-licensed ApexCharts release (4.7.0). The download menu moves to the chart header, and numeric axes can show fractional ticks instead of rounding them. Check logarithmic axes, irregular stacks and annotations on empty charts, which lack fixes from later releases.
+- Components can use 347 new icon names, including `chart-gantt`, `brain-ai`, and `home-pin`. If you use `align-justified`, change it to `align-left-justified`.
+- Tabler 1.8 adjusts text colors for contrast. Custom themes can set separate text colors such as `--tblr-red-text` for `.text-red`.
+- Searchable selects now match `Straße` when you type `strasse`.
+- `sqlpage.send_mail` preserves quoted local parts in email addresses and handles SMTP replies and message bodies more safely, including when using STARTTLS. It rejects invalid internationalized domains and bracketed address literals that are not IP addresses.
+- The built-in web server rejects more malformed or ambiguous HTTP/1 requests. Check that custom clients and reverse proxies send a valid `Host` and at most one `Content-Type` header.
+- As in v0.48.0, [an HTTP/2 issue](https://rustsec.org/advisories/RUSTSEC-2026-0258.html) can cause excessive memory use. For public sites, terminate HTTP/2 at a reverse proxy and allow only HTTP/1.1 from the proxy to SQLPage.
+- Oversized multipart uploads return HTTP 413 instead of 400.
+- `sqlpage.fetch` and `sqlpage.fetch_with_meta` keep the method and body of non-POST requests across HTTP 301 and 302 redirects. They now report incomplete response bodies.
+- `sqlpage.regex_match` respects the order of alternatives in more cases. For example, `ab*b|ab*c` on `abbc` now matches `abb` instead of `abbc`.
+- SQLPage's bundled TLS trust store no longer includes six roots, including DigiCert Trusted Root G4. This can affect outbound HTTPS, SMTP, and database connections that rely on those bundled roots. Services that still rely on a removed root need an updated certificate chain.
+- SQLite query results preserve the full 64-bit range of `INTEGER` values. ([#1636](https://github.com/sqlpage/SQLPage/issues/1636))
+- In [SQLite 3.55.0](https://sqlite.org/releaselog/3_55_0.html), bundled with SQLPage, JSON functions accept integers outside the signed 64-bit range as floating-point values. Store larger identifiers as strings to keep every digit.
+- Fresh `cargo install sqlpage` builds work with the latest `serde_json` and include its [JSON parsing security fix](https://rustsec.org/advisories/RUSTSEC-2026-0650.html).
+- Big number title links have a larger target for touch and pointer users.
+- Carousel slide indicators and pagination arrows now have accessible names. Keyboard users can activate carousel arrows and enabled pagination links. Screen readers announce the current page.
+- The carousel's `delay` parameter controls the interval between automatically changing slides.
+- Button, card, carousel, and login images accept alternative text. Embedded card frames use their own title or the card title.
+- Inline links are underlined so they stand out without relying on color. The documentation search button has a clear accessible name separate from its shortcut hint.
+- Disabled buttons expose their state to assistive technology and cannot be activated.
+- Tracking blocks without links now expose their titles to screen readers.
+- The `shell` sidebar now uses `navbar_title` and preserves the colors of the supplied logo in dark mode.
+- Keyboard users no longer encounter empty home links in the `shell` navigation. Logo-only home links have an accessible name.
+- Chart export menus, tooltips, and series colors now follow the theme surrounding each chart, including in custom shells. Chart labels on colored marks have a contrasting outline that carries over to SVG downloads.
+- Map marker popups follow the surrounding theme so their titles and links stay readable. Map attribution links are underlined.
+- Each `login` component’s labels target its own fields. Set `false AS autofocus` to keep the username field from taking focus when the page opens.
+- JSON `shell` menu items with a link are now links in the accessibility tree instead of being announced as buttons; only submenu toggles keep `role="button"`.
+- The new [`status_bar` component](https://sql-page.com/component.sql?component=status_bar) displays short status messages and links along the bottom of the screen or inline with page content.
+- A file input with `multiple` now keeps every selected file, instead of only the last one. The new [`sqlpage.persist_uploaded_files`](https://sql-page.com/functions.sql?function=persist_uploaded_files) function saves them all and returns a JSON array with the `path`, original `name`, `mime_type` and `size` of each file.
+- Set `wrap` on a `big_number` component to show long titles and descriptions across multiple lines.
+- Inline icons now align with their labels in components such as tabs and steps.
+- Keyboard users can now Tab to a dismissible alert’s Close button and press Enter or Space to dismiss it. ([#1612](https://github.com/sqlpage/SQLPage/issues/1612))
+- The search field of the `shell` now uses `search_placeholder` as its accessible name, so screen readers announce the customized text instead of the fixed English "Search". ([#1628](https://github.com/sqlpage/SQLPage/issues/1628))
+
+- Modals accept `visible`, which opens that dialog once when the page loads. The page address stays unchanged, and closing it does not open it again when later content loads.
+
+## v0.48.0 (2026-11-12)
+
+- Updated Rust and browser dependencies, including ApexCharts 8.8.1, Tabler 1.7.4, Tabler icons 3.51, and Tom Select 2.7. Chart series names and labels now display HTML as text, fixing upstream script injection in legends and tooltips.
+
+- SQLPage no longer trusts the compromised eMudhra certificates. ([nixpkgs#576544](https://github.com/NixOS/nixpkgs/issues/576544))
+
+- Now a tab with a `color` is underlined only when it is active. ([#791](https://github.com/sqlpage/SQLPage/issues/791))
+
+- Striped table rows are visible in dark mode again. Tabler was updated to [v1.7.3](https://github.com/tabler/tabler/releases/tag/%40tabler%2Fcore%401.7.3) to fix this. ([#957](https://github.com/sqlpage/SQLPage/issues/957))
+
+- Shell submenus stay open again when you click inside them. ([#1011](https://github.com/sqlpage/SQLPage/issues/1011))
+
+- Refined the official website with muted blue accents, simpler navigation, a clearer primary action, and a level SQL ribbon with vertical separators, and a grounded studio scene with brushed metal and physical reflections. Restored visible progress in the streaming comparison animation.
+
+- A hero with `reverse` shows its image above the text on small screens. ([#828](https://github.com/sqlpage/SQLPage/issues/828))
+
+- The table component accepts a top-level `title`, shown in a header above the table like in the list and datagrid components. ([#1261](https://github.com/sqlpage/SQLPage/issues/1261))
+
+- Browser developer tools no longer report missing `.css.map` files. ([#1163](https://github.com/sqlpage/SQLPage/issues/1163))
+
+- Restored parameter reuse for repeated variables on SQL Server, PostgreSQL, and SQLite, fixing SQL Server and PostgreSQL queries that repeat a variable-dependent expression in `SELECT` and `GROUP BY`.
+
+- The modal component accepts `close_label` as another name for `close`, which is a reserved word on SQL Server. ([#1070](https://github.com/sqlpage/SQLPage/issues/1070))
+
+- Each item of the tracking component accepts a `link`. ([#900](https://github.com/sqlpage/SQLPage/issues/900))
+
+- Each card of the card component accepts a `target`, such as `_blank` to open its link in a new tab. ([#820](https://github.com/sqlpage/SQLPage/issues/820))
+
+- The `height` of the modal component sets the height of its content. Overflow content scrolls. ([#1046](https://github.com/sqlpage/SQLPage/issues/1046))
+
+- Custom components can call inline partials inside `each_row` and after it, when the partials are defined before `each_row`. ([#846](https://github.com/sqlpage/SQLPage/issues/846))
+
+## v0.47.0 (2026-10-15)
+- Redesigned the official website homepage with live SQLPage examples, an interactive database sculpture, flowing section transitions, responsive layouts, and direct links to documentation and deployment guides.
+- For sites that store their pages in a database, checking for page updates no longer makes other pages wait when the database is busy. In a test, another page loaded in under 1 ms instead of about 250 ms.
+- Loading embedded card content no longer adds duplicate form submission or file validation handlers to existing fields. Fragment initialization also includes the element announcing the fragment.
+- **Mac users:** the downloadable `sqlpage-macos.tgz` is now code-signed with a Developer ID certificate and notarized by Apple. macOS may still ask you to confirm opening it the first time. The binary can still load third-party ODBC database drivers.
+  - the downloadable `sqlpage-macos.tgz` now runs natively on Apple silicon (M-series Macs) and no longer runs on Intel Macs. Homebrew remains the recommended and easiest installation method. On an Intel Mac, [install Homebrew](https://brew.sh/) if needed, then run `brew install sqlpage` (or `brew update` followed by `brew upgrade sqlpage` if you already installed it with Homebrew). Open Terminal in your existing website folder and run `sqlpage` instead of `./sqlpage.bin`; keep your SQL files, database, and `sqlpage` configuration folder in place. Intel installations may build from source and take longer; see the [macOS installation guide](https://sql-page.com/your-first-sql-website/?os=macos#download) for setup and older macOS requirements.
+- Chart data points can now include a `link`. Clicking a point or its tooltip value opens that URL; a text x value in the tooltip title links to it too. The tooltip remains open while the pointer moves onto the link. ApexCharts was updated to [v7.6.0](https://github.com/apexcharts/apexcharts.js/releases/tag/v7.6.0) to support this.
+- Updated sqlx-oldapi to v0.6.57 to fix SQL Server fallback expressions such as `ISNULL($missing, 'default')` truncating defaults or failing for date values when the bound variable is `NULL`.
+- Fixed MSSQL `JSON_OBJECT('key': value)` expressions being rejected by SQLPage's parser, including when used in `SET` statements or nested in `sqlpage.*` function calls.
+- OIDC now checks both normalized request paths and their resolved SQL files against protected prefixes, closing authentication bypasses through path and clean-URL aliases. Nonce verification also rejects provider-returned Argon2 parameters outside SQLPage's fixed low-cost profile before hashing.
+- SQL files with a mixed-case `.sql` extension are executed instead of served as static files. HTTP paths with trailing spaces, and Windows file aliases with trailing dots or NTFS stream names, are rejected to prevent source disclosure through storage aliases.
+- `cargo install sqlpage`, and any build from the crates.io tarball, no longer needs internet access. The browser libraries now come from npm and ship inside the published crate. Building from a git checkout needs `npm ci` first. Pre-built binaries and the Docker image are unaffected.
+- The browser libraries are now part of the browser scripts. SQLPage no longer defines the `window.tabler` and `window.bootstrap` globals; custom scripts that reached for them should load their own copy of Bootstrap.
+- The startup message now reports the address the server actually bound instead of the one it was configured with.
+- Inside a form component you can now use the `prefix`, `prefix_icon` and `suffix` row-level parameters when `type` is `select`. 
+
+## v0.46.3
+
+- OIDC login now sends a URL-safe nonce hash, allowing providers such as Zoho Accounts that reject `=` in nonce values to authenticate successfully.
+- Big number cards with a `color` once again display their main value in that color in light and dark themes, including values with a link. Their compact vertical padding has also been restored.
+- Updated to [sqlparser v0.63](https://github.com/apache/datafusion-sqlparser-rs/blob/main/changelog/0.63.0.md) fixing the handling of some advanced database-specific SQL features.
+
+## v0.46.2
+
+- Numeric x values on Cartesian charts now explicitly use a continuous numeric axis, preventing fractional tick positions from being displayed as misleading rounded integers.
+
 ## v0.46.1
 
 - Upgraded the bundled ApexCharts from v5.13.0 to [v7.1.0](https://github.com/apexcharts/apexcharts.js/releases/tag/v7.1.0) and the Tabler core from v1.4.0 to v1.5.0. The ApexCharts upgrade fixes logarithmic-axis scaling, stacked baselines on irregular data, and annotations on charts with no data, and ships a smaller default bundle.

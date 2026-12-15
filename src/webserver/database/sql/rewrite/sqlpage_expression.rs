@@ -5,12 +5,15 @@ use std::str::FromStr as _;
 use anyhow::{Context as _, anyhow};
 use serde_json::Value as JsonValue;
 use sqlparser::ast::{
-    BinaryOperator, Expr as SqlExpr, Function, FunctionArg, FunctionArgExpr, FunctionArgumentList,
-    FunctionArguments, Ident, ObjectName, ObjectNamePart, Value, ValueWithSpan,
+    BinaryOperator, Expr as SqlExpr, Function, FunctionArg, FunctionArgExpr, FunctionArgOperator,
+    FunctionArgumentList, FunctionArguments, Ident, ObjectName, ObjectNamePart, Spanned, Value,
+    ValueWithSpan,
 };
 
+use crate::webserver::database::diagnostic::SqlLocation;
 use crate::webserver::database::sqlpage_expr::{
-    NoRowInput, SqlPageExpr, StandaloneExpr, VariableRef, VariableSource,
+    FunctionCall, JsonObjectKey, NoRowInput, SqlPageExpr, StandaloneExpr, VariableRef,
+    VariableSource,
 };
 use crate::webserver::database::sqlpage_functions::functions::SqlPageFunctionName;
 use crate::webserver::database::{DbInfo, SupportedDatabase};
@@ -38,13 +41,19 @@ impl SqlPageExpressionContext for StandaloneContext {
         if let SqlExpr::Function(function) = &expression
             && let [ObjectNamePart::Identifier(name)] = function.name.0.as_slice()
         {
-            return Err(anyhow!(
-                "{} is not a supported sqlpage function and cannot be evaluated before the query",
-                name.value
+            return Err(SqlLocation::at_span(
+                anyhow!(
+                    "{} is not a supported sqlpage function and cannot be evaluated before the query",
+                    name.value
+                ),
+                name.span,
             ));
         }
-        Err(anyhow!(
-            "{expression} is a database expression, but its value is required before the query can run"
+        Err(SqlLocation::at_span(
+            anyhow!(
+                "{expression} is a database expression, but its value is required before the query can run"
+            ),
+            expression.span(),
         ))
     }
 }
@@ -71,18 +80,16 @@ pub(super) fn is_static_simple_select_expression(expression: &SqlExpr) -> anyhow
         }) => Ok(true),
         SqlExpr::Identifier(identifier) => Ok(variable_from_ident(identifier).is_some()),
         SqlExpr::Function(function) => {
-            if recognize_sqlpage_function(function)?.is_none()
-                && emulated_function(function).is_none()
-            {
+            let sqlpage_function = recognize_sqlpage_function(function)?;
+            let emulated = emulated_function(function);
+            if sqlpage_function.is_none() && emulated.is_none() {
                 return Ok(false);
             }
-            let FunctionArguments::List(arguments) = &function.args else {
-                return Ok(false);
-            };
-            for argument in &arguments.args {
-                let FunctionArg::Unnamed(FunctionArgExpr::Expr(expression)) = argument else {
-                    return Ok(false);
-                };
+            let arguments = expression_arguments(
+                function,
+                matches!(emulated, Some(EmulatedFunction::JsonObject)),
+            )?;
+            for expression in arguments {
                 if !is_static_simple_select_expression(expression)? {
                     return Ok(false);
                 }
@@ -108,15 +115,18 @@ pub(super) fn build_sqlpage_expr<Context: SqlPageExpressionContext>(
     expression: SqlExpr,
 ) -> anyhow::Result<SqlPageExpr<Context::Input>> {
     match expression {
-        SqlExpr::Value(ValueWithSpan { value, .. }) => match value {
+        SqlExpr::Value(ValueWithSpan { value, span }) => match value {
             Value::Placeholder(name) => Ok(SqlPageExpr::Variable(variable_from_placeholder(name))),
             Value::SingleQuotedString(text) => Ok(SqlPageExpr::Literal(JsonValue::String(text))),
             Value::Number(number, _) => Ok(SqlPageExpr::Literal(JsonValue::Number(
-                number.parse().context("Invalid numeric SQL literal")?,
+                number
+                    .parse()
+                    .context("Invalid numeric SQL literal")
+                    .map_err(|error| SqlLocation::at_span(error, span))?,
             ))),
             Value::Boolean(value) => Ok(SqlPageExpr::Literal(JsonValue::Bool(value))),
             Value::Null => Ok(SqlPageExpr::Literal(JsonValue::Null)),
-            _ => context.use_database_expr(SqlExpr::Value(ValueWithSpan::from(value))),
+            _ => context.use_database_expr(SqlExpr::Value(ValueWithSpan { value, span })),
         },
         SqlExpr::Identifier(identifier) => variable_from_ident(&identifier)
             .map(SqlPageExpr::Variable)
@@ -125,21 +135,20 @@ pub(super) fn build_sqlpage_expr<Context: SqlPageExpressionContext>(
                 Ok,
             ),
         SqlExpr::Function(function) => {
-            if let Some(function_name) = recognize_sqlpage_function(&function)? {
-                let arguments = take_expression_arguments(function)?
+            if let Some(call) = recognize_sqlpage_function(&function)? {
+                let arguments = expression_arguments(&function, false)?
                     .into_iter()
+                    .cloned()
                     .map(|argument| build_sqlpage_expr(database, context, argument))
                     .collect::<anyhow::Result<Vec<_>>>()?;
                 Ok(SqlPageExpr::Call {
-                    function: function_name,
+                    call,
                     arguments: arguments.into_boxed_slice(),
                 })
             } else if let Some(kind) = emulated_function(&function) {
-                let arguments = take_expression_arguments(function)?
-                    .into_iter()
-                    .map(|argument| build_sqlpage_expr(database, context, argument))
-                    .collect::<anyhow::Result<Vec<_>>>()?;
-                build_emulated(kind, arguments, database.database_type)
+                build_emulated(kind, &function, database.database_type, |argument| {
+                    build_sqlpage_expr(database, context, argument)
+                })
             } else {
                 context.use_database_expr(SqlExpr::Function(function))
             }
@@ -163,9 +172,18 @@ pub(super) fn build_sqlpage_expr<Context: SqlPageExpressionContext>(
 
 pub(super) fn build_emulated<Input>(
     kind: EmulatedFunction,
-    arguments: Vec<SqlPageExpr<Input>>,
+    function: &Function,
     database: SupportedDatabase,
+    build: impl FnMut(SqlExpr) -> anyhow::Result<SqlPageExpr<Input>>,
 ) -> anyhow::Result<SqlPageExpr<Input>> {
+    let source_arguments =
+        expression_arguments(function, matches!(kind, EmulatedFunction::JsonObject))?;
+    let arguments = source_arguments
+        .iter()
+        .copied()
+        .cloned()
+        .map(build)
+        .collect::<anyhow::Result<Vec<_>>>()?;
     Ok(match kind {
         EmulatedFunction::Concat => SqlPageExpr::Concat {
             arguments: arguments.into_boxed_slice(),
@@ -175,12 +193,20 @@ pub(super) fn build_emulated<Input>(
         EmulatedFunction::JsonArray => SqlPageExpr::JsonArray(arguments.into_boxed_slice()),
         EmulatedFunction::JsonObject => {
             if !arguments.len().is_multiple_of(2) {
-                anyhow::bail!("JSON_OBJECT requires an even number of arguments");
+                return Err(SqlLocation::at_span(
+                    anyhow!("JSON_OBJECT requires an even number of arguments"),
+                    function.name.span(),
+                ));
             }
-            let mut arguments = arguments.into_iter();
+            let mut arguments = arguments.into_iter().zip(source_arguments);
             let mut entries = Vec::with_capacity(arguments.len() / 2);
-            while let Some(key) = arguments.next() {
-                entries.push((key, arguments.next().expect("argument count was checked")));
+            while let Some((expression, original_key)) = arguments.next() {
+                let key = JsonObjectKey {
+                    expression,
+                    span: original_key.span(),
+                };
+                let (value, _) = arguments.next().expect("argument count was checked");
+                entries.push((key, value));
             }
             SqlPageExpr::JsonObject(entries.into_boxed_slice())
         }
@@ -190,13 +216,9 @@ pub(super) fn build_emulated<Input>(
 /// Recognizes and validates an unquoted `sqlpage.<name>` call.
 pub(super) fn recognize_sqlpage_function(
     function: &Function,
-) -> anyhow::Result<Option<SqlPageFunctionName>> {
-    let ObjectName(parts) = &function.name;
-    if !is_sqlpage_func(parts) {
+) -> anyhow::Result<Option<FunctionCall>> {
+    let Some(name) = sqlpage_function_ident(&function.name) else {
         return Ok(None);
-    }
-    let ObjectNamePart::Identifier(name) = &parts[1] else {
-        unreachable!("is_sqlpage_func checked the name")
     };
     if function.uses_odbc_syntax
         || !matches!(function.parameters, FunctionArguments::None)
@@ -205,10 +227,13 @@ pub(super) fn recognize_sqlpage_function(
         || function.over.is_some()
         || !function.within_group.is_empty()
     {
-        anyhow::bail!(
-            "Modifiers are not supported on SQLPage function {}",
-            function.name
-        );
+        return Err(SqlLocation::at_span(
+            anyhow!(
+                "Modifiers are not supported on SQLPage function {}",
+                function.name
+            ),
+            name.span,
+        ));
     }
     let FunctionArguments::List(FunctionArgumentList {
         duplicate_treatment: None,
@@ -216,33 +241,47 @@ pub(super) fn recognize_sqlpage_function(
         ..
     }) = &function.args
     else {
-        anyhow::bail!(
-            "Unsupported argument syntax for SQLPage function {}",
-            function.name
-        );
+        return Err(at_function(
+            anyhow!(
+                "Unsupported argument syntax for SQLPage function {}",
+                function.name
+            ),
+            function,
+            &function.args,
+        ));
     };
-    if !clauses.is_empty() {
-        anyhow::bail!(
-            "Argument clauses are not supported on SQLPage function {}",
-            function.name
-        );
+    if let Some(clause) = clauses.first() {
+        return Err(at_function(
+            anyhow!(
+                "Argument clauses are not supported on SQLPage function {}",
+                function.name
+            ),
+            function,
+            clause,
+        ));
     }
-    Ok(Some(SqlPageFunctionName::from_str(&name.value)?))
+    let function = SqlPageFunctionName::from_str(&name.value)
+        .map_err(|error| SqlLocation::at_span(error, name.span))?;
+    Ok(Some(FunctionCall {
+        function,
+        name_span: name.span,
+    }))
 }
 
-pub(super) fn is_sqlpage_func(parts: &[ObjectNamePart]) -> bool {
+pub(super) fn sqlpage_function_ident(name: &ObjectName) -> Option<&Ident> {
     let [
         ObjectNamePart::Identifier(namespace),
         ObjectNamePart::Identifier(name),
-    ] = parts
+    ] = name.0.as_slice()
     else {
-        return false;
+        return None;
     };
-    namespace.quote_style.is_none()
+    (namespace.quote_style.is_none()
         && name.quote_style.is_none()
         && namespace
             .value
-            .eq_ignore_ascii_case(SQLPAGE_FUNCTION_NAMESPACE)
+            .eq_ignore_ascii_case(SQLPAGE_FUNCTION_NAMESPACE))
+    .then_some(name)
 }
 
 pub(super) fn emulated_function(function: &Function) -> Option<EmulatedFunction> {
@@ -270,23 +309,53 @@ pub(super) fn emulated_function(function: &Function) -> Option<EmulatedFunction>
     }
 }
 
-pub(super) fn take_expression_arguments(function: Function) -> anyhow::Result<Vec<SqlExpr>> {
-    let FunctionArguments::List(arguments) = function.args else {
-        anyhow::bail!("Unsupported arguments to {}", function.name);
+pub(super) fn expression_arguments(
+    function: &Function,
+    json_object_key_value_pairs: bool,
+) -> anyhow::Result<Vec<&SqlExpr>> {
+    let FunctionArguments::List(arguments) = &function.args else {
+        return Err(at_function(
+            anyhow!("Unsupported arguments to {}", function.name),
+            function,
+            &function.args,
+        ));
     };
     if arguments.duplicate_treatment.is_some() || !arguments.clauses.is_empty() {
-        anyhow::bail!("Unsupported arguments to {}", function.name);
+        let error = anyhow!("Unsupported arguments to {}", function.name);
+        return Err(match arguments.clauses.first() {
+            Some(clause) => at_function(error, function, clause),
+            None => SqlLocation::at_span(error, function.name.span()),
+        });
     }
-    arguments
-        .args
-        .into_iter()
-        .map(|argument| match argument {
-            FunctionArg::Unnamed(FunctionArgExpr::Expr(expression)) => Ok(expression),
-            _ => Err(anyhow!(
-                "Named and wildcard function arguments are not supported"
-            )),
-        })
-        .collect()
+    let mut expressions = Vec::with_capacity(arguments.args.len());
+    for argument in &arguments.args {
+        match argument {
+            FunctionArg::Unnamed(FunctionArgExpr::Expr(expression)) => {
+                expressions.push(expression);
+            }
+            FunctionArg::ExprNamed {
+                name,
+                arg: FunctionArgExpr::Expr(expression),
+                operator: FunctionArgOperator::Colon | FunctionArgOperator::Value,
+            } if json_object_key_value_pairs => {
+                expressions.push(name);
+                expressions.push(expression);
+            }
+            _ => {
+                return Err(at_function(
+                    anyhow!("Named and wildcard function arguments are not supported"),
+                    function,
+                    argument,
+                ));
+            }
+        }
+    }
+    Ok(expressions)
+}
+
+fn at_function(error: anyhow::Error, function: &Function, detail: &impl Spanned) -> anyhow::Error {
+    let error = SqlLocation::at_span(error, detail.span());
+    SqlLocation::at_span(error, function.name.span())
 }
 
 pub(super) fn variable_from_expr(expression: &SqlExpr) -> Option<VariableRef> {

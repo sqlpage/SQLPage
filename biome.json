@@ -4,6 +4,10 @@
     "includes": [
       "**",
       "!**/*.svg",
+      "!**/*.md",
+      "!**/*.yml",
+      "!**/*.yaml",
+      "!frontend/dist",
       "!examples/official-site/pgconf",
       "!tests/end-to-end/test-results",
       "!.zed/*.json",
@@ -19,5 +23,20 @@
     "enabled": true,
     "useIgnoreFile": true,
     "clientKind": "git"
+  },
+  "linter": {
+    "rules": {
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "useAwaitThenable": "error"
+      },
+      "suspicious": {
+        "noImportCycles": "error"
+      },
+      "correctness": {
+        "noPlaywrightMissingAwait": "error"
+      }
+    }
   }
 }

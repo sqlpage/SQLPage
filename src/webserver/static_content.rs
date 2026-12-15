@@ -7,6 +7,18 @@ use actix_web::{
     web,
 };
 
+pub(super) fn is_builtin_asset_path(path: &str) -> bool {
+    [
+        static_filename!("sqlpage.js"),
+        static_filename!("error-report.js"),
+        static_filename!("apexcharts.js"),
+        static_filename!("tomselect.js"),
+        static_filename!("sqlpage.css"),
+        static_filename!("favicon.svg"),
+    ]
+    .contains(&path)
+}
+
 macro_rules! static_file_endpoint {
     ($filestem:literal, $extension:literal, $mime:literal) => {{
         const FILENAME_WITH_TAG: &str = static_filename!(concat!($filestem, ".", $extension));
@@ -25,7 +37,14 @@ macro_rules! static_file_endpoint {
                 .insert_header(ETag(file_etag))
                 .insert_header(ContentEncoding::Gzip)
                 .body(
-                    &include_bytes!(concat!(env!("OUT_DIR"), "/", $filestem, ".", $extension))[..],
+                    &include_bytes!(concat!(
+                        env!("CARGO_MANIFEST_DIR"),
+                        "/frontend/dist/",
+                        $filestem,
+                        ".",
+                        $extension,
+                        ".gz"
+                    ))[..],
                 )
         })
     }};
@@ -34,6 +53,11 @@ macro_rules! static_file_endpoint {
 #[must_use]
 pub(super) fn js() -> Resource {
     static_file_endpoint!("sqlpage", "js", "application/javascript")
+}
+
+#[must_use]
+pub(super) fn error_report_js() -> Resource {
+    static_file_endpoint!("error-report", "js", "application/javascript")
 }
 
 #[must_use]

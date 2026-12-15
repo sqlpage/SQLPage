@@ -5,7 +5,7 @@ HTTP 200
 header "Content-Type" contains "text/html"
 body contains "My image gallery"
 body contains "Upload a new image"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 # Upload form is protected.
 GET http://localhost:8080/upload_form.sql
@@ -19,7 +19,7 @@ HTTP 200
 body contains "Login"
 body contains "Username"
 body contains "Password"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 # Demo credentials from the example migration: admin/admin.
 POST http://localhost:8080/create_session.sql
@@ -39,7 +39,7 @@ body contains "Upload a new image"
 body contains "Title"
 body contains "Description"
 body contains "Image"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/upload.sql
 [Multipart]
@@ -58,4 +58,4 @@ HTTP 200
 body contains "Hurl test image"
 body contains "Uploaded by Hurl"
 body contains "/images/"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"

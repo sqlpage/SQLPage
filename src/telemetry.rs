@@ -9,6 +9,7 @@
 use std::env;
 use std::sync::{Once, OnceLock};
 
+use crate::webserver::http_client::send_http_request;
 use anyhow::Context as _;
 use opentelemetry_sdk::metrics::SdkMeterProvider;
 use opentelemetry_sdk::trace::SdkTracerProvider;
@@ -90,9 +91,9 @@ fn init_otlp_http_worker_sender() -> anyhow::Result<tokio::sync::mpsc::Unbounded
                     };
 
                 while let Some(job) = receiver.recv().await {
-                    let response = execute_otlp_http_request_with_awc(&awc_client, job.request)
+                    let response = send_http_request(&awc_client, job.request, None)
                         .await
-                        .map_err(|error| error.to_string());
+                        .map_err(|error| format!("{error:#}"));
                     let _ = job.response_sender.send(response);
                 }
             });
@@ -106,55 +107,6 @@ fn init_otlp_http_worker_sender() -> anyhow::Result<tokio::sync::mpsc::Unbounded
     }
 
     Ok(sender)
-}
-
-async fn execute_otlp_http_request_with_awc(
-    awc_client: &awc::Client,
-    request: opentelemetry_http::Request<opentelemetry_http::Bytes>,
-) -> anyhow::Result<opentelemetry_http::Response<opentelemetry_http::Bytes>> {
-    let (request_parts, request_body) = request.into_parts();
-
-    let awc_method = awc::http::Method::from_bytes(request_parts.method.as_str().as_bytes())
-        .with_context(|| format!("Invalid OTLP HTTP method: {}", request_parts.method))?;
-    let awc_uri: awc::http::Uri = request_parts
-        .uri
-        .to_string()
-        .parse()
-        .with_context(|| format!("Invalid OTLP collector URI: {}", request_parts.uri))?;
-
-    let mut awc_request = awc_client.request(awc_method, awc_uri.clone());
-    for (header_name, header_value) in &request_parts.headers {
-        let header_name_str = header_name.as_str();
-        let awc_header_name = awc::http::header::HeaderName::from_bytes(header_name_str.as_bytes())
-            .with_context(|| format!("Invalid OTLP header name: {header_name_str}"))?;
-        let awc_header_value = awc::http::header::HeaderValue::from_bytes(header_value.as_bytes())
-            .with_context(|| format!("Invalid OTLP header value for {header_name_str}"))?;
-        awc_request = awc_request.insert_header((awc_header_name, awc_header_value));
-    }
-
-    let mut awc_response = awc_request.send_body(request_body).await.map_err(|error| {
-        anyhow::anyhow!("Failed to send OTLP HTTP request to {awc_uri}: {error}")
-    })?;
-
-    let mut response_builder =
-        opentelemetry_http::Response::builder().status(awc_response.status().as_u16());
-    for (header_name, header_value) in awc_response.headers() {
-        let header_value = header_value.to_str().map_err(|error| {
-            anyhow::anyhow!(
-                "Invalid OTLP response header value for {}: {error}",
-                header_name.as_str()
-            )
-        })?;
-        response_builder = response_builder.header(header_name.as_str(), header_value);
-    }
-
-    let response_body = awc_response.body().await.map_err(|error| {
-        anyhow::anyhow!("Failed to read OTLP HTTP response body from {awc_uri}: {error}")
-    })?;
-
-    response_builder
-        .body(response_body)
-        .context("Failed to build OTLP HTTP response")
 }
 
 #[async_trait::async_trait]
@@ -644,6 +596,48 @@ mod logfmt {
         }
     }
 
+    struct SpanFieldWriter {
+        seen_mapped: [bool; SPAN_FIELDS.len()],
+        extra: BTreeMap<&'static str, String>,
+        include_all: bool,
+    }
+
+    impl SpanFieldWriter {
+        fn new(include_all: bool) -> Self {
+            Self {
+                seen_mapped: [false; SPAN_FIELDS.len()],
+                extra: BTreeMap::new(),
+                include_all,
+            }
+        }
+
+        fn push(&mut self, buf: &mut String, fields: &HashMap<&'static str, String>) {
+            for (i, &(span_key, logfmt_key)) in SPAN_FIELDS.iter().enumerate() {
+                if self.seen_mapped[i] {
+                    continue;
+                }
+                if let Some(val) = fields.get(span_key) {
+                    write_logfmt_value(buf, logfmt_key, val);
+                    self.seen_mapped[i] = true;
+                }
+            }
+            if self.include_all {
+                for (&key, val) in fields {
+                    if SPAN_FIELDS.iter().any(|(span_key, _)| key == *span_key) {
+                        continue;
+                    }
+                    self.extra.entry(key).or_insert_with(|| val.clone());
+                }
+            }
+        }
+
+        fn finish(self, buf: &mut String) {
+            for (key, val) in self.extra {
+                write_logfmt_value(buf, key, &val);
+            }
+        }
+    }
+
     fn write_span_fields<S>(
         buf: &mut String,
         scope: Option<tracing_subscriber::registry::Scope<'_, S>>,
@@ -651,79 +645,19 @@ mod logfmt {
     ) where
         S: Subscriber + for<'a> LookupSpan<'a>,
     {
-        if let Some(scope) = scope {
-            let mut seen_mapped_fields = [false; SPAN_FIELDS.len()];
-            let mut extra_fields = BTreeMap::new();
-
-            for span in scope {
-                let ext = span.extensions();
-                if let Some(fields) = ext.get::<SpanFields>() {
-                    for (i, &(span_key, logfmt_key)) in SPAN_FIELDS.iter().enumerate() {
-                        if seen_mapped_fields[i] {
-                            continue;
-                        }
-                        if let Some(val) = fields.0.get(span_key) {
-                            write_logfmt_value(buf, logfmt_key, val);
-                            seen_mapped_fields[i] = true;
-                        }
-                    }
-                    if include_all_span_fields {
-                        for (&key, val) in &fields.0 {
-                            if SPAN_FIELDS.iter().any(|(span_key, _)| key == *span_key) {
-                                continue;
-                            }
-                            extra_fields.entry(key).or_insert_with(|| val.clone());
-                        }
-                    }
-                }
-            }
-
-            if include_all_span_fields {
-                for (key, val) in extra_fields {
-                    write_logfmt_value(buf, key, &val);
-                }
+        let Some(scope) = scope else { return };
+        let mut writer = SpanFieldWriter::new(include_all_span_fields);
+        for span in scope {
+            let ext = span.extensions();
+            if let Some(fields) = ext.get::<SpanFields>() {
+                writer.push(buf, &fields.0);
             }
         }
+        writer.finish(buf);
     }
 
     fn includes_all_span_fields() -> bool {
         tracing::level_filters::LevelFilter::current() >= tracing::level_filters::LevelFilter::DEBUG
-    }
-
-    #[cfg(test)]
-    fn write_span_field_maps<'a>(
-        buf: &mut String,
-        span_fields: impl IntoIterator<Item = &'a HashMap<&'static str, String>>,
-        include_all_span_fields: bool,
-    ) {
-        let mut seen_mapped_fields = [false; SPAN_FIELDS.len()];
-        let mut extra_fields = BTreeMap::new();
-
-        for fields in span_fields {
-            for (i, &(span_key, logfmt_key)) in SPAN_FIELDS.iter().enumerate() {
-                if seen_mapped_fields[i] {
-                    continue;
-                }
-                if let Some(val) = fields.get(span_key) {
-                    write_logfmt_value(buf, logfmt_key, val);
-                    seen_mapped_fields[i] = true;
-                }
-            }
-            if include_all_span_fields {
-                for (&key, val) in fields {
-                    if SPAN_FIELDS.iter().any(|(span_key, _)| key == *span_key) {
-                        continue;
-                    }
-                    extra_fields.entry(key).or_insert_with(|| val.clone());
-                }
-            }
-        }
-
-        if include_all_span_fields {
-            for (key, val) in extra_fields {
-                write_logfmt_value(buf, key, &val);
-            }
-        }
     }
 
     fn write_trace_id<S>(
@@ -819,7 +753,9 @@ mod logfmt {
                 ("otel.kind", "server".to_string()),
             ]);
 
-            write_span_field_maps(&mut buf, [&span_fields], true);
+            let mut writer = SpanFieldWriter::new(true);
+            writer.push(&mut buf, &span_fields);
+            writer.finish(&mut buf);
 
             assert_eq!(
                 buf,
@@ -836,11 +772,32 @@ mod logfmt {
                 ("otel.kind", "server".to_string()),
             ]);
 
-            write_span_field_maps(&mut buf, [&span_fields], false);
+            let mut writer = SpanFieldWriter::new(false);
+            writer.push(&mut buf, &span_fields);
+            writer.finish(&mut buf);
 
             assert_eq!(buf, " http.request.method=GET");
         }
 
+        #[test]
+        fn the_nearest_span_wins_when_a_field_is_set_twice() {
+            let mut buf = String::new();
+            let inner = HashMap::from([
+                (otel::HTTP_REQUEST_METHOD, "POST".to_string()),
+                (otel::HTTP_ROUTE, "/inner".to_string()),
+            ]);
+            let outer = HashMap::from([
+                (otel::HTTP_REQUEST_METHOD, "GET".to_string()),
+                (otel::HTTP_ROUTE, "/outer".to_string()),
+            ]);
+
+            let mut writer = SpanFieldWriter::new(true);
+            writer.push(&mut buf, &inner);
+            writer.push(&mut buf, &outer);
+            writer.finish(&mut buf);
+
+            assert_eq!(buf, " http.request.method=POST http.route=/inner");
+        }
         #[test]
         fn event_fields_are_rendered_when_message_is_missing() {
             let mut buf = String::new();

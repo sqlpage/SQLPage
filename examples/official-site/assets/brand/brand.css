@@ -1,0 +1,178 @@
+@font-face {
+  font-family: Outfit;
+  src: url("./fonts/Outfit.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+/* Official-site overrides use Tabler's existing theme properties directly.
+   Both the standalone landing page and documentation import this file. */
+:root,
+body[data-bs-theme="dark"] {
+  color-scheme: dark;
+  --tblr-font-sans-serif: Outfit, system-ui, sans-serif;
+  --tblr-font-monospace:
+    "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  /* Native Tabler utility colors also serve component foregrounds. Keep their
+     defaults; use the surface properties below for dark page backgrounds. */
+  --tblr-black: #000;
+  --tblr-white: #fff;
+  --tblr-light: #f9fafb;
+  --tblr-dark: #1f2937;
+  --tblr-gray-300: #d1d5db;
+
+  --tblr-body-color-rgb: 207, 213, 232;
+  --tblr-body-color: rgb(var(--tblr-body-color-rgb));
+  --tblr-secondary-color: hsl(225, 15%, 80%);
+  --tblr-muted-color: hsla(225, 15%, 75%, 0.8);
+  --tblr-disabled-color: hsl(225 15% 63%);
+
+  /* Background system */
+  --tblr-body-bg: hsl(225deg 44% 9%);
+  --tblr-bg-surface: hsl(225, 47%, 10%);
+  --tblr-bg-surface-secondary: hsl(225, 47%, 12%);
+  --tblr-bg-surface-tertiary: hsl(225, 47%, 14%);
+
+  /* Border colors */
+  --tblr-border-color: hsl(225deg, 26%, 19%);
+  --tblr-border-color-translucent: hsla(225deg 27% 19% / 0.7);
+
+  /* Text secondary RGB */
+  --tblr-text-secondary-rgb:
+    204, 209, 217; /* RGB equivalent of hsl(225, 15%, 80%) */
+
+  /* Code colors */
+  --tblr-code-color: hsl(
+    225deg 45.4% 76.93%
+  ); /* Light code text for dark theme */
+  --tblr-code-bg: hsla(225, 47%, 15%, 0.5); /* Subtle dark background */
+  --tblr-active-bg: var(--tblr-code-bg);
+
+  /* Ethereal accent colors */
+  --tblr-blue-rgb: 84, 151, 213;
+  --tblr-blue: rgb(var(--tblr-blue-rgb));
+  --tblr-blue-lt-rgb: 21, 31, 53;
+  --tblr-blue-lt: rgb(var(--tblr-blue-lt-rgb));
+  --tblr-primary-rgb: 139, 184, 232;
+  --tblr-primary: rgb(var(--tblr-primary-rgb));
+  --tblr-secondary: hsla(247, 60%, 94%, 0.7); /* Nebula purple */
+
+  /* These accents are also used as text on dark and tinted surfaces. */
+  --tblr-success-rgb: 88, 186, 138;
+  --tblr-success: rgb(var(--tblr-success-rgb));
+  --tblr-warning-rgb: 219, 153, 54;
+  --tblr-warning: rgb(var(--tblr-warning-rgb));
+  --tblr-danger-rgb: 238, 126, 126;
+  --tblr-danger: rgb(var(--tblr-danger-rgb));
+  --tblr-purple-rgb: 170, 146, 238;
+  --tblr-purple: rgb(var(--tblr-purple-rgb));
+  --tblr-cyan-rgb: 70, 177, 191;
+  --tblr-cyan: rgb(var(--tblr-cyan-rgb));
+  --tblr-indigo-rgb: 132, 153, 240;
+  --tblr-indigo: rgb(var(--tblr-indigo-rgb));
+  --tblr-teal-rgb: 85, 177, 149;
+  --tblr-teal: rgb(var(--tblr-teal-rgb));
+
+  /* Foregrounds for filled buttons, badges, progress bars and cards. */
+  --tblr-primary-fg: var(--tblr-body-bg);
+  --tblr-secondary-fg: var(--tblr-body-bg);
+  --tblr-blue-fg: var(--tblr-body-bg);
+  --tblr-info: var(--tblr-primary);
+  --tblr-info-fg: var(--tblr-body-bg);
+  --tblr-success-fg: var(--tblr-body-bg);
+  --tblr-warning-fg: var(--tblr-body-bg);
+  --tblr-danger-fg: var(--tblr-body-bg);
+  --tblr-purple-fg: var(--tblr-body-bg);
+  --tblr-cyan-fg: var(--tblr-body-bg);
+  --tblr-indigo-fg: var(--tblr-body-bg);
+  --tblr-teal-fg: var(--tblr-body-bg);
+
+  --tblr-green: var(--tblr-success);
+  --tblr-green-rgb: var(--tblr-success-rgb);
+  --tblr-green-fg: var(--tblr-success-fg);
+  --tblr-yellow: var(--tblr-warning);
+  --tblr-yellow-rgb: var(--tblr-warning-rgb);
+  --tblr-yellow-fg: var(--tblr-warning-fg);
+  --tblr-red: var(--tblr-danger);
+  --tblr-red-rgb: var(--tblr-danger-rgb);
+  --tblr-red-fg: var(--tblr-danger-fg);
+
+  /* Luminous links */
+  --tblr-link-color: hsl(212, 70%, 75%); /* Star glow */
+  --tblr-link-hover-color: hsl(212, 70%, 85%); /* Supernova */
+  --tblr-carousel-caption-color: var(--tblr-muted-color);
+
+  /* Ethereal shadows */
+  --tblr-box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.2), 0 0 15px rgba(66, 153, 225, 0.15);
+  --tblr-box-shadow-dropdown:
+    0px 8px 24px rgba(0, 0, 0, 0.25), 1px 9px 20px rgba(174, 62, 201, 0.15);
+
+  /* Pure white emphasis */
+  --tblr-emphasis-color: #ffffff;
+  --tblr-heading-color: #ffffff;
+
+  /* Syntax highlighting colors */
+  --hljs-cosmic-comment: hsl(290, 10%, 60%); /* Distant star */
+  --hljs-cosmic-punctuation: hsl(60, 40%, 85%); /* Stardust */
+  --hljs-cosmic-property: hsl(340, 60%, 65%); /* Red giant */
+  --hljs-cosmic-number: hsl(0, 50%, 75%); /* Solar flare */
+  --hljs-cosmic-boolean: hsl(270, 100%, 75%); /* Purple nebula */
+  --hljs-cosmic-string: hsl(120, 40%, 75%); /* Green aurora */
+  --hljs-cosmic-operator: hsl(0, 0%, 95%); /* White dwarf */
+  --hljs-cosmic-keyword: hsl(210, 100%, 75%); /* Blue giant */
+}
+
+.pagination {
+  --tblr-pagination-active-color: var(--tblr-primary-fg);
+}
+
+.form-check-input,
+.form-check-input[type="checkbox"]:indeterminate {
+  --tblr-form-check-icon-color: var(--tblr-primary-fg);
+}
+
+.form-switch {
+  --tblr-form-switch-checked-color: var(--tblr-primary-fg);
+}
+
+/* Tabler draws these markers with white SVGs. Use a darker fill behind them. */
+.form-selectgroup-input:checked
+  + .form-selectgroup-label
+  .form-selectgroup-check,
+.form-imagecheck-input:checked ~ .form-imagecheck-figure::before {
+  background-color: color-mix(
+    in srgb,
+    var(--tblr-primary) 70%,
+    var(--tblr-body-bg)
+  );
+}
+
+.steps-counter .step-item:not(.active ~ .step-item)::before {
+  color: var(--tblr-primary-fg);
+}
+
+.card[class*="-fg"],
+.alert-important {
+  --tblr-heading-color: currentColor;
+}
+
+.alert-important:not(.alert-dark, .alert-muted) {
+  --tblr-alert-color: var(--tblr-primary-fg);
+}
+
+/* Keep keyboard focus inside the alert's scrollable content. */
+.alert .btn {
+  --tblr-focus-ring-color: currentColor;
+  --tblr-focus-ring-offset: calc(-1 * var(--tblr-focus-ring-width) - 1px);
+}
+
+@supports (color: contrast-color(white)) {
+  .steps-counter .step-item:not(.active ~ .step-item)::before {
+    color: contrast-color(var(--tblr-steps-color));
+  }
+
+  .alert.alert-important {
+    --tblr-alert-color: contrast-color(var(--tblr-alert-variant-color));
+  }
+}

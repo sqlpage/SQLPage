@@ -1,4 +1,12 @@
-FROM --platform=$BUILDPLATFORM rust:1.95-slim AS builder
+FROM --platform=$BUILDPLATFORM node:26-slim AS frontend
+WORKDIR /usr/src/sqlpage
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY frontend/src/ frontend/src/
+COPY scripts/build-frontend.mjs scripts/
+RUN node scripts/build-frontend.mjs
+
+FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS builder
 
 WORKDIR /usr/src/sqlpage
 ARG TARGETARCH
@@ -14,6 +22,7 @@ RUN /usr/local/bin/setup-cross-compilation.sh "$TARGETARCH" "$BUILDARCH"
 COPY .cargo/ .cargo/
 COPY Cargo.toml Cargo.lock build.rs ./
 COPY sqlpage/ sqlpage/
+COPY --from=frontend /usr/src/sqlpage/frontend/dist frontend/dist
 RUN /usr/local/bin/build-dependencies.sh
 
 COPY . .

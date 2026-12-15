@@ -1,0 +1,280 @@
+/* Live component picker, resizable iframe and SQL source editor; demo.css styles the iframe itself. */
+.picker-caption {
+  margin-top: 75px;
+  margin-bottom: 20px;
+}
+.sql-editor {
+  --landing-focus-color: var(--tblr-primary);
+  margin-top: 18px;
+  border: 1px solid var(--tblr-bg-surface-tertiary);
+  border-radius: 12px;
+  background: var(--tblr-body-bg);
+  box-shadow: 0 14px 28px
+    color-mix(in srgb, var(--tblr-body-bg) 12.55%, transparent);
+  overflow: hidden;
+}
+.sql-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--tblr-bg-surface-tertiary);
+  font: 12px var(--tblr-font-monospace);
+  color: var(--tblr-gray-300);
+}
+.sql-editor-header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--tblr-muted-color);
+  font: inherit;
+}
+.sql-editor-header button:hover {
+  color: var(--tblr-blue);
+}
+.source-tabs {
+  display: flex;
+  align-self: stretch;
+}
+.source-tabs button {
+  padding: 12px 18px;
+}
+.source-tabs button[aria-selected="true"] {
+  color: var(--tblr-primary);
+  background: var(--tblr-bg-surface-secondary);
+  font-weight: 600;
+}
+.sql-editor-header button:focus-visible {
+  outline-offset: -3px;
+}
+.sql-editor-header svg {
+  width: 15px;
+  height: 15px;
+}
+#demo-source {
+  color: var(--tblr-secondary-color);
+  display: block;
+  white-space: normal;
+  counter-reset: sql-line;
+}
+.sql-line {
+  display: block;
+  position: relative;
+  padding-left: 2.4em;
+  white-space: pre;
+  counter-increment: sql-line;
+}
+.sql-line::before {
+  content: counter(sql-line);
+  position: absolute;
+  left: 0;
+  width: 1.4em;
+  color: var(--tblr-blue);
+  text-align: right;
+  user-select: none;
+}
+.demo-annotation {
+  position: absolute;
+  top: -86px;
+  left: 48%;
+  margin: 0;
+  color: var(--landing-light-muted);
+  font: italic 17px / 1.35 cursive;
+  transform: rotate(-6deg);
+  pointer-events: none;
+}
+.demo-annotation svg {
+  display: block;
+  width: 36px;
+  height: 36px;
+  margin-left: 18px;
+}
+.demo-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 30px;
+  align-items: start;
+}
+.component-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.component-picker button {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 18px 16px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  transition: background 0.2s;
+}
+.component-picker button > svg {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+}
+.component-picker button > span {
+  min-width: 0;
+}
+.component-picker strong {
+  font: bold 18px var(--tblr-font-monospace);
+  display: block;
+}
+.component-picker small {
+  display: block;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.component-picker button:hover {
+  background: color-mix(in srgb, var(--tblr-blue) 6.27%, transparent);
+}
+.component-picker button[aria-selected="true"] {
+  background: var(--tblr-bg-surface-secondary);
+  color: var(--tblr-heading-color);
+  border-color: var(--tblr-primary);
+}
+.component-picker button[aria-selected="true"] svg {
+  color: var(--tblr-blue);
+}
+#demo-panel {
+  position: relative;
+  min-width: 0;
+}
+.demo-preview {
+  position: relative;
+  height: 280px;
+}
+#demo-panel iframe {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--tblr-bg-surface-tertiary);
+  border-radius: 18px;
+  background: var(--tblr-bg-surface);
+  box-shadow: 0 18px 30px
+    color-mix(in srgb, var(--tblr-body-bg) 9.41%, transparent);
+}
+#demo-panel iframe[aria-hidden="true"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.code-panel {
+  margin: 0;
+  border: 0;
+  padding: 18px 20px;
+  background: var(--tblr-body-bg);
+  color: var(--tblr-secondary-color);
+  font: 13px / 1.8 var(--tblr-font-monospace);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.demo-status {
+  font-size: 13px;
+  margin: 4px 0;
+}
+.demo-docs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 12px var(--tblr-font-monospace);
+  color: var(--landing-light-accent);
+}
+.demo-docs:hover {
+  text-decoration: underline;
+}
+@media (max-width: 900px) {
+  .demo-layout {
+    grid-template-columns: 165px minmax(0, 1fr);
+    gap: 20px;
+  }
+  .component-picker button {
+    padding: 16px 10px;
+    gap: 10px;
+  }
+  .component-picker strong {
+    font-size: 14px;
+  }
+  .component-picker small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 600px) {
+  .picker-caption {
+    margin-top: 40px;
+  }
+  .demo-annotation {
+    display: none;
+  }
+  .sql-line {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .sql-editor-header button {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+  .demo-docs {
+    min-height: 44px;
+  }
+  .demo-layout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .component-picker {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .component-picker button {
+    min-height: 64px;
+    padding: 12px 8px;
+  }
+  .component-picker button:last-child {
+    grid-column: 1 / -1;
+  }
+  .component-picker strong {
+    font-size: 13px;
+  }
+  .component-picker button > svg {
+    width: 22px;
+    height: 22px;
+    flex-basis: 22px;
+  }
+  .code-panel {
+    padding: 16px 12px;
+    font-size: 11px;
+  }
+}
+
+#demo-source .hljs-keyword,
+#demo-source .hljs-literal {
+  color: var(--hljs-cosmic-boolean);
+}
+#demo-source .hljs-string {
+  color: var(--hljs-cosmic-string);
+}
+#demo-source .hljs-number {
+  color: var(--hljs-cosmic-punctuation);
+}
+#demo-source .hljs-comment {
+  color: var(--tblr-muted-color);
+}
+#demo-source .hljs-built_in,
+#demo-source .hljs-type {
+  color: var(--tblr-blue);
+}
+#demo-panel[data-demo="catalog"] .sql-editor,
+#demo-panel[data-demo="catalog"] .demo-annotation,
+#demo-panel[data-demo="catalog"] .demo-status {
+  display: none;
+}

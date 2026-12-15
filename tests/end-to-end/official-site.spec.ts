@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { checkModal, checkTableFiltering } from "./component-assertions.ts";
 
 test("Open documentation", async ({ page }) => {
   await page.goto("/");
@@ -12,320 +13,663 @@ test("Open documentation", async ({ page }) => {
       page.getByRole("link", { name: component }).first(),
     ).toBeVisible();
   }
+  const example = page.locator(".docs-example");
+  await expect(example.getByRole("button", { name: "Copy SQL" })).toBeVisible();
+  await expect(
+    example.getByRole("link", { name: "The list component" }),
+  ).toBeVisible();
+
+  const response = await page.goto("/component.sql?component=button");
+  expect(response?.status()).toBe(200);
+  const poem_example = page.locator("#example-7");
+  await poem_example.getByRole("textbox").fill("A test poem");
+  await poem_example.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Saved poem" })).toBeVisible();
+  await page.getByRole("link", { name: "Read the saved poem" }).click();
+  await expect(page.getByText("A test poem", { exact: true })).toBeVisible();
 });
 
-test("chart", async ({ page }) => {
-  await page.goto("/documentation.sql?component=chart#component");
-  await expect(page.getByText("Loading...")).not.toBeVisible();
-  await expect(page.locator(".apexcharts-canvas").first()).toBeVisible();
-});
+async function expectContrast(
+  locator: Locator,
+  minimum: number,
+  property: "color" | "outlineColor" | "marker" = "color",
+) {
+  await expect(locator).toBeVisible();
+  const ratio = await locator.evaluate((element, property) => {
+    // Normalize computed CSS colors and composite transparent fills onto their surfaces.
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("Could not read computed colors");
 
-test("chart supports hiding legend", async ({ page }) => {
-  await page.goto("/documentation.sql?component=chart#component");
+    function luminance(ctx: CanvasRenderingContext2D) {
+      const [red = 0, green = 0, blue = 0] = ctx.getImageData(0, 0, 1, 1).data;
+      const linearize = (channel: number) => {
+        const value = channel / 255;
+        return value <= 0.04045
+          ? value / 12.92
+          : ((value + 0.055) / 1.055) ** 2.4;
+      };
+      return (
+        0.2126 * linearize(red) +
+        0.7152 * linearize(green) +
+        0.0722 * linearize(blue)
+      );
+    }
 
-  const expensesChart = page.locator(".card", {
-    has: page.getByRole("heading", { name: "Expenses" }),
-  });
-
-  await expect(expensesChart.locator(".apexcharts-canvas")).toBeVisible();
-  await expect(expensesChart.locator(".apexcharts-legend")).toBeHidden();
-});
-
-const DATA_POINT_MARKERS = ".apexcharts-series-markers > .apexcharts-marker";
-
-const chartCard = (page: Page, title: string) =>
-  page.locator(".card", { has: page.getByRole("heading", { name: title }) });
-
-const drawnPoints = (card: Locator, series: string) =>
-  card
-    .locator(`.apexcharts-series[seriesName='${series}'] ${DATA_POINT_MARKERS}`)
-    .evaluateAll((markers) =>
-      markers.map((m) => ({
-        x: m.getAttribute("cx"),
-        y: m.getAttribute("cy"),
-      })),
+    const backgrounds = [];
+    for (
+      let parent: Element | null = element;
+      parent;
+      parent = parent.parentElement
+    ) {
+      backgrounds.push(getComputedStyle(parent).backgroundColor);
+    }
+    for (const background of backgrounds.reverse()) {
+      context.fillStyle = background;
+      context.fillRect(0, 0, 1, 1);
+    }
+    const background = luminance(context);
+    context.fillStyle =
+      property === "marker"
+        ? getComputedStyle(element, "::before").backgroundColor
+        : getComputedStyle(element)[property];
+    context.fillRect(0, 0, 1, 1);
+    const foreground = luminance(context);
+    return (
+      (Math.max(foreground, background) + 0.05) /
+      (Math.min(foreground, background) + 0.05)
     );
+  }, property);
+  expect(ratio, `contrast for ${locator}`).toBeGreaterThanOrEqual(minimum);
+}
 
-test("stacked chart draws every series at every x of the chart", async ({
+test("documentation header links stay readable on hover and focus", async ({
   page,
 }) => {
-  await page.goto("/documentation.sql?component=chart#component");
-  const powerChart = chartCard(page, "Power draw");
-  await expect(powerChart.locator(".apexcharts-canvas")).toBeVisible();
-
-  const cpu = await drawnPoints(powerChart, "CPU");
-  const gpu = await drawnPoints(powerChart, "GPU");
-
-  expect(cpu).toHaveLength(4);
-  expect(gpu.map((p) => p.x)).toEqual(cpu.map((p) => p.x));
+  await page.goto("/components.sql");
+  const header = page.getByRole("banner");
+  const docs = header.getByRole("link", { name: "Docs", exact: true });
+  const github = header.getByRole("link", { name: "SQLPage on GitHub" });
+  for (const [link, minimum] of [
+    [docs, 4.5],
+    [github, 3],
+  ] as const) {
+    await expectContrast(link, minimum);
+    await link.hover();
+    await expectContrast(link, minimum);
+    await page.mouse.move(0, 0);
+    await link.focus();
+    await expectContrast(link, minimum);
+    await link.blur();
+  }
 });
 
-test("stacked chart raises a series only where it has a value", async ({
+test("active page numbers have readable contrast in every pagination style", async ({
   page,
 }) => {
-  await page.goto("/documentation.sql?component=chart#component");
-  const powerChart = chartCard(page, "Power draw");
-  await expect(powerChart.locator(".apexcharts-canvas")).toBeVisible();
-
-  const cpu = await drawnPoints(powerChart, "CPU");
-  const gpu = await drawnPoints(powerChart, "GPU");
-
-  expect([gpu[0], gpu[3]]).toEqual([cpu[0], cpu[3]]);
-  expect(Number(gpu[1].y)).toBeLessThan(Number(cpu[1].y));
+  await page.goto("/component.sql?component=pagination");
+  const activePages = page.locator(".pagination .active > .page-link");
+  await expect(activePages.first()).toBeVisible();
+  for (const link of await activePages.all()) {
+    await expectContrast(link, 4.5);
+  }
+  await expectContrast(page.locator(".pagination .page-link.disabled"), 4.5);
 });
 
-test("chart draws a yline as a line and a yline_end as a band", async ({
+test("the official theme keeps filled controls and alerts readable", async ({
   page,
 }) => {
-  await page.goto("/documentation.sql?component=chart#component");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/component.sql?component=form");
+  const checkedSwitch = page
+    .locator(".form-switch .form-check-input:checked")
+    .first();
+  await expectContrast(checkedSwitch, 3, "marker");
 
-  const temperature = page.locator(".card", {
-    has: page.getByRole("heading", { name: "CPU temperature" }),
+  await page.goto("/component.sql?component=button");
+  const info = page
+    .getByText("Info", { exact: true })
+    .and(page.locator(".btn-info"));
+  await expectContrast(info, 4.5);
+  await info.hover();
+  await expectContrast(info, 4.5);
+
+  await page.goto("/component.sql?component=alert");
+  await expectContrast(
+    page.locator(".alert-important .alert-title").first(),
+    4.5,
+  );
+  await expectContrast(page.locator(".alert-important .alert-link"), 4.5);
+
+  await page.goto("/component_not_found.sql?component=%27form");
+  const actions = page.getByRole("alert").getByRole("link");
+  await expect(actions).toHaveCount(2);
+  for (const action of await actions.all()) {
+    await expectContrast(action, 4.5);
+    await action.hover();
+    await expectContrast(action, 4.5);
+  }
+  await page.mouse.move(0, 0);
+  await actions.first().focus();
+  await page.keyboard.press("Tab");
+  await expect(actions.last()).toBeFocused();
+  await expectContrast(actions.last(), 4.5);
+  await expectContrast(actions.last(), 3, "outlineColor");
+});
+
+test("light color swatches and homepage links have readable labels", async ({
+  page,
+}) => {
+  await page.goto("/colors.sql");
+  await expectContrast(
+    page.getByRole("heading", { name: "white", exact: true }),
+    4.5,
+  );
+
+  await page.goto("/");
+  await expectContrast(page.locator(".demo-docs"), 4.5);
+});
+
+test("browse, filter and copy a component example on a phone", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/your-first-sql-website/");
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Components" })
+    .click();
+  const search = page.getByRole("searchbox", { name: "Search components" });
+  await search.focus();
+  await page.keyboard.press("Control+k");
+  await expect(search).toBeFocused();
+  await search.fill("table");
+  await search.press("Enter");
+  const catalog = page.locator("#catalog");
+  await expect(
+    catalog.getByRole("link", { name: "chart", exact: true }),
+  ).toBeHidden();
+  await catalog.getByRole("link", { name: "table", exact: true }).click();
+
+  await page.locator("summary", { hasText: "Components" }).click();
+  const topics = page.getByRole("navigation", { name: "Browse components" });
+  await topics
+    .getByRole("searchbox", { name: "Filter components" })
+    .fill("butt");
+  await expect(topics.getByRole("status")).toHaveText(/\d+ of \d+ shown/);
+  await expect(
+    topics.getByRole("link", { name: "chart", exact: true }),
+  ).toBeHidden();
+  await topics.getByRole("link", { name: "button", exact: true }).click();
+
+  await page.locator("summary", { hasText: "On this page" }).click();
+  await page
+    .getByRole("navigation", { name: "On this page" })
+    .getByRole("link", { name: "Examples" })
+    .click();
+  await expect(page).toHaveURL(/#examples$/);
+  const example = page.locator("#example-1");
+  await example.getByRole("button", { name: "Copy SQL" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    await example.locator("pre code").textContent(),
+  );
+  await expect(
+    example.getByRole("button", { name: "Enabled", exact: true }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+});
+
+test("component examples keep inline previews and direct runnable URLs", async ({
+  page,
+}) => {
+  await page.goto("/component.sql?component=button");
+  const inline = page.locator("#example-1");
+  await expect(inline.getByRole("button", { name: "Enabled" })).toBeVisible();
+  await expect(inline.getByRole("button", { name: "Copy SQL" })).toBeVisible();
+  await expect(inline.getByRole("link", { name: "Open demo" })).toHaveCount(0);
+  await page.goto("/reference/components/button/01-button-with-link.sql");
+  await expect(page.getByRole("button", { name: "Enabled" })).toBeVisible();
+
+  await page.goto("/component.sql?component=shell");
+  const standalone = page.locator("#example-1");
+  await expect(standalone.getByRole("heading", { name: "Result" })).toHaveCount(
+    0,
+  );
+  await standalone.getByRole("link", { name: "Open demo" }).click();
+  await expect(page).toHaveTitle("SQLPage: SQL websites");
+
+  await page.goto("/component.sql?component=cookie");
+  await page
+    .locator("#example-1")
+    .getByRole("link", { name: "Open demo" })
+    .click();
+  await expect(page.getByText(/Color received.*no cookie yet/)).toBeVisible();
+  await page.getByRole("button", { name: "Set cookie and reload" }).click();
+  await expect(
+    page.getByText(/Color received from your browser: green/),
+  ).toBeVisible();
+
+  await page.goto("/component.sql?component=form");
+  const walkthrough = page.locator("#example-1");
+  await expect(
+    walkthrough.getByRole("heading", { name: "Result" }),
+  ).toHaveCount(0);
+  await walkthrough.getByRole("link", { name: /Try the form/ }).click();
+  await page.getByLabel("Sample name").fill("My sample");
+  await page.getByRole("button", { name: "Save entry" }).click();
+  await expect(page.getByText("My sample", { exact: true })).toBeVisible();
+});
+
+test("the page outline follows fragment links and scrolling", async ({
+  page,
+}) => {
+  await page.goto("/documentation.sql#reference");
+  const outline = page.getByRole("navigation", { name: "On this page" });
+  const current = outline.locator('[aria-current="location"]');
+  await expect(current).toHaveText("Reference");
+
+  await outline.getByRole("link", { name: "Anatomy of a SQL page" }).click();
+  await expect(current).toHaveText("Anatomy of a SQL page");
+  await page.evaluate(() =>
+    window.scrollTo(0, document.documentElement.scrollHeight),
+  );
+  await expect(current).toHaveText("Guides");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(current).toHaveText("Overview");
+});
+
+test.describe("function catalog without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("search by qualified name, narrow by category and clear an empty result", async ({
+    page,
+  }) => {
+    await page.goto("/functions.sql");
+    const search = page.getByRole("searchbox", { name: "Search functions" });
+    const catalog = page.locator("#catalog");
+    const entry = catalog.getByRole("link", {
+      name: "url_encode",
+      exact: true,
+    });
+    const query = "SQLPage.url_encode()";
+    await search.fill(query);
+    await search.press("Enter");
+    await expect(entry).toBeVisible();
+    await expect(
+      catalog.getByRole("link", { name: "exec", exact: true }),
+    ).toBeHidden();
+
+    const category = page.getByRole("navigation", { name: "Categories" });
+    await category.getByRole("link", { name: /Links and routing/ }).click();
+    const filters = new URL(page.url()).searchParams;
+    expect(filters.get("q")).toBe(query);
+    expect(filters.get("category")).toBeTruthy();
+    await expect(entry).toBeVisible();
+
+    await search.fill("%__%");
+    await search.press("Enter");
+    expect(new URL(page.url()).searchParams.get("category")).toBe(
+      filters.get("category"),
+    );
+    await expect(entry).toBeHidden();
+    await page
+      .getByRole("link", { name: "Clear filters", exact: true })
+      .click();
+    await expect(search).toHaveValue("");
+    expect(new URL(page.url()).searchParams.has("category")).toBe(false);
+    await entry.click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      "sqlpage.url_encode(",
+    );
   });
-  await expect(temperature.locator(".apexcharts-canvas")).toBeVisible();
-
-  const annotations = temperature.locator(".apexcharts-yaxis-annotations");
-  const lines = annotations.locator("line");
-  const bands = annotations.locator(".apexcharts-annotation-rect");
-
-  await expect(lines).toHaveCount(1);
-  await expect(bands).toHaveCount(1);
-  await expect(annotations.getByText("target")).toBeVisible();
-  await expect(annotations.getByText("throttling")).toBeVisible();
 });
 
-test("chart draws an xline as a line and an xline_end as a band", async ({
+for (const [width, layout] of [
+  [1680, "side by side"],
+  [390, "stacked"],
+] as const) {
+  test(`the frozen table scrolls within a ${layout} example at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/component.sql?component=table");
+    const table = page.locator(".table-freeze-columns");
+    const example = page.locator(".docs-example").filter({ has: table });
+    const source = await example.locator(".docs-example-source").boundingBox();
+    const result = await example.locator(".docs-example-result").boundingBox();
+    if (!source || !result) throw new Error("Missing example panels");
+
+    if (layout === "side by side") {
+      expect(source.x + source.width).toBeLessThanOrEqual(result.x + 1);
+      expect(source.y).toBeCloseTo(result.y, 0);
+    } else {
+      expect(source.y + source.height).toBeLessThanOrEqual(result.y + 1);
+      expect(source.x).toBeCloseTo(result.x, 0);
+    }
+
+    const frozen = table.getByRole("columnheader").first();
+    expect(await frozen.evaluate((cell) => cell.clientWidth)).toBeGreaterThan(
+      100,
+    );
+    const frozenLeft = () =>
+      frozen.evaluate((cell) => cell.getBoundingClientRect().left);
+    const start = await frozenLeft();
+    const scrolled = await table.evaluate((element) => {
+      element.scrollLeft = 160;
+      return element.scrollLeft;
+    });
+    expect(scrolled).toBeGreaterThan(0);
+    expect(await frozenLeft()).toBeCloseTo(start, 0);
+    await expect(table.locator("thead")).toHaveCSS(
+      "background-color",
+      /^rgb\(/,
+    );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+  });
+}
+
+test("search a guide and follow its link to the function reference", async ({
   page,
 }) => {
-  await page.goto("/documentation.sql?component=chart#component");
-
-  const latency = page.locator(".card", {
-    has: page.getByRole("heading", { name: "Request latency" }),
+  await page.goto("/documentation.sql");
+  const search = page.getByRole("searchbox", {
+    name: "Search documentation",
+    exact: true,
   });
-  await expect(latency.locator(".apexcharts-canvas")).toBeVisible();
-
-  const annotations = latency.locator(".apexcharts-xaxis-annotations");
-  const lines = annotations.locator("line");
-  const bands = annotations.locator(".apexcharts-annotation-rect");
-
-  await expect(lines).toHaveCount(1);
-  await expect(bands).toHaveCount(1);
-  await expect(annotations.getByText("deploy")).toBeVisible();
-  await expect(annotations.getByText("incident")).toBeVisible();
+  const guides = page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Guides" });
+  await guides.focus();
+  await page.keyboard.press("Control+k");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(guides).toBeFocused();
+  await page.keyboard.press("Meta+k");
+  await expect(search).toBeFocused();
+  await search.fill("first website");
+  await search.press("Enter");
+  await expect(page.getByRole("searchbox")).toHaveCount(1);
+  await expect(search).toHaveValue("first website");
+  await page
+    .getByRole("list", { name: "Search results" })
+    .getByRole("link", { name: /Your first website/ })
+    .click();
+  await page.getByRole("link", { name: "Read request variables" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    /sqlpage\.variables\(/,
+  );
 });
 
-test("horizontal chart draws a yline down it and an xline across it", async ({
+test("tutorial code can be selected when clipboard writes are blocked", async ({
   page,
 }) => {
-  await page.goto("/documentation.sql?component=chart#component");
-
-  const disks = page.locator(".card", {
-    has: page.getByRole("heading", { name: "Disk usage" }),
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
   });
-  await expect(disks.locator(".apexcharts-canvas")).toBeVisible();
-
-  const down = disks.locator(".apexcharts-xaxis-annotations");
-  const across = disks.locator(".apexcharts-yaxis-annotations");
-
-  await expect(down.locator("line")).toHaveCount(1);
-  await expect(down.getByText("full")).toBeVisible();
-  await expect(across.locator("line")).toHaveCount(1);
-  await expect(across.getByText("watched")).toBeVisible();
+  await page.goto("/your-first-sql-website/");
+  const copy = page
+    .getByRole("button", { name: "Copy code", exact: true })
+    .first();
+  await copy.click();
+  const block = page.locator("pre").first();
+  await expect(block).toBeFocused();
+  expect(
+    await page.evaluate(() => window.getSelection()?.getRangeAt(0).toString()),
+  ).toBe(await block.locator("code").textContent());
+  await expect(
+    page.getByRole("button", { name: "Code selected. Use Copy." }),
+  ).toBeVisible();
 });
 
-test("map", async ({ page }) => {
+test("switch installation target and copy its command on a phone", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/your-first-sql-website/?os=macos#download");
+  const installer = page.locator("#download");
+  await expect(
+    installer.getByText("brew install sqlpage", { exact: true }),
+  ).toBeVisible();
+
+  await installer
+    .getByRole("navigation", { name: "Installation target" })
+    .getByRole("link", { name: "Windows", exact: true })
+    .press("Enter");
+  const download = installer.getByRole("link", {
+    name: "Download sqlpage-windows.zip for Windows x64",
+  });
+  await expect(download).toHaveAttribute("href", /\/sqlpage-windows\.zip$/);
+  await expect(
+    installer.getByRole("link", { name: "sqlpage-windows.zip", exact: true }),
+  ).toHaveAttribute("href", /\/sqlpage-windows\.zip$/);
+  await installer
+    .getByRole("navigation", { name: "Installation method" })
+    .getByRole("link", { name: "Scoop", exact: true })
+    .click();
+  await expect(page).toHaveURL(/method=scoop/);
+  expect(new URL(page.url()).hash).toBe("#download");
+  await installer.getByRole("button", { name: /copy/i }).press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("scoop install sqlpage");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+
+  await page.goBack();
+  await expect(download).toBeVisible();
+});
+
+test("download the AWS Lambda archive from the installation widget", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/your-first-sql-website/?os=windows#download");
+  const installer = page.locator("#download");
+  const lambda = installer
+    .getByRole("navigation", { name: "Installation target" })
+    .getByRole("link", { name: "AWS Lambda" });
+  await lambda.click();
+  await expect(lambda).toHaveAttribute("aria-current", "true");
+  const archive = installer.getByRole("link", {
+    name: "sqlpage-aws-lambda.zip",
+    exact: true,
+  });
+  await expect(archive).toHaveAttribute("href", /\/sqlpage-aws-lambda\.zip$/);
+  await expect(
+    installer.getByText("provided.al2023", { exact: true }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+});
+
+test.describe("installation without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("follow a platform link and reopen a bookmarked method", async ({
+    page,
+  }) => {
+    await page.goto("/your-first-sql-website/?os=windows#download");
+    const installer = page.locator("#download");
+    await installer
+      .getByRole("navigation", { name: "Installation target" })
+      .getByRole("link", { name: "Linux", exact: true })
+      .click();
+    await expect(
+      installer.getByRole("link", { name: "sqlpage-linux.tgz", exact: true }),
+    ).toHaveAttribute("href", /\/sqlpage-linux\.tgz$/);
+    await installer
+      .getByRole("navigation", { name: "Installation method" })
+      .getByRole("link", { name: "Docker", exact: true })
+      .click();
+    await page.reload();
+    await expect(
+      installer.locator("code").filter({ hasText: "docker run" }),
+    ).toBeVisible();
+    await expect(
+      installer.getByRole("link", { name: "macOS", exact: true }),
+    ).toHaveAttribute("href", "?os=macos&method=docker#download");
+    await expect(installer.getByRole("button", { name: /copy/i })).toHaveCount(
+      0,
+    );
+  });
+});
+
+test("chart documentation renders its examples without browser errors", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+
+  await test.step("Open the chart reference", async () => {
+    await page.goto("/documentation.sql?component=chart#component");
+    await expect(
+      page.getByRole("heading", { name: "The chart component", exact: true }),
+    ).toBeVisible();
+  });
+
+  await test.step("Render every inline and embedded example", async () => {
+    // Work around Chromium's slow :has() invalidation on this many-chart page.
+    // https://issues.chromium.org/issues/576187899
+    await expect(page.getByText("Loading...")).toHaveCount(0, {
+      timeout: 15_000,
+    });
+    const examples = page.locator(
+      '[data-sqlpage-js*="apexcharts."], [data-embed]',
+    );
+    await expect(examples.first()).toBeVisible();
+    for (const example of await examples.all()) {
+      await expect(example.locator(".apexcharts-canvas")).toBeVisible();
+    }
+  });
+
+  await test.step("Read the Expenses export menu with the keyboard", async () => {
+    const expenses = page.locator(".card").filter({
+      has: page.getByRole("heading", { name: "Expenses", exact: true }),
+    });
+    const toggle = expenses.getByRole("button", { name: "Menu", exact: true });
+    const menu = expenses.getByRole("menu");
+    await toggle.press("ArrowDown");
+    await expect(
+      menu.getByRole("menuitem", { name: "Download SVG" }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    const option = menu.getByRole("menuitem", { name: "Download PNG" });
+    await expect(option).toBeFocused();
+
+    // Pointer and keyboard navigation should use the same dark item highlight.
+    const otherOption = menu.getByRole("menuitem", { name: "Download CSV" });
+    await otherOption.hover();
+    const hoverColor = await otherOption.evaluate(
+      (el) => getComputedStyle(el).backgroundColor,
+    );
+    await expect(option).toHaveCSS("background-color", hoverColor);
+
+    await page.keyboard.press("Escape");
+    await expect(
+      expenses.getByRole("button", {
+        name: "Menu",
+        exact: true,
+        expanded: false,
+      }),
+    ).toBeFocused();
+  });
+  expect(errors).toEqual([]);
+});
+
+for (const width of [320, 390]) {
+  test(`treemap country and region labels fit the ${width}px preview`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/component.sql?component=chart");
+    const plot = page.locator(".card").filter({
+      has: page.getByRole("heading", {
+        name: "Quarterly Results By Region (in k$)",
+        exact: true,
+      }),
+    });
+    await expect(plot.getByText("Japan", { exact: true })).toBeVisible();
+    const clipped = await plot
+      .locator(".apexcharts-series")
+      .evaluateAll((groups) => {
+        const clipped: string[] = [];
+        for (const group of groups) {
+          const tiles = [...group.querySelectorAll(".apexcharts-treemap-rect")];
+          const right = Math.max(
+            ...tiles.map((tile) => tile.getBoundingClientRect().right),
+          );
+          const title = group.querySelector(":scope > text");
+          const badge = title?.previousElementSibling;
+          if (title && badge && badge.getBoundingClientRect().right > right + 1)
+            clipped.push(title.textContent ?? "");
+          for (const label of group.querySelectorAll(
+            ".apexcharts-data-labels > text",
+          )) {
+            const tile =
+              label.parentElement?.previousElementSibling?.getBoundingClientRect();
+            const text = label.getBoundingClientRect();
+            if (!tile || text.left < tile.left || text.right > tile.right)
+              clipped.push(label.textContent ?? "");
+          }
+        }
+        return clipped;
+      });
+    expect(clipped).toEqual([]);
+  });
+}
+
+test("map marker titles are readable when opened in the dark theme", async ({
+  page,
+}) => {
   await page.goto("/documentation.sql?component=map#component");
   await expect(page.getByText("Loading...")).not.toBeVisible();
-  await expect(page.locator(".leaflet-marker-icon").first()).toBeVisible();
+  const marker = page.locator('.leaflet-marker-icon[title="New Delhi"]');
+  await marker.click();
+  const popup = page.locator(".leaflet-popup");
+  await expectContrast(popup.getByRole("heading", { name: "New Delhi" }), 4.5);
+  await expectContrast(popup.getByRole("button", { name: "Close popup" }), 4.5);
 });
 
-test("toast notifications initialize, stack, dismiss, and render safely", async ({
+test("the toast documentation example can be dismissed", async ({ page }) => {
+  await page.goto("/documentation.sql?component=toast#component");
+  const notification = page.getByText("This is a SQLPage toast", {
+    exact: true,
+  });
+  await expect(notification).toBeVisible();
+  await page.getByRole("button", { name: "Close notification" }).click();
+  await expect(notification).toBeHidden();
+});
+
+test("the layout demo keeps its brand when switching to a sidebar", async ({
   page,
 }) => {
-  await page.goto("/documentation.sql?component=toast#component");
+  await page.goto("/examples/layouts.sql?layout=fluid");
+  const header = page.locator("#sqlpage_header");
+  const brand = header.getByRole("link", { name: "SQLPage", exact: true });
+  await expect(brand).toBeVisible();
 
-  const automatic = page.locator("#toast-auto");
-  await expect(automatic).toBeVisible();
-  await expect(automatic).toHaveAttribute("data-bs-delay", "5000");
-  await expect(automatic).toHaveAttribute("data-bs-autohide", "true");
-  await expect(
-    automatic.getByRole("button", { name: "Close notification" }),
-  ).toBeVisible();
-  await expect(page.locator(".toast.show")).toHaveCount(1);
-  const automaticHandle = await automatic.elementHandle();
-  await automatic.getByRole("button", { name: "Close notification" }).click();
-  await expect(automatic).toBeHidden();
-  await expect(page.locator("main")).toBeFocused();
-
-  const stackOne = page.locator("#toast-stack-one");
-  const stackTwo = page.locator("#toast-stack-two");
-  await expect(stackOne).toBeHidden();
-  await page.evaluate(() => {
-    document.addEventListener("shown.bs.toast", (event) => {
-      const toast = event.target as HTMLElement;
-      toast.dataset.shownCount = String(
-        Number(toast.dataset.shownCount ?? 0) + 1,
-      );
-    });
-  });
-  await page.getByRole("button", { name: "Show queued notifications" }).click();
-  await expect(stackOne).toBeVisible();
-  await expect(stackTwo).toBeVisible();
-  await expect(stackOne).toHaveAttribute("data-shown-count", "1");
-  await expect(stackTwo).toHaveAttribute("data-shown-count", "1");
-  await expect(page.locator("#toast-short")).toHaveAttribute(
-    "data-shown-count",
-    "1",
+  await page.getByRole("link", { name: /Sidebar Display menu/ }).click();
+  await expect(page).toHaveTitle("Shell layouts | SQLPage");
+  await expect(brand).toBeVisible();
+  await expect(brand.locator("img")).toHaveCSS("filter", "none");
+  await expect(brand).toHaveAttribute("href", "/");
+  expect(await brand.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
   );
-  await page.evaluate(() =>
-    document.dispatchEvent(new CustomEvent("fragment-loaded")),
-  );
-  await page.waitForTimeout(250);
-  await expect(page.locator("#toast-short")).toHaveAttribute(
-    "data-shown-count",
-    "1",
-  );
-  expect(decodeURIComponent(new URL(page.url()).hash)).toBe(
-    "#queued notifications",
-  );
-  const stackContainer = stackOne.locator("xpath=..");
-  await expect(stackContainer).toHaveAttribute(
-    "data-sqlpage-toast-position",
-    "top-end",
-  );
-  await expect(stackContainer).toHaveClass(/\bmh-100\b/);
-  await expect(stackContainer).toHaveClass(/\boverflow-auto\b/);
-  expect(
-    await stackContainer.evaluate(
-      (container) => container.parentElement === document.body,
-    ),
-  ).toBe(true);
-  expect(
-    await stackTwo
-      .locator("xpath=..")
-      .getAttribute("data-sqlpage-toast-position"),
-  ).toBe("top-end");
-  const firstBox = await stackOne.boundingBox();
-  const secondBox = await stackTwo.boundingBox();
-  expect(firstBox).not.toBeNull();
-  expect(secondBox).not.toBeNull();
-  expect(secondBox?.y).toBeGreaterThanOrEqual(
-    (firstBox?.y ?? 0) + (firstBox?.height ?? 0),
-  );
-
-  const temporary = page.locator("#toast-short");
-  await expect(temporary).toHaveAttribute("data-bs-delay", "2000");
-  await expect(temporary).toBeVisible();
-  await expect(temporary).toBeHidden({ timeout: 5000 });
-  await expect(stackOne).toBeVisible();
-  await expect(automatic).toBeHidden({ timeout: 7000 });
-  expect(
-    await automaticHandle?.evaluate((element) => {
-      const testWindow = window as Window & {
-        tabler: {
-          bootstrap: {
-            Toast: { getInstance(element: Element): unknown };
-          };
-        };
-      };
-      return testWindow.tabler.bootstrap.Toast.getInstance(element) === null;
-    }),
-  ).toBe(true);
-
-  const dismissible = page.locator("#toast-dismissible");
-  await expect(dismissible).toHaveAttribute("data-bs-delay", "0");
-  await expect(dismissible).toHaveAttribute("data-bs-autohide", "false");
-  await page.getByRole("button", { name: "Show dismissible error" }).click();
-  const closeButton = dismissible.getByRole("button", {
-    name: "Close notification",
-  });
-  await expect(closeButton).toBeVisible();
-  const closeStyle = await closeButton.evaluate((button) => {
-    const style = getComputedStyle(button);
-    const toastStyle = getComputedStyle(
-      button.closest(".toast") as HTMLElement,
-    );
-    return {
-      backgroundColor: style.backgroundColor,
-      color: style.color,
-      filter: style.filter,
-      maskImage: style.maskImage,
-      toastColor: toastStyle.color,
-    };
-  });
-  expect(closeStyle.filter).toBe("none");
-  expect(closeStyle.maskImage).not.toBe("none");
-  expect(closeStyle.color).toBe(closeStyle.toastColor);
-  expect(closeStyle.backgroundColor).toBe(closeStyle.toastColor);
-  await page.evaluate(() => {
-    window.history.replaceState({ toastTest: true }, "", window.location.href);
-  });
-  await dismissible.getByRole("button", { name: "Close notification" }).click();
-  await expect(dismissible).toBeHidden();
-  expect(await page.evaluate(() => window.history.state)).toEqual({
-    toastTest: true,
-  });
-  await page.getByRole("button", { name: "Show dismissible error" }).click();
-  await expect(dismissible).toBeVisible();
-  await dismissible.getByRole("button", { name: "Close notification" }).click();
-  await page
-    .getByRole("button", { name: "Show non-dismissible status" })
-    .click();
-  await expect(
-    page.locator("#toast-nondismissible").getByRole("button"),
-  ).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Show rich notifications" }).click();
-  await expect(page.locator("#toast-markdown strong")).toHaveText("2.0");
-  await expect(page.locator("#toast-markdown a")).toHaveAttribute(
-    "href",
-    "https://example.com/releases",
-  );
-  const linkStyle = await page
-    .locator("#toast-markdown a")
-    .evaluate((link) => ({
-      color: getComputedStyle(link).color,
-      parentColor: getComputedStyle(link.parentElement as HTMLElement).color,
-      textDecorationLine: getComputedStyle(link).textDecorationLine,
-    }));
-  expect(linkStyle.color).toBe(linkStyle.parentColor);
-  expect(linkStyle.textDecorationLine).toBe("underline");
-  await expect(page.locator("#toast-plain strong")).toHaveCount(0);
-  await expect(page.locator("#toast-plain")).toContainText(
-    "<strong>Plain text stays escaped</strong>",
-  );
-  const whiteToast = page.locator("#toast-plain");
-  const whiteToastStyle = await whiteToast.evaluate((toast) => {
-    const style = getComputedStyle(toast);
-    const closeStyle = getComputedStyle(
-      toast.querySelector(".btn-close") as HTMLElement,
-    );
-    const rgba = (color: string) => {
-      const canvas = document.createElement("canvas");
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("Canvas 2D context is unavailable");
-      context.fillStyle = color;
-      context.fillRect(0, 0, 1, 1);
-      return Array.from(context.getImageData(0, 0, 1, 1).data);
-    };
-    return {
-      backgroundColor: rgba(style.backgroundColor),
-      closeColor: rgba(closeStyle.backgroundColor),
-      color: rgba(style.color),
-    };
-  });
-  expect(whiteToastStyle.backgroundColor).toEqual([255, 255, 255, 255]);
-  expect(whiteToastStyle.color).toEqual([31, 41, 55, 255]);
-  expect(whiteToastStyle.closeColor).toEqual(whiteToastStyle.color);
-
-  const bottomContainer = page.locator(
-    '[data-sqlpage-toast-position="bottom-center"]',
-  );
-  await page.getByRole("button", { name: "Show bottom notification" }).click();
-  await expect(page.locator("#toast-bottom-center")).toBeVisible();
-  await expect(bottomContainer).toHaveClass(/\bbottom-0\b/);
-  await expect(bottomContainer).toHaveClass(/\bstart-50\b/);
-  await expect(bottomContainer).toHaveClass(/\btranslate-middle-x\b/);
 });
 
 test("form example", async ({ page }) => {
@@ -344,7 +688,7 @@ test("form example", async ({ page }) => {
 
 test("File upload", async ({ page }) => {
   await page.goto("/your-first-sql-website");
-  await page.getByRole("button", { name: "Examples", exact: true }).click();
+  await page.getByRole("link", { name: "Examples", exact: true }).click();
   await page.getByText("File uploads").click();
   const my_svg = '<svg><text y="20">Hello World</text></svg>';
   const buffer = Buffer.from(my_svg);
@@ -359,7 +703,36 @@ test("File upload", async ({ page }) => {
   ).resolves.toBe(`data:image/svg+xml;base64,${buffer.toString("base64")}`);
 });
 
-test("Authentication example", async ({ page }) => {
+test("login labels target the fields in their own example", async ({
+  page,
+}) => {
+  await page.goto("/component.sql?component=login");
+  const forms = page.locator(".docs-example-output form");
+  await expect(forms).toHaveCount(2);
+  await expect(forms.locator("[autofocus], :focus")).toHaveCount(0);
+  for (const form of await forms.all()) {
+    await expect(form.getByLabel("Username", { exact: true })).toHaveAttribute(
+      "name",
+      "username",
+    );
+    await expect(form.getByLabel(/^Password/)).toHaveAttribute(
+      "name",
+      "password",
+    );
+  }
+  await expect(forms.first().getByLabel("Remember me")).toHaveAttribute(
+    "name",
+    "remember",
+  );
+});
+
+test("Authentication example", async ({ page, request }) => {
+  const unauthorized = await request.get(
+    "/examples/authentication/basic_auth.sql",
+  );
+  expect(unauthorized.status()).toBe(401);
+  expect(await unauthorized.text()).toContain("Unauthorized");
+
   await page.goto("/examples/authentication/login.sql");
   await expect(page.locator("h1", { hasText: "Authentication" })).toBeVisible();
 
@@ -368,6 +741,7 @@ test("Authentication example", async ({ page }) => {
   const loginButton = page.getByRole("button", { name: "Log in" });
 
   await expect(usernameInput).toBeVisible();
+  await expect(usernameInput).toBeFocused();
   await expect(passwordInput).toBeVisible();
   await expect(loginButton).toBeVisible();
 
@@ -378,63 +752,9 @@ test("Authentication example", async ({ page }) => {
   await expect(page.getByText("You are logged in as admin")).toBeVisible();
 });
 
-test("table filtering", async ({ page }) => {
+test("table filtering (page)", async ({ page }) => {
   await page.goto("/documentation.sql?component=table");
-  const tableSection = page.locator(".card", {
-    has: page.getByRole("cell", { name: "Chart", exact: true }),
-  });
-
-  const searchInput = tableSection.getByPlaceholder("Search…");
-  await searchInput.fill("chart");
-  const chartCell = tableSection.getByRole("cell", { name: "Chart" });
-  await expect(chartCell).toBeVisible();
-  await expect(chartCell).toHaveClass(/\b_col_name\b/);
-  await expect(chartCell).toHaveCSS("vertical-align", "middle");
-  await expect(
-    tableSection.getByRole("cell", { name: "Table" }),
-  ).not.toBeVisible();
-});
-
-const sortableTable = async (page: Page) => {
-  await page.goto("/documentation.sql?component=table");
-  return page.locator(".table-responsive", {
-    has: page.getByRole("cell", { name: "31456" }),
-  });
-};
-
-const numbersInColumn = async (table: Locator, cells: string) => {
-  const texts = await table.locator(cells).allInnerTexts();
-  expect(texts.length).toBeGreaterThan(1);
-  return texts.map((text) => Number.parseInt(text.replace(/[^0-9]/g, ""), 10));
-};
-
-const ascending = (values: number[]) => [...values].sort((a, b) => a - b);
-
-test("table sorts a column when its header is clicked", async ({ page }) => {
-  const table = await sortableTable(page);
-  await table.getByRole("button", { name: "id" }).click();
-
-  const ids = await numbersInColumn(table, "td._col_id");
-  expect(ids).toEqual(ascending(ids));
-});
-
-test("table reverses the sort when the header is clicked again", async ({
-  page,
-}) => {
-  const table = await sortableTable(page);
-  await table.getByRole("button", { name: "id" }).click();
-  await table.getByRole("button", { name: "id" }).click();
-
-  const ids = await numbersInColumn(table, "td._col_id");
-  expect(ids).toEqual(ascending(ids).reverse());
-});
-
-test("table sorts a column of formatted numbers by value", async ({ page }) => {
-  const table = await sortableTable(page);
-  await table.getByRole("button", { name: "Amount in stock" }).click();
-
-  const amounts = await numbersInColumn(table, "td._col_Amount_in_stock");
-  expect(amounts).toEqual(ascending(amounts));
+  await checkTableFiltering(page);
 });
 
 async function checkNoConsoleErrors(page: Page, component: string) {
@@ -455,15 +775,15 @@ test("no console errors on table page", async ({ page }) => {
   await checkNoConsoleErrors(page, "table");
 });
 
-test("no console errors on chart page", async ({ page }) => {
-  await checkNoConsoleErrors(page, "chart");
-});
-
 test("no console errors on map page", async ({ page }) => {
   await checkNoConsoleErrors(page, "map");
 });
 
 test("no console errors on card page", async ({ page }) => {
+  // The card embeds a third-party player whose scripts log their own errors.
+  await page.route("https://www.youtube.com/embed/**", (route) =>
+    route.fulfill({ status: 204 }),
+  );
   await checkNoConsoleErrors(page, "card");
 });
 
@@ -499,89 +819,53 @@ test("form component documentation", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("form select combines initial options with remote search results", async ({
-  page,
-}) => {
-  await page.goto("/component.sql?component=form");
+for (const { example, fieldName, submittedValue } of [
+  { example: 7, fieldName: "component[]", submittedValue: '["form","map"]' },
+  { example: 15, fieldName: "component", submittedValue: "map" },
+]) {
+  test(`remote select submits ${fieldName} from form example ${example}`, async ({
+    page,
+  }) => {
+    await page.goto(`/component.sql?component=form#example-${example}`);
 
-  const select = page
-    .locator(
-      'select[data-options_source="examples/from_component_options_source.sql?category=component"]',
-    )
-    .first();
-  await expect(select).toBeAttached();
-  await page.waitForFunction(
-    () =>
-      !!document.querySelector<HTMLSelectElement>(
-        'select[data-options_source="examples/from_component_options_source.sql?category=component"]',
-      )?.tomselect,
-  );
+    const form = page.locator(`#example-${example}`).locator("form");
+    const select = form.locator(`select[name="${fieldName}"]`);
+    const input = form.locator('input[role="combobox"]');
+    const selected = (label: string) =>
+      form
+        .getByText(label, { exact: true })
+        .and(form.locator(":not(option)"))
+        .filter({ visible: true });
+    const focus = (label: string) =>
+      fieldName === "component[]" ? input.click() : selected(label).click();
 
-  const initialState = await select.evaluate((element: HTMLSelectElement) => {
-    const tomselect = element.tomselect;
-    return {
-      value: tomselect?.getValue(),
-      labels: Object.fromEntries(
-        Object.entries(tomselect?.options ?? {}).map(([value, option]) => [
-          value,
-          option?.label,
-        ]),
-      ),
-    };
+    await expect(select).toHaveValue("form");
+    await expect(selected("Form")).toBeVisible();
+    await focus("Form");
+    await Promise.all([
+      page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === "/examples/from_component_options_source.sql" &&
+          url.searchParams.get("category") === "component" &&
+          url.searchParams.get("search") === "form"
+        );
+      }),
+      input.fill("form"),
+    ]);
+    await input.blur();
+    await expect(selected("form")).toBeVisible();
+    await expect(select).toHaveValue("form");
+
+    await focus("form");
+    await input.fill("map");
+    await form.getByRole("option", { name: "map", exact: true }).click();
+    await form.getByRole("button", { name: "Submit" }).click();
+    await expect(
+      page.getByText(`:component = ${submittedValue}`, { exact: true }),
+    ).toBeVisible();
   });
-  expect(initialState).toEqual({
-    value: "form",
-    labels: { form: "Form" },
-  });
-
-  await select.evaluate((element: HTMLSelectElement) =>
-    element.tomselect?.focus(),
-  );
-  await page.keyboard.type("form");
-  await page.waitForResponse((response) =>
-    response
-      .url()
-      .includes(
-        "examples/from_component_options_source.sql?category=component&search=form",
-      ),
-  );
-  await expect
-    .poll(async () =>
-      select.evaluate((element: HTMLSelectElement) => ({
-        value: element.tomselect?.getValue(),
-        formLabel: element.tomselect?.options.form?.label,
-      })),
-    )
-    .toEqual({
-      value: "form",
-      formLabel: "form",
-    });
-
-  await select.evaluate((element: HTMLSelectElement) =>
-    element.tomselect?.setTextboxValue(""),
-  );
-  await page.keyboard.type("map");
-  await page.waitForResponse((response) =>
-    response
-      .url()
-      .includes(
-        "examples/from_component_options_source.sql?category=component&search=map",
-      ),
-  );
-  await expect
-    .poll(async () =>
-      select.evaluate((element: HTMLSelectElement) => ({
-        value: element.tomselect?.getValue(),
-        formLabel: element.tomselect?.options.form?.label,
-        mapLabel: element.tomselect?.options.map?.label,
-      })),
-    )
-    .toEqual({
-      value: "form",
-      formLabel: "form",
-      mapLabel: "map",
-    });
-});
+}
 
 test("form type=select searchable=true", async ({ page }) => {
   await page.goto("/examples/form");
@@ -637,103 +921,75 @@ test("form type=select searchable=true", async ({ page }) => {
   await expect(page.getByText(":region = SA", { exact: true })).toBeVisible();
 });
 
-test("modal", async ({ page }) => {
+test("modal (page)", async ({ page }) => {
   await page.goto("/documentation.sql?component=modal#component");
-  const openButton = page.getByRole("button", { name: "Open a simple modal" });
-  await openButton.click();
-
-  const modal = page.getByRole("dialog", { name: "A modal box" });
-  await expect(modal).toBeVisible();
-
-  await page.keyboard.press("Escape");
-  await expect(modal).not.toBeVisible();
-
-  await openButton.click();
-  await expect(modal).toBeVisible();
-  await modal.getByRole("button", { name: "Close" }).first().click();
-  await expect(modal).not.toBeVisible();
+  await checkModal(page);
 });
 
 test("table action buttons - edit_url and delete_url", async ({ page }) => {
   await page.goto("/documentation.sql?component=table");
   const tableSection = page.locator(".table-responsive", {
-    has: page.getByRole("cell", { name: "PharmaCo" }),
+    has: page.getByRole("cell", { name: "Website", exact: true }),
   });
 
   const editButton = tableSection.getByTitle("Edit").first();
   await expect(editButton).toBeVisible();
-  await expect(editButton).toHaveAttribute("href", /action=edit&update_id=\d+/);
+  await expect(editButton).toHaveAttribute("href", /action=edit&id=\d+/);
 
   const deleteButton = tableSection.getByTitle("Delete").first();
   await expect(deleteButton).toBeVisible();
-  await expect(deleteButton).toHaveAttribute(
-    "href",
-    /action=delete&delete_id=\d+/,
-  );
+  await expect(deleteButton).toHaveAttribute("href", /action=delete&id=\d+/);
 });
 
 test("table action buttons - custom_actions", async ({ page }) => {
   await page.goto("/documentation.sql?component=table");
   const tableSection = page.locator(".table-responsive", {
-    has: page.getByRole("cell", { name: "PharmaCo" }),
+    has: page.getByRole("cell", { name: "Website", exact: true }),
   });
 
-  const historyButton = tableSection
-    .getByTitle("View Standard History")
-    .first();
-  await expect(historyButton).toBeVisible();
-  await expect(historyButton).toHaveAttribute(
-    "href",
-    /action=history&standard_id=\d+/,
-  );
+  const detailsButton = tableSection.getByTitle("Details").first();
+  await expect(detailsButton).toBeVisible();
+  await expect(detailsButton).toHaveAttribute("href", /record\.sql\?id=\d+/);
 });
 
 test("table action buttons - _sqlpage_actions", async ({ page }) => {
   await page.goto("/documentation.sql?component=table");
   const tableSection = page.locator(".table-responsive", {
-    has: page.getByRole("cell", { name: "PharmaCo" }),
+    has: page.getByRole("cell", { name: "Website", exact: true }),
   });
 
-  const pdfButtons = tableSection.getByTitle("View Presentation");
+  const pdfButtons = tableSection.getByTitle("View presentation");
   await expect(pdfButtons.first()).toBeVisible();
   await expect(pdfButtons).toHaveCount(3);
 
   const firstPdfButton = pdfButtons.first();
   await expect(firstPdfButton).toHaveAttribute(
     "href",
-    "https://sql-page.com/pgconf/2024-sqlpage-badass.pdf",
+    "/pgconf/2024-sqlpage-badass.pdf",
   );
 
-  const setInUseButton = tableSection.getByTitle("Set In Use");
+  const setInUseButton = tableSection.getByTitle("Start using");
   await expect(setInUseButton).toBeVisible();
-  await expect(setInUseButton).toHaveAttribute(
-    "href",
-    /action=set_in_use&standard_id=32/,
-  );
+  await expect(setInUseButton).toHaveAttribute("href", /id=1&action=use/);
 
-  const retireButton = tableSection.getByTitle("Retire Standard");
+  const retireButton = tableSection.getByTitle("Retire");
   await expect(retireButton).toBeVisible();
-  await expect(retireButton).toHaveAttribute(
-    "href",
-    /action=retire&standard_id=33/,
-  );
+  await expect(retireButton).toHaveAttribute("href", /id=2&action=delete/);
 });
 
 test("table action buttons - disabled action", async ({ page }) => {
   await page.goto("/documentation.sql?component=table");
   const tableSection = page.locator(".table-responsive", {
-    has: page.getByRole("cell", { name: "PharmaCo" }),
+    has: page.getByRole("cell", { name: "Website", exact: true }),
   });
 
-  const viewPresentationButtons = tableSection.getByTitle("View Presentation");
+  const viewPresentationButtons = tableSection.getByTitle("View presentation");
   await expect(viewPresentationButtons).toHaveCount(3);
 
-  const actionColumnButtons = tableSection.locator(
-    "td._col_Action a[data-action='Action']",
-  );
-  await expect(actionColumnButtons).toHaveCount(3);
-
-  const emptyActionButton = actionColumnButtons.last();
-  await expect(emptyActionButton).toHaveAttribute("href", "null");
-  await expect(emptyActionButton).toHaveAttribute("title", "Action");
+  const archive = tableSection.getByRole("row").filter({
+    has: page.getByRole("cell", { name: "Archive", exact: true }),
+  });
+  const action = archive.getByRole("cell").last();
+  await expect(action).toBeEmpty();
+  await expect(action.getByRole("link")).toHaveCount(0);
 });
