@@ -145,7 +145,7 @@ This time we left out `hx-swap`, so the card stays in place and only its content
 ## Attribute value reference
 
 Pass a JSON object or text containing one. Names can contain ASCII letters, digits, hyphens, underscores, periods and colons.
-If the component already writes an attribute, the browser keeps that first value. Use the component's own parameter to change it.
+Passing `NULL as html_attributes` adds no attributes.
 
 | JSON value | Result |
 | --- | --- |
@@ -156,3 +156,11 @@ If the component already writes an attribute, the browser keeps that first value
 
 For a literal word such as `aria-expanded="false"`, use the string `"false"`.
 SQLite converts SQL booleans to numbers in `json_object`. Use `json_object('readonly', json('true'))` to produce a JSON boolean.
+
+### What happens if a name appears twice?
+
+Use each name only once. Which value wins depends on where the duplicate appears.
+
+- **Same spelling in JSON text.** SQLPage keeps the last value when it parses the text. For example, `'{"x":1,"x":2}'` gives `x="2"`.
+- **Different capitalization.** JSON treats `aria-label` and `ARIA-LABEL` as different names. The browser treats them as the same HTML attribute and keeps the first one it receives. With `'{"aria-label":"Memo","ARIA-LABEL":"Other"}'`, the field's accessible name is “Memo”. Some databases reorder keys when building JSON objects.
+- **An attribute the component already sets.** SQLPage writes the component's attributes first. If you set `'#edit' as link` on a button, adding `{"HREF":"#other"}` won't change where it goes. Change `link` instead.

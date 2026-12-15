@@ -657,27 +657,6 @@ mod tests {
     const CONTENT_KEY: &str = "contents_md";
 
     #[test]
-    fn custom_attributes_require_valid_names_and_scalar_values() {
-        use serde_json::json;
-        for invalid in [
-            json!({"x y":1}),
-            json!({"x\">":1}),
-            json!({"":1}),
-            json!({"x":[]}),
-            json!({"x":{}}),
-            json!([]),
-            json!("bad json"),
-        ] {
-            assert!(super::render_attrs(&invalid).is_err(), "{invalid}");
-        }
-        let attrs = json!({"hx-on:click":"a < b"});
-        assert_eq!(
-            super::render_attrs(&attrs).unwrap(),
-            r#" hx-on:click="a &lt; b""#
-        );
-    }
-
-    #[test]
     fn test_rfc2822_date() {
         assert_eq!(
             rfc2822_date_helper(&JsonValue::String("1970-01-02T03:04:05+02:00".into()))
@@ -858,10 +837,60 @@ mod tests {
         use handlebars::Handlebars;
         use serde_json::json;
 
-        fn render(template: &str) -> String {
+        fn registry() -> Handlebars<'static> {
             let mut registry = Handlebars::new();
             register_all_helpers(&mut registry, &test_config());
-            registry.render_template(template, &json!({})).unwrap()
+            registry
+        }
+
+        fn render(template: &str) -> String {
+            registry().render_template(template, &json!({})).unwrap()
+        }
+
+        const ATTR_TEMPLATE: &str = "<div{{{render_attrs attrs}}}></div>";
+
+        #[test]
+        fn custom_attributes_render_in_an_opening_tag() {
+            let registry = registry();
+            for (attrs, expected) in [
+                (json!(null), ""),
+                (json!({}), ""),
+                (json!({"x":null,"y":false}), ""),
+                (json!({"x":true}), r#" x="""#),
+                (json!({"x":0}), r#" x="0""#),
+                (json!({"x":""}), r#" x="""#),
+                (json!({"x":"§**ù£$<"}), r#" x="§**ù£$&lt;""#),
+                (
+                    json!({"x":"\" autofocus=\"yes"}),
+                    r#" x="&quot; autofocus&#x3D;&quot;yes""#,
+                ),
+                (json!({"hx-on:click":"go()"}), r#" hx-on:click="go()""#),
+                (json!(r#"{"x":1,"x":2}"#), r#" x="2""#),
+            ] {
+                let html = registry
+                    .render_template(ATTR_TEMPLATE, &json!({"attrs":attrs}))
+                    .unwrap();
+                assert_eq!(html, format!("<div{expected}></div>"), "{attrs}");
+            }
+        }
+
+        #[test]
+        fn custom_attributes_reject_invalid_names_and_values() {
+            let registry = registry();
+            for attrs in [
+                json!({"%&:=1":"§**ù£$<"}),
+                json!({"x y":1}),
+                json!({"x\">":1}),
+                json!({"":1}),
+                json!({"x":[]}),
+                json!({"x":{}}),
+                json!([]),
+                json!(42),
+                json!("bad json"),
+            ] {
+                let result = registry.render_template(ATTR_TEMPLATE, &json!({"attrs":attrs}));
+                assert!(result.is_err(), "{attrs} rendered as {result:?}");
+            }
         }
 
         #[test]

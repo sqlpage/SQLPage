@@ -1,12 +1,12 @@
-select 'form' as component, 'filters' as id,
+select 'form' as component, 'filters' as id, 'get' as method, '' as validate,
     '{"hx-get":"/search","id":"other"}' as html_attributes;
 select 'query' as name, '{"data-hint":"A & B \" autofocus=\"yes","data-count":0,"hidden":false,"readonly":true,"title":null}' as html_attributes;
 select 'category' as name, 'select' as type, '[]' as options,
     '{"hx-trigger":"change"}' as html_attributes;
-select 'notes' as name, 'textarea' as type, '{"aria-label":"Memo"}' as html_attributes;
+select 'notes' as name, 'textarea' as type, '{"aria-label":"Memo","ARIA-LABEL":"Other"}' as html_attributes;
 
 select 'button' as component, '{"aria-label":"Actions"}' as html_attributes;
-select 'Edit' as title, '#edit' as link, '{"hx-get":"/edit","href":"/other"}' as html_attributes;
+select 'Edit' as title, '#edit' as link, '{"hx-get":"/edit","HREF":"#other"}' as html_attributes;
 select 'Save' as title, 'filters' as form, '{"data-action":"save"}' as html_attributes;
 
 select 'datagrid' as component, '{"data-grid":"links"}' as html_attributes;
