@@ -9,6 +9,7 @@ Present rows as a vertical list with optional links and icons.
  - **empty_description_md** (TEXT): Description to display if the list is empty, in Markdown format.
  - **empty_link** (URL): URL to which the user should be taken if they click on the empty list.
  - **empty_title** (TEXT): Title text to display if the list is empty.
+ - **html_attributes** (JSON): the outer card
  - **id** (TEXT)
  - **title** (TEXT): Text header at the top of the list.
  - **wrap** (BOOLEAN): Wrap list items onto multiple lines if they are too long
@@ -23,13 +24,14 @@ Present rows as a vertical list with optional links and icons.
  - **description** (TEXT): A description of the list item, displayed as greyed-out text.
  - **description_md** (TEXT): A description of the list item, displayed as greyed-out text, in Markdown format, allowing you to use rich text formatting, including `**bold**` and `*italic*` text.
  - **edit_link** (URL): A URL to which the user should be taken when they click on the "edit" icon. Does not show the icon when omitted.
+ - **html_attributes** (JSON): the item’s `<a>` or its content `<div>` when unlinked
  - **icon** (ICON): Name of an icon to display on the left side of the item.
  - **id** (TEXT)
  - **image_url** (URL): The URL of a small image to display on the left side of the item.
  - **link** (URL): An URL to which the user should be taken when they click on the list item.
  - **view_link** (URL): A URL to which the user should be taken when they click on the "view" icon. Does not show the icon when omitted.
 --}}
-<div class="card my-2 {{class}}" {{#if id}}id="{{id}}"{{/if}}>
+<div class="card my-2 {{class}}" {{#if id}}id="{{id}}"{{/if}}{{{render_attrs html_attributes}}}>
     {{#if title}}
         <div class="card-header {{#if compact}}py-2{{/if}}">
             <h2 class="card-title">{{title}}</h2>
@@ -42,7 +44,7 @@ Present rows as a vertical list with optional links and icons.
             <div class="row align-items-center m-0">
                 {{#if link}}<a href="{{link}}"
                 {{~else}}<div {{/if}}
-                    class="col row align-items-center text-decoration-none text-body m-0 {{#if ../compact}}p-1{{else}}p-3{{/if}}">
+                    class="col row align-items-center text-decoration-none text-body m-0 {{#if ../compact}}p-1{{else}}p-3{{/if}}"{{{render_attrs html_attributes}}}>
                     {{#if color}}
                         <div class="col-auto"><span class="badge bg-{{color}}"></span></div>
                     {{/if}}

@@ -8,6 +8,7 @@ Each item has a name and a value.
  - **class** (TEXT)
  - **description** (TEXT): A short paragraph displayed below the title.
  - **description_md** (TEXT): A short paragraph displayed below the title - formatted using markdown.
+ - **html_attributes** (JSON): the outer card
  - **icon** (ICON): Name of an icon to display on the left side of the title.
  - **id** (TEXT)
  - **image_url** (URL): URL of an image to display on the left side of the title.
@@ -20,13 +21,14 @@ Each item has a name and a value.
  - **color** (COLOR): If set to a color name, the value will be displayed in a pill of that color.
  - **description** (TEXT): Value to display below the name.
  - **footer** (TEXT): Muted text to display below the value.
+ - **html_attributes** (JSON): the datagrid item
  - **icon** (ICON): An icon name (from tabler-icons.io) to display on the left side of the value.
  - **id** (TEXT)
  - **image_url** (URL): URL of a small image (such as an avatar) to display on the left side of the value.
  - **link** (URL): A target URL to which the user should be taken when they click on the value.
  - **tooltip** (TEXT): A tooltip to display when the user passes their mouse over the value.
 --}}
-<div class="card my-2 {{class}}" {{#if id}}id="{{id}}"{{/if}}>
+<div class="card my-2 {{class}}" {{#if id}}id="{{id}}"{{/if}}{{{render_attrs html_attributes}}}>
     {{#if title}}
         <div class="card-header">
             {{#if image_url}}
@@ -49,7 +51,7 @@ Each item has a name and a value.
     <div class="card-body">
         <div class="datagrid">
             {{#each_row}}
-                <div class="datagrid-item" {{#if id}}id="{{id}}"{{/if}}>
+                <div class="datagrid-item" {{#if id}}id="{{id}}"{{/if}}{{{render_attrs html_attributes}}}>
                     <div class="datagrid-title">{{title}}</div>
                     <div class="datagrid-content {{#if active}}fw-bold{{/if}}">
                         {{~#if link}}

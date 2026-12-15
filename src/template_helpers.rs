@@ -25,6 +25,7 @@ pub fn register_all_helpers(h: &mut Handlebars<'_>, config: &AppConfig) {
     register_helper(h, "any", HelperCheckTruthy(true));
 
     register_helper(h, "stringify", stringify_helper as H);
+    register_helper(h, "render_attrs", render_attrs as EH);
     register_helper(h, "parse_json", parse_json_helper as EH);
     register_helper(h, "default", default_helper as HH);
     register_helper(h, "entries", entries_helper as H);
@@ -90,6 +91,41 @@ fn parse_json_helper(v: &JsonValue) -> Result<JsonValue, anyhow::Error> {
         serde_json::value::Value::String(s) => serde_json::from_str(s)?,
         other => other.clone(),
     })
+}
+
+// Insert only at the end of an opening tag. HTML keeps the first occurrence
+// of an attribute, so attributes already emitted by the component take priority.
+fn render_attrs(value: &JsonValue) -> anyhow::Result<JsonValue> {
+    if value.is_null() {
+        return Ok(JsonValue::Null);
+    }
+    let parsed = parse_json_helper(value)?;
+    let attrs = parsed
+        .as_object()
+        .context("html_attributes must be a JSON object")?;
+    let mut html = String::new();
+    for (name, value) in attrs {
+        anyhow::ensure!(
+            !name.is_empty()
+                && name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"-_.:".contains(&c)),
+            "Invalid HTML attribute name: {name:?}"
+        );
+        let text = match value {
+            JsonValue::Null | JsonValue::Bool(false) => continue,
+            JsonValue::Bool(true) => Cow::Borrowed(""),
+            JsonValue::String(s) => Cow::Borrowed(s.as_str()),
+            JsonValue::Number(n) => Cow::Owned(n.to_string()),
+            _ => anyhow::bail!("Expected a scalar value for HTML attribute {name}"),
+        };
+        html.push(' ');
+        html.push_str(name);
+        html.push_str("=\"");
+        html.push_str(&handlebars::html_escape(&text));
+        html.push('"');
+    }
+    Ok(html.into())
 }
 
 fn default_helper(v: &JsonValue, default: &JsonValue) -> JsonValue {
@@ -619,6 +655,27 @@ mod tests {
     use serde_json::Value;
 
     const CONTENT_KEY: &str = "contents_md";
+
+    #[test]
+    fn custom_attributes_require_valid_names_and_scalar_values() {
+        use serde_json::json;
+        for invalid in [
+            json!({"x y":1}),
+            json!({"x\">":1}),
+            json!({"":1}),
+            json!({"x":[]}),
+            json!({"x":{}}),
+            json!([]),
+            json!("bad json"),
+        ] {
+            assert!(super::render_attrs(&invalid).is_err(), "{invalid}");
+        }
+        let attrs = json!({"hx-on:click":"a < b"});
+        assert_eq!(
+            super::render_attrs(&attrs).unwrap(),
+            r#" hx-on:click="a &lt; b""#
+        );
+    }
 
     #[test]
     fn test_rfc2822_date() {

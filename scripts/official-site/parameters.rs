@@ -133,20 +133,25 @@ fn field(markdown: &str, item: &Node, scope: Scope) -> Result<Field> {
         .map_or((kind, false), |kind| (kind, true));
     let description = match (name.as_str(), description.trim_end()) {
         ("id", "") => {
-            "id attribute added to the container in HTML. It can be used to target this item through css or for scrolling to this item through links (use \"#id\" in link url)."
+            "id attribute added to the container in HTML. It can be used to target this item through css or for scrolling to this item through links (use \"#id\" in link url).".into()
         }
         ("class", "") => {
-            "class attribute added to the container in HTML. It can be used to apply custom styling to this item through css. Added in v0.18.0."
+            "class attribute added to the container in HTML. It can be used to apply custom styling to this item through css. Added in v0.18.0.".into()
         }
         (_, "") => bail!("Missing description for `{name}`"),
-        (_, description) => description,
+        ("html_attributes" | "_sqlpage_html_attributes", target) => {
+            format!(
+                "Custom HTML attributes on {target}. Use trusted values only. [Custom attributes and HTMX](/html_attributes.sql)."
+            )
+        }
+        (_, description) => description.into(),
     };
     Ok(Field {
         scope,
         name,
         kind: kind.into(),
         optional: !required,
-        description: description.into(),
+        description,
     })
 }
 
