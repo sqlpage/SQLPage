@@ -1,11 +1,10 @@
-INSERT INTO blog_posts (title, description, icon, created_at, content)
-VALUES
-    (
-        'Tracing SQLPage with OpenTelemetry and Grafana',
-        'How to inspect requests, SQL queries, and database wait time with distributed tracing',
-        'route-2',
-        '2026-03-09',
-        '
+---
+title: Tracing SQLPage with OpenTelemetry and Grafana
+date: '2026-03-09'
+icon: route-2
+summary: How to inspect requests, SQL queries, and database wait time with distributed tracing
+---
+
 # Tracing SQLPage with OpenTelemetry and Grafana
 
 When a page is slow, a log line telling you that the request took 1.8 seconds is only the start of the investigation. What you usually want to know next is where that time went:
@@ -41,9 +40,9 @@ Tracing is especially helpful in SQLPage because one request often maps cleanly 
 
 ## Run the example stack
 
-The simplest way to explore tracing is to run 
+The simplest way to explore tracing is to run
 [the example shipped with SQLPage](https://github.com/sqlpage/SQLPage/tree/main/examples/telemetry).
-After downloading or cloning the example, run this from the example''s folder:
+After downloading or cloning the example, run this from the example's folder:
 
 ```bash
 docker compose up --build
@@ -123,7 +122,7 @@ SELECT application_name, query, state
 FROM pg_stat_activity;
 ```
 
-If you also include `%a` in PostgreSQL''s `log_line_prefix`, your database logs can contain the same trace context.
+If you also include `%a` in PostgreSQL's `log_line_prefix`, your database logs can contain the same trace context.
 
 ## A practical debugging example
 
@@ -171,5 +170,3 @@ SQLPage already makes the application logic easy to inspect because it lives in 
 By enabling OpenTelemetry and connecting SQLPage to Grafana, you can see not just that a request was slow, but why it was slow, where the time was spent, and which query or resource caused the delay.
 
 For a complete working setup, start with the [OpenTelemetry + Grafana example](https://github.com/sqlpage/SQLPage/tree/main/examples/telemetry) and adapt it to your own deployment.
-'
-    );

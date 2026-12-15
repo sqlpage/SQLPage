@@ -3,6 +3,22 @@
   --tblr-navbar-color: rgba(var(--tblr-body-color-rgb), 0.8);
 }
 
+/* The alert action sits on a button surface even in a filled alert. */
+.alert-important .alert-link {
+  --tblr-alert-link-color: var(--tblr-body-color);
+}
+
+/* Limit Tabler's masked stripe to the rounded edge so it doesn't cover
+   the card text in contrast checks (dequelabs/axe-core#5573). */
+.card-status-start {
+  width: calc(
+    2 *
+    var(--tblr-card-border-radius) +
+    var(--tblr-card-status-size)
+  );
+  inset-inline-end: auto;
+}
+
 .alert-description {
   color: var(--tblr-body-color);
 }
@@ -63,8 +79,10 @@ code {
   text-decoration: underline;
 }
 
-.apexcharts-theme-dark .apexcharts-menu-item:focus-visible {
-  background-color: var(--apx-menu-hover);
+.apexcharts-canvas
+  .apexcharts-tooltip:has(a):is(.apexcharts-active, :hover, :focus-within) {
+  pointer-events: auto;
+  opacity: 1;
 }
 
 .apexcharts-canvas:has(.apexcharts-tooltip.apexcharts-active a)
@@ -77,6 +95,8 @@ code {
   position: sticky;
   top: 0;
   z-index: 2;
+  /* Temporary workaround for Tabler's translucent header cells (tabler/tabler#3279). */
+  background-color: var(--tblr-bg-surface);
 }
 
 .table-freeze-footers > table > tfoot {

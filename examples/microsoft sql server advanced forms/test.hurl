@@ -3,7 +3,7 @@ HTTP 200
 [Asserts]
 xpath "//form//input[@name='Name']" exists
 xpath "//form//input[@name='GroupDescription']" exists
-xpath "//code[@class='sqlpage-error-description']" not exists
+xpath "//article[@data-sqlpage-error]" not exists
 
 # The form maps a blank description to SQL NULL before binding the insert.
 POST http://127.0.0.1:8080/
@@ -14,7 +14,7 @@ HTTP 200
 [Captures]
 unicode_group_id: xpath "string(//select[@name='Memberships[]'][@multiple]/option[normalize-space(.)=\"L'équipe 東京\"]/@value)"
 [Asserts]
-xpath "//code[@class='sqlpage-error-description']" not exists
+xpath "//article[@data-sqlpage-error]" not exists
 variable "unicode_group_id" matches "^[0-9]+$"
 xpath "string(//div[contains(@class, 'alert-success')][.//h4='Group created']//div[@class='alert-description'])" == "L'équipe 東京"
 xpath "//div[contains(@class, 'alert-success')][.//h4='Group created']//a[@href='#group-{{unicode_group_id}}']" exists
@@ -35,7 +35,7 @@ Name: Rejected group
 GroupDescription: This description is more than eighty characters long and exceeds the database column size.
 HTTP 200
 [Asserts]
-xpath "string(//code[@class='sqlpage-error-description'])" contains "would be truncated"
+xpath "string(//article[@data-sqlpage-error]/h2)" contains "would be truncated"
 xpath "//div[contains(@class, 'alert-success')][.//h4='Group created']" not exists
 
 POST http://127.0.0.1:8080/
@@ -46,7 +46,7 @@ HTTP 200
 [Captures]
 recovered_group_id: xpath "string(//select[@name='Memberships[]'][@multiple]/option[normalize-space(.)='Recovered group']/@value)"
 [Asserts]
-xpath "//code[@class='sqlpage-error-description']" not exists
+xpath "//article[@data-sqlpage-error]" not exists
 xpath "//select[@name='Memberships[]'][@multiple]/option[@value='{{unicode_group_id}}']" exists
 variable "recovered_group_id" matches "^[0-9]+$"
 
@@ -65,7 +65,7 @@ Content-Type: application/x-www-form-urlencoded
 `UserName=Report+Reader&Memberships%5B%5D={{unicode_group_id}}&Memberships%5B%5D=-1`
 HTTP 200
 [Asserts]
-xpath "string(//code[@class='sqlpage-error-description'])" contains "FK_group_members_groups"
+xpath "string(//article[@data-sqlpage-error]/h2)" contains "FK_group_members_groups"
 
 GET http://127.0.0.1:8080/
 Accept: application/json
@@ -80,14 +80,14 @@ Content-Type: application/x-www-form-urlencoded
 `UserName=Report+Reader&Memberships%5B%5D={{unicode_group_id}}&Memberships%5B%5D={{recovered_group_id}}`
 HTTP 200
 [Asserts]
-xpath "//code[@class='sqlpage-error-description']" not exists
+xpath "//article[@data-sqlpage-error]" not exists
 
 POST http://127.0.0.1:8080/
 [FormParams]
 UserName: Élodie
 HTTP 200
 [Asserts]
-xpath "//code[@class='sqlpage-error-description']" not exists
+xpath "//article[@data-sqlpage-error]" not exists
 xpath "//p[normalize-space()='No groups assigned']" exists
 
 GET http://127.0.0.1:8080/

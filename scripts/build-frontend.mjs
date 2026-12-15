@@ -5,7 +5,7 @@ import { rolldown } from "rolldown";
 
 const DIST = "frontend/dist";
 
-const SCRIPTS = ["sqlpage", "apexcharts", "tomselect"];
+const SCRIPTS = ["sqlpage", "apexcharts", "tomselect", "error-report"];
 
 const STYLESHEET = [
   "node_modules/@tabler/core/dist/css/tabler.min.css",
@@ -39,7 +39,17 @@ async function script(entry) {
   });
   const { output } = await build.generate({ format: "iife", minify: true });
   await build.close();
-  await serve(`${entry}.js`, output[0].code);
+  let code = output[0].code;
+  if (entry === "apexcharts") {
+    // Keep 4.7.0 pinned. The 5.0.0 package still says MIT in package.json
+    // but its LICENSE restricts commercial use. Ship the MIT notice with the JS.
+    const license = await readFile("node_modules/apexcharts/LICENSE", "utf8");
+    if (!license.startsWith("The MIT License")) {
+      throw new Error("SQLPage requires MIT-licensed ApexCharts");
+    }
+    code = `/*! ${license} */\n${code}`;
+  }
+  await serve(`${entry}.js`, code);
 }
 
 const SOURCE_MAP_COMMENT = /\/\*# sourceMappingURL=\S+ \*\//g;

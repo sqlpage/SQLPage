@@ -70,7 +70,8 @@ instructions or capability arguments. Examples include:
 - file paths passed to `run_sql`, `read_file_as_text`, or
   `read_file_as_data_url`;
 - URLs and request options passed to `fetch` or `fetch_with_meta`;
-- raw HTML and unsafe Markdown;
+- raw HTML, unsafe Markdown, and custom HTML attribute names and values
+  (`html_attributes` and `_sqlpage_html_attributes`);
 - command names and arguments passed to `exec` when `allow_exec` is enabled.
 
 Placing a database value in an instruction position is an application decision.
@@ -92,8 +93,7 @@ Please report cases where SQLPage itself crosses that boundary. Examples:
 - SQLPage parameter handling turns `$name`, `:name`, or `?name` into executable
   SQL instead of a bound database value.
 - A value in a data position causes SQL execution, command execution, host file
-  access, response-header injection, unsafe HTML execution, or another
-  instruction-position effect.
+  access, response-header injection, or another instruction-position effect.
 - A database value in any position reliably crashes or panics SQLPage instead
   of producing a response or application-level error.
 - HTTP routing, path decoding, static file serving, caching, `run_sql`, or file
@@ -105,7 +105,10 @@ Please report cases where SQLPage itself crosses that boundary. Examples:
 - Built-in OIDC handling accepts forged, expired, wrong-issuer,
   wrong-audience, wrong-nonce, or wrong-signature tokens, or applies configured
   public/protected path rules incorrectly.
-- Default-safe rendering or safe Markdown executes browser script.
+- **Low severity** applies when an attacker can inject HTML where SQLPage
+  does not explicitly allow it, even if the browser blocks scripts.
+- **High severity** applies when an attacker can run arbitrary JavaScript in
+  another user's browser under SQLPage's default Content Security Policy.
 - SQLPage-generated production error responses expose source code, stack
   traces, SQL text, parameters, environment values, or configuration values.
 - Upload handling allows path traversal, overwrite of unintended files, or file
@@ -123,7 +126,10 @@ SQLPage vulnerabilities:
   executes SQL from untrusted data.
 - Trusted SQL selects a value into an instruction position such as `component`,
   `dynamic.properties`, a redirect target, header value, file path, `run_sql`
-  target, `fetch` URL, raw HTML, unsafe Markdown, or `exec` argument.
+  target, `fetch` URL, raw HTML, unsafe Markdown, custom HTML attribute, or
+  `exec` argument. Application authors are responsible for the behavior of
+  custom attributes. SQLPage remains responsible for validating attribute
+  names and escaping values within their quotes.
 - Trusted SQL intentionally reads a host file, including an absolute path, and
   returns it to a client.
 - An operator intentionally changes configuration to expose files, trust a

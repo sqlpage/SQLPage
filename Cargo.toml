@@ -66,7 +66,7 @@ tokio = { version = "1.24.1", features = ["macros", "rt", "process", "sync"] }
 tokio-stream = "0.1.9"
 anyhow = "1"
 serde = "1"
-serde_json = { version = "1.0.82", features = [
+serde_json = { version = "1.0.157", features = [
     "preserve_order",
     "raw_value",
     "arbitrary_precision",
@@ -117,7 +117,7 @@ openidconnect = { version = "4.0.0", default-features = false, features = ["acce
 encoding_rs = "0.8.35"
 odbc-sys = { version = "0", optional = true }
 regex = "1"
-lettre = { version = "0.11", default-features = false, features = [
+lettre = { version = "0.11.26", default-features = false, features = [
     "aws-lc-rs",
     "builder",
     "rustls-native-certs",

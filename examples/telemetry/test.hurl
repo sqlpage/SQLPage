@@ -4,7 +4,7 @@ HTTP 200
 [Asserts]
 body contains "Todo List"
 body contains "Add a todo"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/add_todo.sql
 traceparent: 00-00000000000000000000000000000002-0000000000000002-01
@@ -19,7 +19,7 @@ traceparent: 00-00000000000000000000000000000003-0000000000000003-01
 HTTP 200
 [Asserts]
 body contains "Hurl telemetry todo"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:3200/api/search?q=%7Bresource.service.name%3D%22sqlpage%22%7D&limit=20
 [Options]

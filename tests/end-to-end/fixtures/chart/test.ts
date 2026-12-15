@@ -119,6 +119,19 @@ const fills = (chart: Awaited<ReturnType<typeof renderChart>>) =>
     return `#${hex.join("")}`;
   });
 
+test("legend and tooltip show markup in chart data as text", async ({
+  page,
+}) => {
+  await renderChart(page, "text-labels");
+  await expect(
+    page.getByText("<b>Plan</b> & cost", { exact: true }),
+  ).toBeVisible();
+  await page.locator("#test-chart .apexcharts-bar-area").first().hover();
+  const tooltip = page.locator("#test-chart .apexcharts-tooltip");
+  await expect(tooltip).toContainText("<i>June</i>");
+  await expect(tooltip).toContainText("<b>Plan</b> & cost");
+});
+
 test("linked range bar uses the native tooltip with a linked x title", async ({
   page,
 }) => {
@@ -235,7 +248,9 @@ test("keeps an explicit x interval count", async ({ page }) => {
   const chart = await renderChart(page, "numeric-axis-xticks");
 
   expect(chart.failures).toEqual([]);
-  expect(chart.axisLabels.map(({ text }) => text)).toEqual(["1", "7", "12"]);
+  expect(chart.axisLabels.map(({ text }) => Number(text))).toEqual([
+    1, 6.5, 12,
+  ]);
 });
 
 test("keeps text x values as categories", async ({ page }) => {
@@ -251,14 +266,27 @@ test("keeps text x values as categories", async ({ page }) => {
 test("keeps time series on a datetime axis", async ({ page }) => {
   const chart = await renderChart(page, "unstacked-time-series");
 
-  expect(chart.axisLabels.map(({ text }) => text)).toEqual(
-    expect.arrayContaining(["00:01:00", "00:02:00"]),
-  );
+  // Tick spacing depends on the rendered width of the labels.
+  const labels = chart.axisLabels.map(({ text }) => text).filter(Boolean);
+  expect(labels).toEqual([...labels].sort());
+  for (const minute of ["00", "01", "02"]) {
+    expect(labels).toContainEqual(
+      expect.stringMatching(`^00:${minute}:[0-5][0-9]$`),
+    );
+  }
   expect(chart.drawnPerSeries.map(({ lefts }) => lefts.length)).toEqual([4, 3]);
 });
 
 test.describe("time charts in Europe/Amsterdam", () => {
   test.use({ timezoneId: "Europe/Amsterdam" });
+
+  test("skips the missing hour in spring", async ({ page }) => {
+    const chart = await renderChart(page, "dst-spring-forward");
+    const labels = chart.axisLabels.map(({ text }) => text);
+    expect(labels).toContain("01:00");
+    expect(labels).not.toContain("02:00");
+    expect(labels).toContain("03:00");
+  });
 
   test("labels both occurrences of the repeated hour", async ({ page }) => {
     const chart = await renderChart(page, "dst-fall-back");
@@ -413,6 +441,24 @@ test("keeps the bubble size of the points it lined up", async ({ page }) => {
   expect(larger.x + larger.width / 2).toBeCloseTo(second.x + second.width / 2);
   expect(larger.width).toBeGreaterThan(second.width);
 });
+
+for (const format of ["PNG", "CSV"]) {
+  test(`download ${format} from the chart menu with a keyboard`, async ({
+    page,
+  }) => {
+    await renderChart(page, "treemap");
+    await page.getByRole("button", { name: "Menu" }).press("Enter");
+    const started = page.waitForEvent("download");
+    await page
+      .getByRole("menuitem", { name: `Download ${format}` })
+      .press("Enter");
+    const download = await started;
+    expect(download.suggestedFilename()).toMatch(
+      new RegExp(`\\.${format}$`, "i"),
+    );
+    expect(await download.failure()).toBeNull();
+  });
+}
 
 test("keeps treemap labels legible on a phone and in an SVG download", async ({
   page,

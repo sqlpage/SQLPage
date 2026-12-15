@@ -4,7 +4,7 @@ HTTP 200
 [Asserts]
 header "Content-Type" contains "text/html"
 body contains "Demo/Template CRUD with Authentication"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 # The currencies CRUD page is protected.
 GET http://localhost:8080/currencies_list.sql
@@ -18,7 +18,7 @@ HTTP 200
 body contains "Login"
 body contains "Username"
 body contains "Password"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/create_session.sql?path=/currencies_list.sql
 [FormParams]
@@ -52,7 +52,7 @@ body contains "Currencies"
 body contains "New Record"
 body contains "RUR"
 body contains "USD"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/currencies_item_form.sql?id=1
 HTTP 200
@@ -60,7 +60,7 @@ HTTP 200
 body contains "Currency"
 body contains "Exchange Rate to RUR"
 body contains "RUR"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/currencies_item_form.sql?action=INSERT
 HTTP 200
@@ -68,7 +68,7 @@ HTTP 200
 body contains "Currency"
 body contains "Exchange Rate to RUR"
 body contains "BROWSE"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/currencies_item_dml.sql?path=currencies_list.sql&action=UPDATE
 [FormParams]
@@ -88,7 +88,7 @@ HTTP 200
 body contains "HURLTEST"
 body contains "7.89"
 body htmlUnescape contains "currencies_item_form.sql?&path=/currencies_list.sql&id={{currency_id}}"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/currencies_item_dml.sql?path=currencies_list.sql&action=UPDATE
 [FormParams]
@@ -106,7 +106,7 @@ HTTP 200
 [Asserts]
 body contains "HURLEDITED"
 body contains "8.91"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 POST http://localhost:8080/currencies_item_dml.sql?path=currencies_list.sql&action=DELETE
 [FormParams]
@@ -122,7 +122,7 @@ GET http://localhost:8080/currencies_list.sql
 HTTP 200
 [Asserts]
 body not contains "HURLEDITED"
-body not contains "An error occurred"
+body not contains "data-sqlpage-error"
 
 GET http://localhost:8080/logout.sql?path=currencies_list.sql
 HTTP 302

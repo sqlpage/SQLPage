@@ -6,6 +6,7 @@ Return one row per button.
 ## Top-level parameters
 
  - **class** (TEXT)
+ - **html_attributes** (JSON): the button group
  - **justify** (TEXT): The horizontal alignment of the button list (e.g., start, end, center, between).
  - **shape** (TEXT): Shape of the buttons (e.g., pill, square)
  - **size** (TEXT): The size of the buttons (e.g., sm, lg).
@@ -16,6 +17,7 @@ Return one row per button.
  - **disabled** (BOOLEAN): Whether the button is disabled or not.
  - **download** (TEXT): If defined, the link will download the target instead of navigating to it. Set the value to the desired name of the downloaded file.
  - **form** (TEXT): Identifier (id) of the form to which the button should submit.
+ - **html_attributes** (JSON): the `<a>` or `<button>`
  - **icon** (ICON): Name of an icon to be displayed on the left side of the button.
  - **icon_after** (ICON): Name of an icon to display after the text in the button
  - **id** (TEXT): HTML Identifier to add to the button element.
@@ -31,7 +33,7 @@ Return one row per button.
  - **title** (TEXT): The text displayed on the button.
  - **tooltip** (TEXT): Text displayed when the user hovers over the button.
 --}}
-<div class="btn-list mb-2 {{#if justify}}justify-content-{{justify}}{{/if}} {{class}}">
+<div class="btn-list mb-2 {{#if justify}}justify-content-{{justify}}{{/if}} {{class}}"{{{render_attrs html_attributes}}}>
 {{#each_row}}
     {{#if form}}
     <button type="submit" form="{{form}}" {{#if link}}formaction="{{link}}"{{/if}} 
@@ -52,7 +54,7 @@ Return one row per button.
         {{~#if rel}} rel="{{rel}}"{{/if}}
         {{~#if tooltip}} data-bs-toggle="tooltip" data-bs-placement="top" title="{{tooltip}}"{{/if}}
         {{~#if modal}} data-bs-toggle="modal" data-bs-target="#{{modal}}"{{/if}}
-        role="button">
+        role="button"{{{render_attrs html_attributes}}}>
         {{~#if image~}}
             <span {{~#if title}} class="me-1"{{/if}}>
                 {{~#if (eq ../size 'sm')}}

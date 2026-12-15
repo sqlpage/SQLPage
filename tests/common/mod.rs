@@ -96,6 +96,15 @@ where
     String::from_utf8(test::read_body(resp).await.to_vec()).unwrap()
 }
 
+pub(crate) fn copied_error_report(body: &str) -> Option<String> {
+    let (_, href) = body.split_once("href=\"data:text/plain;charset=utf-8,")?;
+    let (encoded, _) = href.split_once('"')?;
+    percent_encoding::percent_decode_str(encoded)
+        .decode_utf8()
+        .ok()
+        .map(std::borrow::Cow::into_owned)
+}
+
 /// Whether the database engine is one of `kinds`.
 /// Tests that only run on some engines return early otherwise.
 pub(crate) fn supports_database(

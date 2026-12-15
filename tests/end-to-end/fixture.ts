@@ -8,7 +8,7 @@ export async function openFixture(page: Page, directory: string) {
   const response = await page.goto(url);
   expect(response?.ok(), `loading ${url}`).toBe(true);
   await expect(
-    page.getByRole("heading", { name: "An error occurred" }),
+    page.locator("[data-sqlpage-error]"),
     "SQL fixture rendered without errors",
   ).toHaveCount(0);
   await expect(

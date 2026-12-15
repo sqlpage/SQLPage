@@ -31,3 +31,11 @@ for (const [fixture, invalidCoordinates, hasMarker] of [
       );
   });
 }
+
+test("GeoJSON features can set marker titles but not map credits", async ({
+  page,
+}) => {
+  await page.goto("/map/geojson.sql");
+  await expect(page.getByTitle("Paris")).toBeVisible();
+  await expect(page.getByText("Feature credit")).toHaveCount(0);
+});

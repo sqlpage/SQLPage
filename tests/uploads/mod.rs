@@ -108,7 +108,7 @@ async fn test_blank_file_upload_field() -> actix_web::Result<()> {
 
 #[actix_web::test]
 async fn test_file_upload_too_large() -> actix_web::Result<()> {
-    let err_str = response_from(multipart_request(
+    let error = response_from(multipart_request(
         "/tests/uploads/upload_file_test.sql",
         "--1234567890\r\n\
         Content-Disposition: form-data; name=\"my_file\"; filename=\"testfile.txt\"\r\n\
@@ -121,8 +121,12 @@ async fn test_file_upload_too_large() -> actix_web::Result<()> {
         --1234567890--\r\n",
     ))
     .await
-    .expect_err("Expected an error response")
-    .to_string();
+    .expect_err("Expected an error response");
+    assert_eq!(
+        error.as_response_error().status_code(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    let err_str = error.to_string();
     let msg = "max file size";
     assert!(
         err_str.to_ascii_lowercase().contains(msg),

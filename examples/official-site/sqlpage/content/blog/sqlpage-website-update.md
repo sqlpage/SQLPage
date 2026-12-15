@@ -1,12 +1,10 @@
+---
+title: SQLPage website update
+date: '2024-05-01'
+icon: browser
+summary: Performance, security, and new features
+---
 
-INSERT INTO blog_posts (title, description, icon, created_at, content)
-VALUES
-    (
-        'SQLPage website update',
-        'Performance, security, and new features',
-        'browser',
-        '2024-05-01',
-        '
 Today is may day, and we are happy to announce that the SQLPage website has been updated with new contents.
 
 ## Homepage
@@ -33,5 +31,3 @@ or an academic institution using [CAS](https://apereo.github.io/cas/).
 
 The README of the SQLPage repository now includes a
 [clear yet detailed architecture diagram](https://github.com/sqlpage/SQLPage?tab=readme-ov-file#how-it-works).
-'
-    );
