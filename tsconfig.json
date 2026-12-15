@@ -10,6 +10,8 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "strict": true,
+    // ApexCharts 4.7 uses the legacy "declare module" syntax for a namespace.
+    "skipLibCheck": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,

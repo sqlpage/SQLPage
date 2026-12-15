@@ -9,6 +9,7 @@ Each row becomes a card in the grid.
  - **columns** (INTEGER): The number of columns in the grid of cards. This is just a hint, the grid will adjust dynamically to the user's screen size, rendering fewer columns if needed to fit the contents. To control the size of cards individually, use the `width` row-level property instead.
  - **description** (TEXT): A short paragraph displayed below the title.
  - **description_md** (TEXT): A short paragraph displayed below the title - formatted using markdown.
+ - **html_attributes** (JSON): the card grid
  - **title** (TEXT): Text header at the top of the list of cards.
 
 ## Row-level parameters
@@ -44,6 +45,7 @@ Each row becomes a card in the grid.
  - **footer_link** (URL): An URL to which the user should be taken when they click on the footer.
  - **footer_md** (TEXT): Muted text to display at the bottom of the card, with rich text formatting in Markdown format.
  - **height** (INTEGER): Height of the iframe embed code, in pixels. Used only when embed_mode is 'iframe'.
+ - **html_attributes** (JSON): the card
  - **icon** (ICON): Name of an icon to display on the right side of the card.
  - **id** (TEXT)
  - **link** (URL): An URL to which the user should be taken when they click on the card.
@@ -70,7 +72,7 @@ Each row becomes a card in the grid.
     {{~#if columns~}}
         {{#if (gt columns 2)}} row-cols-sm-2 {{/if}}
         row-cols-lg-{{columns}}
-    {{/if}}">
+    {{/if}}"{{{render_attrs html_attributes}}}>
     {{#each_row}}
         <div class="
         {{#unless ../columns}}
@@ -92,7 +94,7 @@ Each row becomes a card in the grid.
                     {{/if}}
                 {{/if}}
                 "
-                {{#if (and embed (ne embed_mode "iframe"))}}data-pre-init="embed" data-embed="{{embed}}"{{/if}}>
+                {{#if (and embed (ne embed_mode "iframe"))}}data-pre-init="embed" data-embed="{{embed}}"{{/if}}{{{render_attrs html_attributes}}}>
                 {{#if link}}
                     <a href="{{link}}"{{#if target}} target="{{target}}"{{/if}} style="text-decoration: inherit; color: inherit">
                 {{/if}}

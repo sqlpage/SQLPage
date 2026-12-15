@@ -27,6 +27,7 @@ A value in a field named "x" will be available as `:x` in the SQL query of the t
  - **auto_submit** (BOOLEAN): Automatically submit the form when the user changes any of its fields, and remove the validation button.
  - **class** (TEXT)
  - **enctype** (TEXT): Encoding used for POST submissions. Use `multipart/form-data` for file uploads.
+ - **html_attributes** (JSON): the `<form>`
  - **id** (TEXT): A unique identifier for the form, which can then be used to validate the form from a button outside of the form.
  - **method** (TEXT): The default is `POST`: read a field named `x` as `:x` on the target page. Use `GET` for bookmarkable searches and filters; the field appears in the URL as `?x=value` and can be read as `$x`.
  - **narrow** (BOOLEAN): Whether to trim the horizontal padding between the icon and the label of the validation and reset buttons.
@@ -70,6 +71,7 @@ A value in a field named "x" will be available as `:x` in the SQL query of the t
  - **formmethod** (TEXT): When type is "submit", the HTTP method to submit the form with. Takes precedence over the form's own "method".
  - **formnovalidate** (BOOLEAN): When type is "submit", skips the browser's validation of the other fields when this button submits the form.
  - **formtarget** (TEXT): When type is "submit", where to display the response. Takes the same values as a link target: "_blank" to open a new tab, "_self" to stay in the same one.
+ - **html_attributes** (JSON): the field’s `<input>`, `<select>`, `<textarea>` or header `<h3>`
  - **id** (TEXT): A unique identifier for the input, which can then be used to select and manage the field with Javascript code. Usefull for advanced using as setting client side event listeners, interactive control of input field (disabled, visibility, read only, e.g.) and AJAX requests.
  - **label** (TEXT): A friendly name for the text field to show to the user.
  - **list** (TEXT): The id of a datalist element holding the suggestions to show for this field. The datalist itself has to be rendered by the "html" component.
@@ -105,7 +107,7 @@ A value in a field named "x" will be available as `:x` in the SQL query of the t
     {{#if id}}action="#{{id}}"{{/if}}
     {{/if}}
     {{#if auto_submit}}data-auto-submit{{/if}}
->
+{{{render_attrs html_attributes}}}>
     <fieldset class="form-fieldset {{#if (or (and (ne validate '') (not auto_submit)) reset)}}mb-1{{else}}mb-0{{/if}}">
         {{#if title}}
             <h2 class="text-center mb-0">{{title}}</h2>
@@ -113,12 +115,12 @@ A value in a field named "x" will be available as `:x` in the SQL query of the t
         <div class="row">
             {{#each_row}}
             {{#if (eq type "header")}}
-                <h3 class="text-center mt-2 mb-1"{{#if id}} id="{{id}}"{{/if}}>{{label}}</h3>
+                <h3 class="text-center mt-2 mb-1"{{#if id}} id="{{id}}"{{/if}}{{{render_attrs html_attributes}}}>{{label}}</h3>
             {{else}}
             {{#if (or (eq type "radio") (eq type "checkbox"))}}
                 <div class="form-selectgroup form-selectgroup-boxes d-flex flex-column mx-0 my-1 col-md-{{default width 12}}">
                     <label class="form-selectgroup-item flex-fill mx-0">
-                        <input type="{{type}}" {{#if id}}id="{{id}}" {{/if}}name="{{name}}" value="{{value}}" {{#if required}}required{{/if}} {{#if checked}}checked{{/if}} class="form-selectgroup-input">
+                        <input type="{{type}}" {{#if id}}id="{{id}}" {{/if}}name="{{name}}" value="{{value}}" {{#if required}}required{{/if}} {{#if checked}}checked{{/if}} class="form-selectgroup-input"{{{render_attrs html_attributes}}}>
                         <div class="form-selectgroup-label d-flex align-items-center p-3">
                             <div class="me-3">
                                 <span class="form-selectgroup-check"></span>
@@ -142,7 +144,7 @@ A value in a field named "x" will be available as `:x` in the SQL query of the t
             {{~#if (eq type "switch")}}
                 <div class="form-selectgroup form-selectgroup-boxes d-flex flex-column mx-0 my-1 col-md-{{default width 12}}">
                     <label class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" {{#if id}}id="{{id}}" {{/if}}name="{{name}}" value="{{value}}"{{#if required}} required{{/if}}{{#if checked}} checked{{/if}}{{#if disabled}} disabled{{/if~}}/>
+                        <input class="form-check-input" type="checkbox" {{#if id}}id="{{id}}" {{/if}}name="{{name}}" value="{{value}}"{{#if required}} required{{/if}}{{#if checked}} checked{{/if}}{{#if disabled}} disabled{{/if~}}{{{render_attrs html_attributes}}}/>
                         <span class="form-check-label">
                                 {{default label value}}
                                 {{~#if required}}
@@ -159,7 +161,7 @@ A value in a field named "x" will be available as `:x` in the SQL query of the t
                 </div>
             {{else}}
             {{~#if (eq type "hidden")}}
-                <input type="hidden" name="{{name}}" {{#if id}}id="{{id}}" {{/if}}value="{{value}}">
+                <input type="hidden" name="{{name}}" {{#if id}}id="{{id}}" {{/if}}value="{{value}}"{{{render_attrs html_attributes}}}>
             {{else}}
                 <label class="form-label mb-2 col-md-{{default width 12}}">
                     {{~default label name~}}
@@ -180,7 +182,7 @@ A value in a field named "x" will be available as `:x` in the SQL query of the t
                             {{~#if autofocus}}autofocus {{/if~}}
                             {{~#if disabled}}disabled {{/if~}}
                             {{~#if readonly}}readonly {{/if~}}
-                        >
+                        {{{render_attrs html_attributes}}}>
                         {{~#if value includeZero=true}}{{value}}{{/if~}}
                         </textarea>
                     {{~else~}}{{#if (eq type 'select')~}}
@@ -202,7 +204,7 @@ A value in a field named "x" will be available as `:x` in the SQL query of the t
                                 {{~#if create_new}} data-create_new={{create_new}} {{/if~}}
                                 {{~#if create_new_text}} data-create_new_text="{{create_new_text}}" {{/if~}}
                                 {{~#if no_results_text}} data-no_results_text="{{no_results_text}}" {{/if~}}
-                                >
+                                {{{render_attrs html_attributes}}}>
                                 {{#if empty_option}}<option value="">{{empty_option}}</option>{{/if}}
                                 {{#each (parse_json options)}}
                                     <option value="{{value}}" {{#if (or (loose_eq ../value value) selected)}}selected{{/if}}>{{label}}</option>
@@ -243,7 +245,7 @@ A value in a field named "x" will be available as `:x` in the SQL query of the t
                                 {{~#if (eq type "file")}}
                                     data-max-size="{{app_config "max_uploaded_file_size"}}"
                                 {{/if~}}
-                            />
+                            {{{render_attrs html_attributes}}}/>
                             {{#if suffix}}<span class="input-group-text">{{suffix}}</span>{{/if}}
                         </div>
                     {{/if}}

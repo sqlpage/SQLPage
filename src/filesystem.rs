@@ -3,10 +3,10 @@ use crate::webserver::database::SupportedDatabase;
 use crate::webserver::{Database, StatusCodeResultExt, make_placeholder};
 use crate::{AppState, TEMPLATES_DIR};
 use anyhow::Context;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, Utc};
 use sqlx::any::{AnyStatement, AnyTypeInfo};
 use sqlx::executor::Executor;
-use sqlx::postgres::types::PgTimeTz;
+use sqlx::row::Row;
 use sqlx::{postgres::Postgres, statement::Statement, types::Type};
 use std::fmt::Write;
 use std::io::ErrorKind;
@@ -74,20 +74,24 @@ impl FileSystem {
         access: FileAccess<'_>,
         since: DateTime<Utc>,
     ) -> anyhow::Result<bool> {
+        Ok(self
+            .modified_at(app_state, access)
+            .await?
+            .is_none_or(|modified| modified > since))
+    }
+
+    pub(crate) async fn modified_at(
+        &self,
+        app_state: &AppState,
+        access: FileAccess<'_>,
+    ) -> anyhow::Result<Option<DateTime<Utc>>> {
         let path = access.path();
         let local_path = self.safe_local_path(app_state, access);
-        let local_result = file_modified_since_local(&local_path, since).await;
-        log::trace!(
-            "Local file {} modified since {since:?} ? {local_result:?}",
-            local_path.display()
-        );
-        match (local_result, &self.db_fs_queries) {
-            (Ok(modified), _) => Ok(modified),
+        match (tokio::fs::metadata(&local_path).await, &self.db_fs_queries) {
+            (Ok(metadata), _) if metadata.is_file() => Ok(Some(metadata.modified()?.into())),
+            (Ok(_), _) => Ok(None),
             (Err(e), Some(db_fs)) if is_path_missing_error(&e) => {
-                // no local file, try the database
-                db_fs
-                    .file_modified_since_in_db(app_state, path, since)
-                    .await
+                db_fs.last_modified_in_db(app_state, path).await
             }
             (Err(e), _) => {
                 let status = io_error_status(&local_path, &e).await;
@@ -305,15 +309,8 @@ async fn is_local_directory(path: &Path) -> bool {
         .is_ok_and(|metadata| metadata.is_dir())
 }
 
-async fn file_modified_since_local(path: &Path, since: DateTime<Utc>) -> tokio::io::Result<bool> {
-    tokio::fs::metadata(path)
-        .await
-        .and_then(|m| m.modified())
-        .map(|modified_at| DateTime::<Utc>::from(modified_at) > since)
-}
-
 pub struct DbFsQueries {
-    was_modified: AnyStatement<'static>,
+    last_modified: AnyStatement<'static>,
     read_file: AnyStatement<'static>,
     exists: AnyStatement<'static>,
 }
@@ -341,7 +338,7 @@ impl DbFsQueries {
         log::debug!("Initializing database filesystem queries");
         Self::check_table_available(db).await?;
         Ok(Self {
-            was_modified: Self::make_was_modified_query(db).await?,
+            last_modified: Self::make_last_modified_query(db).await?,
             read_file: Self::make_read_file_query(db).await?,
             exists: Self::make_exists_query(db).await?,
         })
@@ -356,18 +353,14 @@ impl DbFsQueries {
         Ok(())
     }
 
-    async fn make_was_modified_query(db: &Database) -> anyhow::Result<AnyStatement<'static>> {
-        let was_modified_query = format!(
-            "SELECT 1 from sqlpage_files WHERE last_modified >= {} AND path = {}",
+    async fn make_last_modified_query(db: &Database) -> anyhow::Result<AnyStatement<'static>> {
+        let last_modified_query = format!(
+            "SELECT last_modified from sqlpage_files WHERE path = {}",
             make_placeholder(db.info.kind, 1),
-            make_placeholder(db.info.kind, 2)
         );
-        let param_types: &[AnyTypeInfo; 2] = &[
-            PgTimeTz::type_info().into(),
-            <str as Type<Postgres>>::type_info().into(),
-        ];
-        log::debug!("Preparing the database filesystem was_modified_query: {was_modified_query}");
-        db.prepare_with(&was_modified_query, param_types).await
+        let param_types: &[AnyTypeInfo; 1] = &[<str as Type<Postgres>>::type_info().into()];
+        log::debug!("Preparing the database filesystem last_modified_query: {last_modified_query}");
+        db.prepare_with(&last_modified_query, param_types).await
     }
 
     async fn make_read_file_query(db: &Database) -> anyhow::Result<AnyStatement<'static>> {
@@ -389,40 +382,38 @@ impl DbFsQueries {
         db.prepare_with(&exists_query, param_types).await
     }
 
-    async fn file_modified_since_in_db(
+    async fn last_modified_in_db(
         &self,
         app_state: &AppState,
         path: &Path,
-        since: DateTime<Utc>,
-    ) -> anyhow::Result<bool> {
-        let query = self
-            .was_modified
-            .query_as::<(i32,)>()
-            .bind(since)
-            .bind(path.display().to_string());
-        log::trace!(
-            "Checking if file {} was modified since {} by executing query: \n\
-            {}\n\
-            with parameters: {:?}",
-            path.display(),
-            since,
-            self.was_modified.sql(),
-            (since, path)
-        );
-        let was_modified_i32 = query
+    ) -> anyhow::Result<Option<DateTime<Utc>>> {
+        let Some(row) = self
+            .last_modified
+            .query()
+            .bind(path.display().to_string())
             .fetch_optional(&app_state.db.connection)
             .await
             .with_context(|| {
                 format!(
-                    "Unable to check when {} was last modified in the database",
+                    "Unable to read the modification time of {} from the database",
                     path.display()
                 )
-            })?;
-        log::trace!(
-            "DB File {} was modified result: {was_modified_i32:?}",
-            path.display()
-        );
-        Ok(was_modified_i32 == Some((1,)))
+            })?
+        else {
+            return Ok(None);
+        };
+        // PostgreSQL TIMESTAMP and SQL Server DATETIME2 store no time zone.
+        row.try_get::<Option<DateTime<Utc>>, _>(0)
+            .or_else(|_| {
+                row.try_get::<Option<NaiveDateTime>, _>(0)
+                    .map(|time| time.map(|t| t.and_utc()))
+            })
+            .with_context(|| {
+                format!(
+                    "Unable to decode the modification time of {}",
+                    path.display()
+                )
+            })
     }
 
     async fn read_file(&self, app_state: &AppState, path: &Path) -> anyhow::Result<Vec<u8>> {

@@ -375,7 +375,12 @@ pub struct AppConfig {
     /// ACME directory URL used to request HTTPS certificates.
     pub https_acme_directory_url: String,
 
-    /// Development or production mode. Production hides detailed errors from users and caches files between requests.
+    /// Use `production` on public sites. Visitors see a support reference you can look up in the server logs.
+    /// Production also caches SQL files in memory between requests.
+    ///
+    /// In `development`, HTML error reports include SQL source, the request URL, parsed form values,
+    /// and upload names and sizes. Copied reports include request headers with `Cookie`, `Authorization`,
+    /// and `Proxy-Authorization` redacted. Raw request bodies are summarized by size.
     pub environment: DevOrProd,
 
     /// Base path for all URLs. Set `/sqlpage/` to serve the site at `https://example.com/sqlpage/`.

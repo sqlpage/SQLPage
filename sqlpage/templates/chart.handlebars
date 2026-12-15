@@ -54,6 +54,16 @@ Return data points in the rows that follow the component.
     <div class="card-body">
         <div class="d-flex">
             <h3 class="card-title">{{title}}</h3>
+            {{#if toolbar}}
+            <div class="dropdown ms-auto">
+                <button type="button" class="btn btn-icon btn-ghost-secondary btn-sm" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="menu" aria-label="Menu">{{icon_img "menu-2"}}</button>
+                <div class="dropdown-menu dropdown-menu-end" role="menu" aria-label="Download chart" data-chart-export>
+                    <button type="button" class="dropdown-item" role="menuitem" value="svg">Download SVG</button>
+                    <button type="button" class="dropdown-item" role="menuitem" value="png">Download PNG</button>
+                    <button type="button" class="dropdown-item" role="menuitem" value="csv">Download CSV</button>
+                </div>
+            </div>
+            {{/if}}
         </div>
         <div class="chart" style="height: {{default height 250}}px;">
             <div class="d-flex justify-content-center h-100 align-items-center">
@@ -77,7 +87,6 @@ Return data points in the rows that follow the component.
     "ymin": {{stringify ymin}},
     "xmax": {{stringify xmax}},
     "ymax": {{stringify ymax}},
-    "toolbar": {{stringify toolbar}},
     "show_legend": {{stringify show_legend}},
     "logarithmic": {{stringify logarithmic}},
     "horizontal": {{stringify horizontal}},

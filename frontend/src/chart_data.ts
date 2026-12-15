@@ -31,7 +31,6 @@ export type ChartData = {
   ymin: number | undefined;
   xmax: number | undefined;
   ymax: number | undefined;
-  toolbar: boolean;
   show_legend: boolean;
   logarithmic: boolean;
   horizontal: boolean;
@@ -95,7 +94,6 @@ export function read_chart_data(json: string | null): ChartData {
     ymin: number_value(data.ymin),
     xmax: number_value(data.xmax),
     ymax: number_value(data.ymax),
-    toolbar: !!data.toolbar,
     show_legend: data.show_legend == null || !!data.show_legend,
     logarithmic: !!data.logarithmic,
     horizontal: !!data.horizontal,

@@ -204,6 +204,24 @@ type MarkerStyle = Leaflet.MarkerOptions &
     size?: number | string;
   };
 
+// Leaflet renders some layer options, including attribution, as HTML.
+const geoJSONStyleKeys = new Set([
+  "title",
+  "size",
+  "stroke",
+  "color",
+  "weight",
+  "opacity",
+  "lineCap",
+  "lineJoin",
+  "dashArray",
+  "dashOffset",
+  "fill",
+  "fillColor",
+  "fillOpacity",
+  "fillRule",
+]);
+
 let is_leaflet_injected = false;
 let is_leaflet_loaded = false;
 const pending_maps = new Set<HTMLElement>();
@@ -356,17 +374,20 @@ function sqlpage_map(root: InitRoot) {
     if (options.color) {
       options.color = get_tabler_color(options.color) || options.color;
     }
+    function featureStyle(properties: Record<string, unknown> | null) {
+      const styles = Object.entries(properties ?? {}).filter(([key]) =>
+        geoJSONStyleKeys.has(key),
+      );
+      return { ...options, ...Object.fromEntries(styles) };
+    }
     return L.geoJSON(JSON.parse(geojson), {
-      style: (feature) => {
-        const properties = feature?.properties;
-        if (typeof properties !== "object") return options;
-        return { ...options, ...properties };
-      },
+      style: (feature) => featureStyle(feature?.properties),
       pointToLayer: (feature, latlng) =>
-        createMarkerAt(marker_elem, [latlng.lat, latlng.lng], {
-          ...options,
-          ...feature.properties,
-        }),
+        createMarkerAt(
+          marker_elem,
+          [latlng.lat, latlng.lng],
+          featureStyle(feature.properties),
+        ),
     });
   }
 }
@@ -525,19 +546,30 @@ function sqlpage_toast(root: InitRoot) {
 }
 
 function sqlpage_modal(root: InitRoot) {
-  // Bootstrap modals use position: fixed and are documented to live as
-  // direct children of <body>
-  // (https://getbootstrap.com/docs/5.3/components/modal/#how-it-works).
-  // SQLPage renders them inside .page, but Tabler 1.5 sets
-  // `contain: layout` on .page, which makes fixed positioning relative to
-  // .page instead of the viewport. The modal then scrolls with the page
-  // content and ends up behind its own backdrop, so its buttons cannot be
-  // clicked. Moving modals to <body> keeps them viewport-fixed.
-  for (const modal of select_all(root, "body .page .modal", HTMLElement)) {
-    document.body.appendChild(modal);
-    // The modal leaves the original root; announce its subtree separately so
-    // every initializer, including later-loaded bundles, can still see it.
+  const auto_open_modals = select_all(
+    root,
+    ".modal[data-modal-visible]",
+    HTMLElement,
+  );
+  // Consume the flags before fragment-loaded runs this initializer again.
+  for (const modal of auto_open_modals) {
+    modal.removeAttribute("data-modal-visible");
+  }
+
+  // Tabler's layout containment on .page breaks fixed positioning for modals.
+  const modals_to_move = select_all(root, "body .page .modal", HTMLElement);
+  for (const modal of modals_to_move) document.body.appendChild(modal);
+
+  // Initialize the moved content, which is now outside the original fragment.
+  for (const modal of modals_to_move) {
     modal.dispatchEvent(new CustomEvent("fragment-loaded", { bubbles: true }));
+  }
+
+  const last_auto_open_modal = auto_open_modals.at(-1);
+  if (!last_auto_open_modal) return;
+  const hash_modal = find_modal_for_hash();
+  if (!hash_modal || hash_modal === last_auto_open_modal) {
+    show_modal(last_auto_open_modal);
   }
 }
 
@@ -570,16 +602,25 @@ function init_bootstrap_components(root: InitRoot) {
 
 add_init_fn(init_bootstrap_components);
 
-function open_modal_for_hash() {
+function find_modal_for_hash() {
   const hash = window.location.hash.substring(1);
-  if (!hash) return;
+  if (!hash) return null;
   const modal = document.getElementById(hash);
-  if (!modal?.classList.contains("modal")) return;
+  return modal?.classList.contains("modal") ? modal : null;
+}
+
+function show_modal(modal: HTMLElement) {
   const Modal = page_bootstrap().Modal;
   const bootstrap_modal = Modal.getOrCreateInstance(modal);
   if (!(bootstrap_modal instanceof Modal))
     throw new Error("Invalid modal instance");
   bootstrap_modal.show();
+}
+
+function open_modal_for_hash() {
+  const modal = find_modal_for_hash();
+  if (!modal) return;
+  show_modal(modal);
   modal.addEventListener(
     "hidden.bs.modal",
     () => {

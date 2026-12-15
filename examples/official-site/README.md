@@ -48,7 +48,7 @@ The code component renders text as escaped, highlighted source.
 --}}
 ```
 
-Parameters are optional by default. Add `, required` after the type for a required parameter. The standard `id` and `class` parameters inherit their HTML descriptions. Give them a description when their behavior differs.
+Parameters are optional by default. Add `, required` after the type for a required parameter. The standard `id` and `class` parameters inherit their HTML descriptions. Give them a description when their behavior differs. For `html_attributes` and `_sqlpage_html_attributes`, describe only the target element, for example `the button group`. The generator adds the shared guidance and link.
 
 Put each component's examples in its directory under `reference/components/`. Set its icon, category, and the version that introduced it in `sqlpage/migrations/82_reference_catalog.sql`.
 
@@ -67,6 +67,13 @@ select 'html' as language, '<h1>Hello</h1>' as contents;
 ```
 
 Run `npm run site:test` to build the site, check its search index and published SQL, and run the documentation parser tests. Run `npm run site` to preview the site.
+
+## Blog posts
+
+Edit posts in [`sqlpage/content/blog/`](sqlpage/content/blog/). Start with YAML
+front matter containing `title`, `date` (YYYY-MM-DD), `icon`, and `summary`,
+then write the article in Markdown. Use `external_url` for posts published
+elsewhere. Keep the title of a published post to preserve its permalink.
 
 ## Landing page
 

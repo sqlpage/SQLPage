@@ -28,6 +28,9 @@ async fn assert_invalid_header_response(case: &InvalidHeaderCase) {
         "{} should render an error response body, got:\n{body_str}",
         case.name
     );
+    let report = crate::common::copied_error_report(&body_str).expect("development report");
+    assert!(report.contains("invalid_header.sql (Line 1)"), "{report}");
+    assert!(report.contains("select 'dynamic' as component"), "{report}");
 }
 
 #[actix_web::test]

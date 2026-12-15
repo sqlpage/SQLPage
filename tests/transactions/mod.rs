@@ -67,7 +67,7 @@ async fn test_failed_copy_followed_by_query() -> actix_web::Result<()> {
     );
     let resp = send_request(req, app_data.clone()).await?;
 
-    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
     let body_str = crate::common::read_body_string(resp).await;
     assert!(
         body_str.contains("error"),

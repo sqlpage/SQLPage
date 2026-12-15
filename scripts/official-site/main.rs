@@ -1,6 +1,8 @@
 mod configuration;
 mod parameters;
 
+mod blog;
+
 use anyhow::{Context, Result, ensure};
 use markdown::{ParseOptions, mdast::Node};
 use parameters::Document;
@@ -14,6 +16,8 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
 use std::fs;
 use std::path::Path;
 use walkdir::WalkDir;
+
+mod content;
 
 const COMPONENTS: &str = "reference/components";
 
@@ -40,6 +44,7 @@ async fn main() -> Result<()> {
         .run(&mut db)
         .await?;
     let mut tx = db.begin().await?;
+    blog::insert(&mut tx, &site).await?;
 
     for entry in fs::read_dir(root.join("sqlpage/templates"))? {
         let path = entry?.path();

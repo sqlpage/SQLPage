@@ -6,9 +6,12 @@
 
 use std::borrow::Cow;
 
+use crate::diagnostic::Annotation;
 use anyhow::Context as _;
 use serde_json::Value;
+use sqlparser::tokenizer::Span;
 
+use super::diagnostic::{FunctionFailure, SqlLocation, SqlSource};
 use super::execute_queries::DbConn;
 use super::sqlpage_functions::functions::SqlPageFunctionName;
 use crate::webserver::http_request_info::ExecutionContext;
@@ -23,7 +26,7 @@ pub(crate) enum SqlPageExpr<Input> {
     Variable(VariableRef),
     Input(Input),
     Call {
-        function: SqlPageFunctionName,
+        call: FunctionCall,
         arguments: Box<[Self]>,
     },
     Concat {
@@ -31,9 +34,38 @@ pub(crate) enum SqlPageExpr<Input> {
         null_behavior: ConcatNullBehavior,
     },
     Coalesce(Box<[Self]>),
-    JsonObject(Box<[(Self, Self)]>),
+    JsonObject(Box<[(JsonObjectKey<Input>, Self)]>),
     JsonArray(Box<[Self]>),
 }
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FunctionCall {
+    pub(super) function: SqlPageFunctionName,
+    pub(super) name_span: Span,
+}
+
+impl PartialEq for FunctionCall {
+    fn eq(&self, other: &Self) -> bool {
+        // The source location is metadata. It has no effect on evaluation.
+        self.function == other.function
+    }
+}
+
+impl Eq for FunctionCall {}
+
+#[derive(Debug)]
+pub(crate) struct JsonObjectKey<Input> {
+    pub(super) expression: SqlPageExpr<Input>,
+    pub(super) span: Span,
+}
+
+impl<Input: PartialEq> PartialEq for JsonObjectKey<Input> {
+    fn eq(&self, other: &Self) -> bool {
+        self.expression == other.expression
+    }
+}
+
+impl<Input: Eq> Eq for JsonObjectKey<Input> {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConcatNullBehavior {
@@ -48,18 +80,29 @@ pub(crate) enum NoRowInput {}
 /// Identifies one private value projected by the database for `SQLPage`.
 ///
 /// The index is private and this type is intentionally not `Clone` or `Copy`.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct RowInputId(usize);
+#[derive(Debug)]
+pub(crate) struct RowInputId {
+    index: usize,
+    span: Span,
+}
 
 impl RowInputId {
-    pub(super) fn new(index: usize) -> Self {
-        Self(index)
+    pub(super) fn new(index: usize, span: Span) -> Self {
+        Self { index, span }
     }
 
     pub(super) fn index(&self) -> usize {
-        self.0
+        self.index
     }
 }
+
+impl PartialEq for RowInputId {
+    fn eq(&self, other: &Self) -> bool {
+        self.index == other.index
+    }
+}
+
+impl Eq for RowInputId {}
 
 /// An expression that can be evaluated without a returned database row.
 pub(crate) type StandaloneExpr = SqlPageExpr<NoRowInput>;
@@ -147,7 +190,8 @@ impl ExprInputs<RowInputId> for RowInputs {
                     "Row input {} is missing or was already consumed",
                     input.index()
                 )
-            })?;
+            })
+            .map_err(|error| SqlLocation::at_span(error, input.span))?;
         Ok(value_to_sqlpage_value(value))
     }
 }
@@ -196,10 +240,7 @@ impl<Input> SqlPageExpr<Input> {
             }),
             Self::Variable(variable) => Ok(variable.evaluate(request)),
             Self::Input(input) => inputs.take(input).map(SqlPageValue::into_lifetime),
-            Self::Call {
-                function,
-                arguments,
-            } => {
+            Self::Call { call, arguments } => {
                 let mut values = Vec::with_capacity(arguments.len());
                 for argument in arguments {
                     values.push(
@@ -208,10 +249,20 @@ impl<Input> SqlPageExpr<Input> {
                             .into_function_argument(),
                     );
                 }
-                let result = function
+                let result = call
+                    .function
                     .evaluate(request, db_connection, values)
                     .await
-                    .with_context(|| format!("Error in function call {function}"))?;
+                    .map_err(|error| {
+                        if SqlSource::is_attached_to(&error) {
+                            return error;
+                        }
+                        let context = FunctionFailure {
+                            function: call.function,
+                            name_span: call.name_span,
+                        };
+                        Annotation::attach(context, error)
+                    })?;
                 Ok(result.map_or(SqlPageValue::Null, SqlPageValue::Text))
             }
             Self::Concat {
@@ -243,15 +294,16 @@ impl<Input> SqlPageExpr<Input> {
             Self::JsonObject(entries) => {
                 let mut object = serde_json::Map::with_capacity(entries.len());
                 for (key, value) in entries {
-                    let key = Box::pin(key.evaluate(request, db_connection, inputs))
+                    let name = Box::pin(key.expression.evaluate(request, db_connection, inputs))
                         .await?
                         .into_function_argument()
-                        .context("JSON object keys cannot be NULL")?
+                        .context("JSON object keys cannot be NULL")
+                        .map_err(|error| SqlLocation::at_span(error, key.span))?
                         .into_owned();
                     let value = Box::pin(value.evaluate(request, db_connection, inputs))
                         .await?
                         .into_json();
-                    object.insert(key, value);
+                    object.insert(name, value);
                 }
                 Ok(SqlPageValue::Json(Cow::Owned(Value::Object(object))))
             }
@@ -271,11 +323,8 @@ impl<Input> SqlPageExpr<Input> {
 
     pub(crate) fn contains_function(&self, expected: SqlPageFunctionName) -> bool {
         match self {
-            Self::Call {
-                function,
-                arguments,
-            } => {
-                *function == expected
+            Self::Call { call, arguments } => {
+                call.function == expected
                     || arguments
                         .iter()
                         .any(|argument| argument.contains_function(expected))
@@ -286,7 +335,7 @@ impl<Input> SqlPageExpr<Input> {
                 .iter()
                 .any(|argument| argument.contains_function(expected)),
             Self::JsonObject(entries) => entries.iter().any(|(key, value)| {
-                key.contains_function(expected) || value.contains_function(expected)
+                key.expression.contains_function(expected) || value.contains_function(expected)
             }),
             Self::Literal(_) | Self::Variable(_) | Self::Input(_) => false,
         }
@@ -301,4 +350,19 @@ impl SqlPageValue<'static> {
             Self::Json(value) => SqlPageValue::Json(value),
         }
     }
+}
+
+#[test]
+fn missing_row_input_keeps_the_authored_expression_span() {
+    use sqlparser::tokenizer::Location;
+
+    let span = Span::new(Location::new(4, 3), Location::new(4, 12));
+    let mut inputs = RowInputs::new(vec![]);
+    let Err(error) = inputs.take(&RowInputId::new(0, span)) else {
+        panic!("expected missing row input");
+    };
+    assert!(matches!(
+        Annotation::<SqlLocation>::find(&error),
+        Some(SqlLocation::TokenSpan(location)) if *location == span
+    ));
 }

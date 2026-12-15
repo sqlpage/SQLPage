@@ -1,5 +1,18 @@
 import { expect, test } from "../../fixture.ts";
 
+test("searchable selects match ß with ss", async ({ page }) => {
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("strasse");
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "Straße", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(
+    page.getByText("Created: street", { exact: true }),
+  ).toBeVisible();
+});
+
 test("a keyboard user can create and submit a value from the translated option", async ({
   page,
 }) => {

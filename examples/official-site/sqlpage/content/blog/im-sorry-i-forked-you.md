@@ -1,10 +1,10 @@
-INSERT INTO blog_posts (title, description, icon, created_at, content)
-VALUES (
-        'I’m sorry I forked you',
-        'SQLPage forked the sqlx database drivers library. Here is why.',
-        'git-fork',
-        '2023-08-13',
-        '
+---
+title: I’m sorry I forked you
+date: '2023-08-13'
+icon: git-fork
+summary: SQLPage forked the sqlx database drivers library. Here is why.
+---
+
 # I’m sorry I forked you
 
 I’ve been immersed in open source coding since my teenage years, and now, I can’t fathom a world without it.
@@ -13,7 +13,7 @@ Each company adds its proprietary touch to this vast open source landscape,
 but they are ultimately just forming a unique blend atop a colossal iceberg of shared resources.
 In the software world, open source truly is the driving force behind innovation.
 
-## Unconventional Financial Currents in Software 
+## Unconventional Financial Currents in Software
 
 The software industry operates on a financial current that defies conventional norms.
 Unlike other sectors where key players like oil companies rake in the riches by supplying essentials to other businesses,
@@ -45,7 +45,7 @@ and the introduction of a new API, making it non trivial to migrate from the pre
 ## SQLPage
 
 As the principal caretaker of the [SQLPage web application server](/), which relies on sqlx,
-I faced a pivotal juncture. The path ahead diverged into two distinct trails: 
+I faced a pivotal juncture. The path ahead diverged into two distinct trails:
 1. a challenging migration to sqlx v0.7, making a cross on MSSQL support;
 2. persisting with v0.6, a realm housing outdated and potentially vulnerable dependencies.
 
@@ -94,4 +94,3 @@ The main contributor to sqlx reacted to this post, and they wanted to clarify tw
   (unlike SQLPage, which is free to use even in conjunction with proprietary software, under the *MIT* license).
   Companies that want to use these future sqlx drivers in proprietary software will have to pay for a commercial license.
   That change in the decision has been announced in 2022, and I should have been aware of it when I wrote this post. My bad.
-');

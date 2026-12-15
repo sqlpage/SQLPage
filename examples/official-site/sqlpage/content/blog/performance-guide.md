@@ -1,12 +1,10 @@
+---
+title: Performance Guide
+date: '2025-10-31'
+icon: bolt
+summary: Concrete advice on how to make your SQLPage webapp fast
+---
 
-INSERT INTO blog_posts (title, description, icon, created_at, content)
-VALUES
-    (
-        'Performance Guide',
-        'Concrete advice on how to make your SQLPage webapp fast',
-        'bolt',
-        '2025-10-31',
-        '
 # Performance Guide
 
 SQLPage is [optimized](/performance)
@@ -23,7 +21,7 @@ the second part of the quide: *SQLPage-specific advice*.
 
 The best way to ensure your SQLPage webapp is fast is to ensure your
 database is well managed and your SQL queries are well written.
-We''ll go over the most common database performance pitfalls so that you know how to avoid them.
+We'll go over the most common database performance pitfalls so that you know how to avoid them.
 
 ### Choose the right database schema
 
@@ -61,7 +59,7 @@ CREATE TABLE sale (
 
 Always use foreign keys instead of trying to store redundant data such as store names in the sales table.
 
-This way, when you need to display the list of stores in your application, you don''t have to
+This way, when you need to display the list of stores in your application, you don't have to
 run a slow `select distinct store from sales`, that would have to go through your millions of sales
 (*even if you have an index on the store column*), you just query the tiny `stores` table directly.
 
@@ -172,7 +170,7 @@ Such databases can be used with SQLPage by using their [ODBC](https://en.wikiped
 ## SQLPage-specific advice
 
 The best way to make your SQLPage webapp fast is to make your queries fast.
-Sometimes, you just don''t have control over the database, and have to run slow queries.
+Sometimes, you just don't have control over the database, and have to run slow queries.
 This section will help you minimize the impact to your users.
 
 ### Order matters
@@ -186,7 +184,7 @@ So, if you have to execute a slow query, put it as far down in the page as possi
 Every user-facing page in a SQLPage site has a [shell](/component.sql?component=shell).
 
 The first queries in any sql file (all the ones that come before the [shell](/component.sql?component=shell))
-are executed before any data has been sent to the user''s browser.
+are executed before any data has been sent to the user's browser.
 During that time, the user will see a blank screen.
 So, ensure your shell comes as early as possible, and does not require any heavy computation.
 If you can make your shell entirely static (independent of the database), do so,
@@ -204,16 +202,16 @@ In this case, avoid recomputing it on every use inside the page.
 
 #### Reusing a single database record
 
-When that data is small, store it in a sqlpage variable as JSON and then 
+When that data is small, store it in a sqlpage variable as JSON and then
 extract the data you need using [json operations](/blog.sql?post=JSON%20in%20SQL%3A%20A%20Comprehensive%20Guide).
 
 ```sql
 set product = (
-  select json_object(''name'', name, ''price'', price) -- in postgres, you can simply use row_to_json(product)
+  select json_object('name', name, 'price', price) -- in postgres, you can simply use row_to_json(product)
   from products where id = $product_id
 );
 
-select ''alert'' as component, ''Product'' as title, $product->>''name'' as description;
+select 'alert' as component, 'Product' as title, $product->>'name' as description;
 ```
 
 #### Reusing a large query result set
@@ -226,14 +224,14 @@ In this case, store the filtered data in a temporary table and then reuse it in 
 ```sql
 drop table if exists filtered_products;
 create temporary table filtered_products as
-select * from products where 
+select * from products where
   ($category is null or category = $category) and
   ($manufacturer is null or manufacturer = $manufacturer);
 
-select ''alert'' as component, count(*) || '' products'' as title
+select 'alert' as component, count(*) || ' products' as title
 from filtered_products;
 
-select ''list'' as component;
+select 'list' as component;
 select name as title from filtered_products;
 ```
 
@@ -241,25 +239,25 @@ select name as title from filtered_products;
 
 Each query you execute has an overhead of at least the time it takes to send a packet back and forth
 between SQLPage and the database.
-When it''s possible, combine multiple queries into a single one, possibly using
+When it's possible, combine multiple queries into a single one, possibly using
 [`UNION ALL`](https://en.wikipedia.org/wiki/Set_operations_(SQL)#UNION_operator).
 
 ```sql
-select ''big_number'' as component;
+select 'big_number' as component;
 
 with stats as (
     select count(*) as total, avg(price) as average_price from filtered_products
 )
-select ''count'' as title, stats.total as value from stats
+select 'count' as title, stats.total as value from stats
 union all
-select ''average price'' as title, stats.average_price as value from stats;
+select 'average price' as title, stats.average_price as value from stats;
 ```
 
 ### Lazy loading
 
-Use the [card](/component?component=card) and [modal](/component?component=modal) components 
+Use the [card](/component?component=card) and [modal](/component?component=modal) components
 with the `embed` attribute to load data lazily.
-Lazy loaded content is not sent to the user''s browser when the page initially loads,
+Lazy loaded content is not sent to the user's browser when the page initially loads,
 so it does not block the initial rendering of the page and provides a better experience for
 data that might be slow to load.
 
@@ -277,8 +275,7 @@ database is configured to allow opening many simultaneous connections.
 
 When `environment` is set to `development` in its [configuration](https://github.com/sqlpage/SQLPage/blob/main/configuration.md),
 SQLPage will include precise measurement of the time it spends in each of the steps it has to go through before starting to send data
-back to the user''s browser. You can visualize that performance data in your browser''s network inspector.
+back to the user's browser. You can visualize that performance data in your browser's network inspector.
 
 You can set the `RUST_LOG` environment variable to `sqlpage=debug` to make SQLPage
 print detailed messages associated with precise timing for everything it does.
-');

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use super::super::csv_import::CsvImport;
+use super::super::diagnostic::SqlLocation;
 use super::super::sqlpage_expr::{RowExpr, StandaloneExpr};
 use super::super::sqlpage_functions::functions::SqlPageFunctionName;
 
@@ -11,15 +12,25 @@ use super::super::sqlpage_functions::functions::SqlPageFunctionName;
 pub struct SqlFile {
     pub(in crate::webserver::database) statements: Box<[FileStatement]>,
     pub source_path: PathBuf,
+    pub(crate) source: std::sync::Arc<str>,
 }
 
 /// One statement in a SQL file.
 #[derive(Debug)]
 pub(in crate::webserver::database) enum FileStatement {
     Query(Query),
-    SetVariable { target: VariableName, value: Query },
-    CsvImport(CsvImport),
-    Error(anyhow::Error),
+    SetVariable {
+        target: VariableName,
+        value: Query,
+    },
+    CsvImport {
+        import: CsvImport,
+        span: SourceSpan,
+    },
+    Error {
+        cause: std::sync::Arc<anyhow::Error>,
+        location: SqlLocation,
+    },
 }
 
 /// A query and its original source location.
@@ -81,14 +92,23 @@ pub(in crate::webserver::database) struct VariableName(pub String);
 
 /// A location in the SQL source.
 #[derive(Debug, PartialEq, Clone, Copy)]
-pub(in crate::webserver::database) struct SourceSpan {
+pub(crate) struct SourceSpan {
     pub start: SourceLocation,
     pub end: SourceLocation,
 }
 
 /// A line and column in the SQL source.
 #[derive(Debug, PartialEq, Clone, Copy)]
-pub(in crate::webserver::database) struct SourceLocation {
+pub(crate) struct SourceLocation {
     pub line: usize,
     pub column: usize,
+}
+
+impl From<sqlparser::tokenizer::Location> for SourceLocation {
+    fn from(location: sqlparser::tokenizer::Location) -> Self {
+        Self {
+            line: usize::try_from(location.line).unwrap_or(usize::MAX),
+            column: usize::try_from(location.column).unwrap_or(usize::MAX),
+        }
+    }
 }

@@ -4,8 +4,6 @@ SQLPage can be configured through either [environment variables](https://en.wiki
 or a [JSON](https://en.wikipedia.org/wiki/JSON) file placed in `sqlpage/sqlpage.json`.
 
 You can find an example configuration file in [`sqlpage/sqlpage.json`](./sqlpage/sqlpage.json).
-Here are the available configuration options and their default values:
-
 See the [configuration reference](https://sql-page.com/configuration) for every server setting, its accepted values, and its default.
 
 Multiple configuration file formats are supported:
