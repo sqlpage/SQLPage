@@ -15,12 +15,21 @@ pub(super) fn pool_sizes() -> String {
     [
         ("PostgreSQL", AnyKind::Postgres, false),
         ("MySQL", AnyKind::MySql, false),
-        ("SQLite on disk", AnyKind::Sqlite, false),
-        ("SQLite in memory", AnyKind::Sqlite, true),
+        ("SQLite URLs containing `:memory:`", AnyKind::Sqlite, true),
+        (
+            "other SQLite URLs (including `?mode=memory`)",
+            AnyKind::Sqlite,
+            false,
+        ),
         ("MSSQL", AnyKind::Mssql, false),
         ("ODBC", AnyKind::Odbc, false),
     ]
-    .map(|(label, kind, memory)| format!("{label} {}", default_max_connections(kind, memory)))
+    .map(|(label, kind, has_memory_marker)| {
+        format!(
+            "{} for {label}",
+            default_max_connections(kind, has_memory_marker)
+        )
+    })
     .join(", ")
 }
 
