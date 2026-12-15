@@ -1,15 +1,16 @@
--- Insert the 'variables' function into sqlpage_functions table
-INSERT INTO sqlpage_functions (
-    "name",
-    "introduced_in_version",
-    "icon",
-    "description_md"
-)
-VALUES (
-    'read_file_as_data_url',
-    '0.17.0',
-    'file-dollar',
-    'Returns a [data URL](https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/Data_URIs)
+---
+icon: file-dollar
+since: 0.17.0
+category: files-and-uploads
+summary: Read a file as a data URL for embedding in a page.
+parameters:
+  - name: name
+    type: TEXT
+    required: true
+    description: Path to the file to read.
+---
+
+Returns a [data URL](https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/Data_URIs)
 containing the contents of the given file.
 
 The file path is relative to the `web root` directory, which is the directory from which your website is served.
@@ -18,7 +19,7 @@ with the `web_root` [configuration option](https://github.com/sqlpage/SQLPage/bl
 
 If the given argument is null, the function will return null.
 
-As with other functions, if an error occurs during execution 
+As with other functions, if an error occurs during execution
 (because the file does not exist, for instance),
 the function will display an error message and the
 database query will not be executed.
@@ -37,30 +38,12 @@ Otherwise, the MIME type will be guessed from the file extension, without lookin
 
 
 ## Example: inlining a picture
-    
+
 ```sql
-select ''card'' as component;
-select ''Picture'' as title, sqlpage.read_file_as_data_url(''/path/to/picture.jpg'') as top_image;
+select 'card' as component;
+select 'Picture' as title, sqlpage.read_file_as_data_url('/path/to/picture.jpg') as top_image;
 ```
 
 > **Note:** Data URLs are larger than the original file they represent, so they should only be used for small files
 > (under a few hundred kilobytes).
 > Otherwise, the page will take a long time to load.
-');
-
--- Insert the parameters for the 'variables' function into sqlpage_function_parameters table
--- Parameter 1: 'method' parameter
-INSERT INTO sqlpage_function_parameters (
-    "function",
-    "index",
-    "name",
-    "description_md",
-    "type"
-)
-VALUES (
-    'read_file_as_data_url',
-    1,
-    'name',
-    'Path to the file to read.',
-    'TEXT'
-);

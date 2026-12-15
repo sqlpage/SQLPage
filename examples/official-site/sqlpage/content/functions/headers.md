@@ -1,28 +1,25 @@
-INSERT INTO sqlpage_functions (
-        "name",
-        "introduced_in_version",
-        "icon",
-        "description_md"
-    )
-VALUES (
-        'headers',
-        '0.33.0',
-        'circle-dotted-letter-h',
-        'Returns all HTTP request headers as a JSON object.
+---
+icon: circle-dotted-letter-h
+since: 0.33.0
+category: request-data
+summary: Read all HTTP request headers as a JSON object.
+---
+
+Returns all HTTP request headers as a JSON object.
 
 ### Example
 
 The following displays all HTTP request headers in a list,
-using SQLite''s `json_each()` function.
+using SQLite's `json_each()` function.
 
 ```sql
-select ''list'' as component;
+select 'list' as component;
 
 select key as title, value as description
 from json_each(sqlpage.headers()); -- json_each() is SQLite only
 ```
 
-If not on SQLite, use your [database''s JSON function](/blog.sql?post=JSON%20in%20SQL%3A%20A%20Comprehensive%20Guide).
+If not on SQLite, use your [database's JSON function](/blog.sql?post=JSON%20in%20SQL%3A%20A%20Comprehensive%20Guide).
 
 ### Details
 
@@ -36,4 +33,3 @@ This is useful when you need to:
 - Access multiple headers at once
 
 If you only need access to a single known header, use [`sqlpage.header(name)`](?function=header) instead.
-');

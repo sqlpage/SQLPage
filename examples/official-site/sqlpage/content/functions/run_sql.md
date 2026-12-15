@@ -1,14 +1,23 @@
-INSERT INTO sqlpage_functions (
-        "name",
-        "introduced_in_version",
-        "icon",
-        "description_md"
-    )
-VALUES (
-        'run_sql',
-        '0.20.0',
-        'login',
-        'Executes another SQL file and returns its result as a JSON array.
+---
+icon: login
+since: 0.20.0
+category: server-and-runtime
+summary: Run another SQLPage file and return its rows as JSON.
+parameters:
+  - name: file
+    type: TEXT
+    required: true
+    description: |-
+      Path to the SQL file to execute, can be absolute, or relative to the web root (the root folder of your website sql files).
+              In-database files, from the sqlpage_files(path, contents, last_modified) table are supported.
+  - name: parameters
+    type: JSON
+    description: Optional JSON object to pass as parameters to the included SQL file. The keys of the object
+      will be available as variables in the included file. By default, the included file will have access to
+      the same variables as the calling file.
+---
+
+Executes another SQL file and returns its result as a JSON array.
 
 ### Example
 
@@ -21,7 +30,7 @@ and use the [`dynamic`](documentation.sql?component=dynamic#component) component
 to include it in all your pages.
 
 ```sql
-select ''dynamic'' as component, sqlpage.run_sql(''common_header.sql'') as properties;
+select 'dynamic' as component, sqlpage.run_sql('common_header.sql') as properties;
 ```
 
 #### Factorize logic between pages
@@ -38,7 +47,7 @@ select some_field from some_table;
 
 ```sql
 -- save the value of some_field from the first result row of reusable.sql into $my_var
-set my_var = sqlpage.run_sql(''reusable.sql'')->>0->>''some_field'';
+set my_var = sqlpage.run_sql('reusable.sql')->>0->>'some_field';
 ```
 
 See [json in SQL](/blog.sql?post=JSON%20in%20SQL%3A%20A%20Comprehensive%20Guide)
@@ -65,31 +74,8 @@ You can pass parameters to the included file, as if it had been with a URL param
 For instance, you can use:
 
 ```sql
-sqlpage.run_sql(''included_file.sql'', json_object(''param1'', ''value1'', ''param2'', ''value2''))
+sqlpage.run_sql('included_file.sql', json_object('param1', 'value1', 'param2', 'value2'))
 ```
 
 Which will make `$param1` and `$param2` available in the included file.
 [More information about building JSON objects in SQL](/blog.sql?post=JSON%20in%20SQL%3A%20A%20Comprehensive%20Guide).
-'
-    );
-INSERT INTO sqlpage_function_parameters (
-        "function",
-        "index",
-        "name",
-        "description_md",
-        "type"
-    )
-VALUES (
-        'run_sql',
-        1,
-        'file',
-        'Path to the SQL file to execute, can be absolute, or relative to the web root (the root folder of your website sql files).
-        In-database files, from the sqlpage_files(path, contents, last_modified) table are supported.',
-        'TEXT'
-    ),(
-        'run_sql',
-        2,
-        'parameters',
-        'Optional JSON object to pass as parameters to the included SQL file. The keys of the object will be available as variables in the included file. By default, the included file will have access to the same variables as the calling file.',
-        'JSON'
-    );

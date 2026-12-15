@@ -59,6 +59,7 @@ async fn main() -> Result<()> {
                 .with_context(|| path.display().to_string())?;
         }
     }
+    functions::insert(&mut tx, &site).await?;
     let example_count = stage_site(&site, &output, &mut tx).await?;
     // Publish the exact sample schema and rows used by the copyable reference queries.
     let migrations = site.join("sqlpage/migrations");
@@ -156,6 +157,8 @@ async fn stage_site(source: &Path, output: &Path, db: &mut SqliteConnection) -> 
     }
     Ok(example_count)
 }
+
+mod functions;
 
 async fn verify_examples(db: &mut SqliteConnection, output: &Path, expected: usize) -> Result<()> {
     let indexed: Vec<(Option<String>, Option<String>)> = query_as(

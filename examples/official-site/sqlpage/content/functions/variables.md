@@ -1,17 +1,19 @@
--- Insert the 'variables' function into sqlpage_functions table
-INSERT INTO sqlpage_functions (
-    "name",
-    "introduced_in_version",
-    "icon",
-    "description_md"
-)
-VALUES (
-    'variables',
-    '0.15.0',
-    'variable',
-    'Returns a JSON string containing variables from the HTTP request and user-defined variables.
+---
+icon: variable
+since: 0.15.0
+category: request-data
+summary: Read request or page variables as a JSON object.
+parameters:
+  - name: method
+    type: TEXT
+    description: >-
+      Filter by source: `get` for URL parameters, `post` for form fields, or `set` for page variables.
+      With no argument, the result combines all three.
+---
 
-The [database''s json handling functions](/blog?post=JSON+in+SQL%3A+A+Comprehensive+Guide) can then be used to process the data.
+Returns a JSON string containing variables from the HTTP request and user-defined variables.
+
+The [database's json handling functions](/blog?post=JSON+in+SQL%3A+A+Comprehensive+Guide) can then be used to process the data.
 
 ## Variable Types
 
@@ -26,12 +28,12 @@ For more information about SQLPage variables, see the [*SQL in SQLPage* guide](/
 ## Usage
 
 - `sqlpage.variables()` - returns all variables (GET, POST, and SET combined). When multiple variables of the same name are present, the order of precedence is: set > post > get.
-- `sqlpage.variables(''get'')` - returns only URL parameters
-- `sqlpage.variables(''post'')` - returns only POST form data
-- `sqlpage.variables(''set'')` - returns only user-defined variables created with `SET`
+- `sqlpage.variables('get')` - returns only URL parameters
+- `sqlpage.variables('post')` - returns only POST form data
+- `sqlpage.variables('set')` - returns only user-defined variables created with `SET`
 
 For example, after `SET page = NULL` on a request to `?page=2`,
-`sqlpage.variables(''get'')` still contains `"page":"2"`.
+`sqlpage.variables('get')` still contains `"page":"2"`.
 The combined `sqlpage.variables()` contains `"page":null`.
 
 ## Example: a form with a variable number of fields
@@ -41,13 +43,13 @@ The combined `sqlpage.variables()` contains `"page":null`.
 We can create a form which has a field for each value in a given table like this:
 
 ```sql
-select ''form'' as component, ''handle_survey_answer.sql'' as action;
+select 'form' as component, 'handle_survey_answer.sql' as action;
 select question_id as name, question_text as label from survey_questions;
 ```
 
 ### Handling form responses using `sqlpage.variables`
 
-In `handle_survey_answer.sql`, one can process the form results even if we don''t know in advance
+In `handle_survey_answer.sql`, one can process the form results even if we don't know in advance
 how many fields it contains.
 The function to parse JSON data varies depending on the database engine you use.
 
@@ -56,7 +58,7 @@ In SQLite, one can use [`json_each`](https://www.sqlite.org/json1.html#jeach) :
 
 ```sql
 insert into survey_answers(question_id, answer)
-select "key", "value" from json_each(sqlpage.variables(''post''))
+select "key", "value" from json_each(sqlpage.variables('post'))
 ```
 
 #### In Postgres
@@ -66,7 +68,7 @@ Postgres has [`json_each_text`](https://www.postgresql.org/docs/9.3/functions-js
 ```sql
 INSERT INTO survey_answers (question_id, answer)
 SELECT key AS question_id, value AS answer
-FROM json_each_text(sqlpage.variables(''post'')::json);
+FROM json_each_text(sqlpage.variables('post')::json);
 ```
 
 
@@ -75,7 +77,7 @@ FROM json_each_text(sqlpage.variables(''post'')::json);
 ```sql
 INSERT INTO survey_answers
 SELECT [key] AS question_id, [value] AS answer
-FROM OPENJSON(sqlpage.variables(''post''));
+FROM OPENJSON(sqlpage.variables('post'));
 ```
 
 #### In MySQL
@@ -90,32 +92,12 @@ SELECT
     question_id,
     json_unquote(
         json_extract(
-            sqlpage.variables(''post''),
-            concat(''$."'', question_id, ''"'')
+            sqlpage.variables('post'),
+            concat('$."', question_id, '"')
         )
     )
 FROM json_table(
-    json_keys(sqlpage.variables(''post'')),
-    ''$[*]'' columns (question_id int path ''$'')
+    json_keys(sqlpage.variables('post')),
+    '$[*]' columns (question_id int path '$')
 ) as question_ids
 ```
-
-'
-);
-
--- Insert the parameters for the 'variables' function into sqlpage_function_parameters table
--- Parameter 1: 'method' parameter
-INSERT INTO sqlpage_function_parameters (
-    "function",
-    "index",
-    "name",
-    "description_md",
-    "type"
-)
-VALUES (
-    'variables',
-    1,
-    'method',
-    'Filter by source: `get` for URL parameters, `post` for form fields, or `set` for page variables. With no argument, the result combines all three.',
-    'TEXT'
-);

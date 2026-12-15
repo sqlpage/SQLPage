@@ -16,18 +16,6 @@ ALTER TABLE sqlpage_functions ADD COLUMN catalog_category TEXT REFERENCES refere
 ALTER TABLE sqlpage_functions ADD COLUMN catalog_summary TEXT;
 ALTER TABLE sqlpage_function_parameters ADD COLUMN optional BOOLEAN NOT NULL DEFAULT FALSE;
 
-UPDATE sqlpage_function_parameters SET optional = TRUE WHERE ("function", name) IN (
-    ('exec', 'arguments...'),
-    ('hmac', 'algorithm'),
-    ('link', 'parameters'), ('link', 'fragment'),
-    ('oidc_logout_url', 'redirect_uri'),
-    ('persist_uploaded_file', 'destination_folder'), ('persist_uploaded_file', 'allowed_extensions'), ('persist_uploaded_file', 'mode'),
-    ('persist_uploaded_files', 'destination_folder'), ('persist_uploaded_files', 'allowed_extensions'), ('persist_uploaded_files', 'mode'),
-    ('run_sql', 'parameters'),
-    ('set_variable', 'value'),
-    ('variables', 'method')
-);
-
 INSERT INTO component (name, icon, introduced_in_version, catalog_category) VALUES
     ('alert', 'alert-triangle', NULL, 'forms-and-feedback'),
     ('authentication', 'lock', '0.7.2', 'server-logic'),
@@ -73,55 +61,6 @@ INSERT INTO component (name, icon, introduced_in_version, catalog_category) VALU
     ('title', 'letter-case-upper', '0.19.0', 'page-layout'),
     ('toast', 'notification', '0.46.0', 'forms-and-feedback'),
     ('tracking', 'timeline-event-text', '0.18.0', 'display-data');
-
-WITH copy(name, category, summary) AS (VALUES
-    ('client_ip', 'request-data', 'Get the IP address of the client making the request.'),
-    ('cookie', 'request-data', 'Read a named cookie from the incoming request.'),
-    ('header', 'request-data', 'Read the value of one HTTP request header.'),
-    ('headers', 'request-data', 'Read all HTTP request headers as a JSON object.'),
-    ('path', 'request-data', 'Get the URL path of the current request.'),
-    ('protocol', 'request-data', 'Identify whether the request used HTTP or HTTPS.'),
-    ('request_body', 'request-data', 'Read the raw request body as text.'),
-    ('request_body_base64', 'request-data', 'Read a binary request body as a Base64 string.'),
-    ('request_method', 'request-data', 'Get the HTTP method, such as GET or POST.'),
-    ('variables', 'request-data', 'Read request or page variables as a JSON object.'),
-
-    ('link', 'links-and-routing', 'Build a page URL with optional query parameters and a fragment.'),
-    ('regex_match', 'links-and-routing', 'Match text against a regular expression and extract capture groups.'),
-    ('set_variable', 'links-and-routing', 'Build a link to this page with a query parameter changed or removed.'),
-    ('url_encode', 'links-and-routing', 'Encode text for use in a URL.'),
-
-    ('persist_uploaded_file', 'files-and-uploads', 'Save an uploaded file and return its path.'),
-    ('persist_uploaded_files', 'files-and-uploads', 'Save multiple uploads from one field and return their file details.'),
-    ('read_file_as_data_url', 'files-and-uploads', 'Read a file as a data URL for embedding in a page.'),
-    ('read_file_as_text', 'files-and-uploads', 'Read the text of a UTF-8 file from the web root.'),
-    ('uploaded_file_mime_type', 'files-and-uploads', 'Read the media type supplied by the browser for an uploaded file.'),
-    ('uploaded_file_name', 'files-and-uploads', 'Read the original filename supplied by the browser.'),
-    ('uploaded_file_path', 'files-and-uploads', 'Get the temporary path of an uploaded file.'),
-
-    ('basic_auth_password', 'identity-and-security', 'Read the password sent with HTTP Basic authentication.'),
-    ('basic_auth_username', 'identity-and-security', 'Read the username sent with HTTP Basic authentication.'),
-    ('hash_password', 'identity-and-security', 'Hash a password with Argon2id for storage.'),
-    ('hmac', 'identity-and-security', 'Sign data with a shared secret using HMAC.'),
-    ('oidc_logout_url', 'identity-and-security', 'Build a sign-out URL for an OpenID Connect session.'),
-    ('random_string', 'identity-and-security', 'Generate a cryptographically secure random string.'),
-    ('user_info', 'identity-and-security', 'Read a named claim for the signed-in user.'),
-    ('user_info_token', 'identity-and-security', 'Read all claims from the user''s OpenID Connect ID token.'),
-
-    ('fetch', 'external-services', 'Send an HTTP request and read the response body.'),
-    ('fetch_with_meta', 'external-services', 'Send an HTTP request and read its status, headers, and body.'),
-    ('send_mail', 'external-services', 'Send email with optional attachments through an SMTP server.'),
-
-    ('configuration_directory', 'server-and-runtime', 'Locate the directory for SQLPage configuration and templates.'),
-    ('current_working_directory', 'server-and-runtime', 'Get the working directory of the SQLPage server process.'),
-    ('environment_variable', 'server-and-runtime', 'Read a named environment variable from the server.'),
-    ('exec', 'server-and-runtime', 'Run a program on the server and capture its output.'),
-    ('run_sql', 'server-and-runtime', 'Run another SQLPage file and return its rows as JSON.'),
-    ('version', 'server-and-runtime', 'Read the version of SQLPage serving the page.'),
-    ('web_root', 'server-and-runtime', 'Locate the directory that holds the site''s public files.')
-)
-UPDATE sqlpage_functions SET (catalog_category, catalog_summary) = (copy.category, copy.summary)
-FROM copy WHERE sqlpage_functions.name = copy.name;
 
 -- The catalog, topic navigation, and reference pages use the same entries and links.
 CREATE VIEW reference_entry AS
