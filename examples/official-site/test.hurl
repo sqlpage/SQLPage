@@ -71,6 +71,12 @@ HTTP 200
 [Asserts]
 xpath "normalize-space(//main//h3/a[@href='/functions.sql?function=variables'])" == "variables([method])"
 
+GET http://localhost:8080/blog.sql?post=How+to+use+the+pagination+component
+HTTP 200
+[Asserts]
+body contains "idx_page"
+body not contains "An error occurred"
+
 GET http://localhost:8080/blog.sql?post=Repeating+yourself+thrice+won%27t+make+you+a+3X+developer
 HTTP 302
 [Asserts]
