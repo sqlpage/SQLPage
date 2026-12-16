@@ -751,3 +751,118 @@ test("labels each axis of a bubble tooltip with its own title", async ({
     /Weekday:\s*Tue\s*Hours:\s*4\s*Weight:\s*30/,
   );
 });
+
+const stages = (chart: Awaited<ReturnType<typeof renderChart>>) => {
+  const drawn = chart.shapes.filter(({ width }) => width > 0);
+  const widest = Math.max(...drawn.map(({ width }) => width));
+  return {
+    centers: drawn.map(({ x, width }) => x + width / 2),
+    shares: chart.shapes.map(({ width }) => width / widest),
+  };
+};
+
+const expectCentered = (centers: number[]) => {
+  for (const center of centers) expect(center).toBeCloseTo(centers[0] ?? 0, 0);
+};
+
+test("draws a funnel of centered bars labeled with their conversions", async ({
+  page,
+}) => {
+  const chart = await renderChart(page, "funnel");
+
+  expect(chart.failures).toEqual([]);
+  // The query order is neither alphabetical nor the order of a sorted axis,
+  // and markup in a stage name is displayed as text.
+  expect(chart.dataLabels).toEqual([
+    "Visits: 200",
+    "<b>Sign-ups</b> & trials: 80 (40% of previous, 40% of first)",
+    "Orders: 20 (25% of previous, 10% of first)",
+    "Renewals: 5 (25% of previous, 2.5% of first)",
+  ]);
+  const { centers, shares } = stages(chart);
+  expectCentered(centers);
+  for (const [i, share] of [1, 0.4, 0.1, 0.025].entries())
+    expect(shares[i]).toBeCloseTo(share, 2);
+
+  const bars = page.locator("#test-chart .apexcharts-bar-area");
+  await bars.nth(1).hover();
+  await expect(page.locator("#test-chart .apexcharts-tooltip")).toContainText(
+    "<b>Sign-ups</b> & trials",
+  );
+});
+
+test("shows a funnel stage that grew as more than 100%", async ({ page }) => {
+  const chart = await renderChart(page, "funnel-growth");
+
+  expect(chart.failures).toEqual([]);
+  expect(chart.dataLabels).toEqual([
+    "Leads: 50",
+    "Deals: 60 (120% of previous, 120% of first)",
+  ]);
+  const { shares } = stages(chart);
+  expect(shares[0]).toBeCloseTo(50 / 60, 2);
+  expect(shares[1]).toBe(1);
+});
+
+test("shows no percentages in a funnel whose first stage is empty", async ({
+  page,
+}) => {
+  const chart = await renderChart(page, "funnel-empty-first");
+
+  expect(chart.failures).toEqual([]);
+  expect(chart.dataLabels).toEqual(["Visits: 0", "Sign-ups: 50", "Orders: 25"]);
+  expectCentered(stages(chart).centers);
+});
+
+test("compares the stages of each funnel series within that series", async ({
+  page,
+}) => {
+  const chart = await renderChart(page, "funnel-series");
+
+  expect(chart.failures).toEqual([]);
+  await expect(page.locator("#test-chart .apexcharts-legend-text")).toHaveText([
+    "Web",
+    "Store",
+  ]);
+  // Stages keep the order of the query, and Store has no row for Visits.
+  expect(chart.dataLabels).toEqual([
+    "Ads: 200",
+    "Visits: 100 (50% of previous, 50% of first)",
+    "Orders: 20 (20% of previous, 10% of first)",
+    "Ads: 50",
+    "",
+    "Orders: 40 (80% of previous, 80% of first)",
+  ]);
+  const { centers, shares } = stages(chart);
+  expectCentered(centers);
+  for (const [i, share] of [1, 0.5, 0.1, 0.25, 0, 0.2].entries())
+    expect(shares[i]).toBeCloseTo(share, 2);
+});
+
+test("draws a funnel to scale whatever its axis options", async ({ page }) => {
+  const chart = await renderChart(page, "funnel-ignored-options");
+
+  expect(chart.failures).toEqual([]);
+  expect(chart.dataLabels).toEqual([
+    "2: 200",
+    "10: 80 (40% of previous, 40% of first)",
+    "1: 20 (25% of previous, 10% of first)",
+  ]);
+  expect(chart.referenceLines.lines).toBe(0);
+  const { centers, shares } = stages(chart);
+  expectCentered(centers);
+  expect(chart.shapes[0]?.x, "the widest bar fits").toBeGreaterThanOrEqual(0);
+  for (const [i, share] of [1, 0.4, 0.1].entries())
+    expect(shares[i]).toBeCloseTo(share, 2);
+});
+
+test("leaves horizontal bars on their common baseline", async ({ page }) => {
+  const chart = await renderChart(page, "colored-horizontal-bar");
+
+  const [first, second, third] = chart.shapes;
+  assert.ok(first && second && third);
+  expect(second.x).toBeCloseTo(first.x, 0);
+  expect(third.x).toBeCloseTo(first.x, 0);
+  expect(chart.rowLabels).toEqual(["30 days", "60 days", "90 days"]);
+  expect(chart.dataLabels).toEqual([]);
+});
