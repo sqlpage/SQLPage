@@ -5,6 +5,7 @@ import {
   align_series_for,
   type ChartPoint,
   type ChartSeries,
+  funnel_conversions,
   merged_x_values,
   xaxis_type_for,
 } from "../../frontend/src/chart_series.ts";
@@ -354,4 +355,37 @@ test("align_series_for leaves unstacked series without labels alone", () => {
   ];
 
   assert.equal(align_series_for(lines, "line", UNSTACKED), lines);
+});
+
+test("compares each funnel stage with the previous and the first one", () => {
+  assert.deepEqual(funnel_conversions([200, 80, 20, 5]), [
+    {},
+    { of_previous: 0.4, of_first: 0.4 },
+    { of_previous: 0.25, of_first: 0.1 },
+    { of_previous: 0.25, of_first: 0.025 },
+  ]);
+});
+
+test("does not clamp a funnel stage larger than the previous one", () => {
+  assert.deepEqual(funnel_conversions([50, 60]), [
+    {},
+    { of_previous: 1.2, of_first: 1.2 },
+  ]);
+});
+
+test("leaves out funnel conversions that have nothing to divide by", () => {
+  const none = { of_previous: undefined, of_first: undefined };
+  for (const first of [0, null, "unknown", -10])
+    assert.deepEqual(funnel_conversions([first, 50, 25]), [{}, none, none]);
+  assert.deepEqual(funnel_conversions([0, 0]), [{}, none]);
+  assert.deepEqual(funnel_conversions([100, 0, 5]), [
+    {},
+    { of_previous: 0, of_first: 0 },
+    { of_previous: undefined, of_first: 0.05 },
+  ]);
+  assert.deepEqual(funnel_conversions([100, null, "5"]), [
+    {},
+    none,
+    { of_previous: undefined, of_first: 0.05 },
+  ]);
 });

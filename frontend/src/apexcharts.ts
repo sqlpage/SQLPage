@@ -1,9 +1,15 @@
 import type { ApexOptions } from "apexcharts";
 import ApexCharts from "apexcharts";
-import { type ReferenceLine, read_chart_data } from "./chart_data.ts";
 import {
+  type ChartData,
+  type ReferenceLine,
+  read_chart_data,
+} from "./chart_data.ts";
+import {
+  align_series,
   align_series_for,
   type ChartSeries,
+  funnel_conversions,
   type PlotValue,
   type Series,
   type XValue,
@@ -61,6 +67,32 @@ const pieLabel =
 
 const numberLabel = (value: string | number) =>
   value == null ? "" : value.toLocaleString?.() || String(value);
+
+const percentLabel = (ratio: number) =>
+  ratio.toLocaleString(undefined, {
+    style: "percent",
+    maximumFractionDigits: 1,
+  });
+
+// ApexCharts hides the axis that would name the stages of a funnel, so the
+// labels name them.
+const funnelLabel =
+  (series: ChartSeries[]) => (value: string | number, point?: PointIndex) => {
+    const stage =
+      point && series[point.seriesIndex]?.data[point.dataPointIndex];
+    // A series that skips a stage of the other ones has no bar to label.
+    if (!stage?.conversion) return "";
+    const { of_previous, of_first } = stage.conversion;
+    const name = String(stage.x ?? "");
+    const label = Number.isFinite(value)
+      ? `${name}: ${numberLabel(value)}`
+      : name;
+    const conversions = [
+      of_previous !== undefined && `${percentLabel(of_previous)} of previous`,
+      of_first !== undefined && `${percentLabel(of_first)} of first`,
+    ].filter(Boolean);
+    return conversions.length ? `${label} (${conversions.join(", ")})` : label;
+  };
 
 const dateLabel = (value: number) => {
   const date = new Date(value);
@@ -182,7 +214,26 @@ const STROKE_WIDTHS = new Map([
   ["area", 3],
   ["line", 2],
 ]);
-const APEXCHARTS_TYPE_ALIASES = new Map([["column", "bar"]]);
+const APEXCHARTS_TYPE_ALIASES = new Map([
+  ["column", "bar"],
+  ["funnel", "bar"],
+]);
+
+/**
+ * A funnel is drawn as labeled horizontal bars around a common center. They
+ * have no baseline, so the options that place values on an axis do not apply.
+ */
+const funnel_data = (data: ChartData): ChartData => ({
+  ...data,
+  horizontal: true,
+  labels: true,
+  time: false,
+  stacked: false,
+  logarithmic: false,
+  ymin: undefined,
+  ymax: undefined,
+  reference_lines: [],
+});
 
 const named_color = (name: unknown): string | undefined =>
   typeof name === "string" ? colorNames.get(name) : undefined;
@@ -229,7 +280,9 @@ function build_sqlpage_chart(c: HTMLElement) {
   const chartContainer = c.querySelector<HTMLElement>(".chart");
   if (!data_element || !chartContainer)
     throw new Error("Chart component is missing its data or container");
-  const data = read_chart_data(data_element.textContent);
+  const chart_data = read_chart_data(data_element.textContent);
+  const is_funnel = chart_data.type === "funnel";
+  const data = is_funnel ? funnel_data(chart_data) : chart_data;
   chartContainer.innerHTML = "";
   const is_timeseries = data.time;
   const chart_type =
@@ -238,6 +291,7 @@ function build_sqlpage_chart(c: HTMLElement) {
   const is_stacked = data.stacked && STACKABLE_CHART_TYPES.includes(chart_type);
   const { points } = data;
   const series_map: Series = new Map();
+  const stages = new Set<XValue>();
   for (const { name, x: old_x, y: old_y, color, z, link } of points) {
     const point_series: ChartSeries = series_map.get(name) ?? {
       name,
@@ -253,6 +307,7 @@ function build_sqlpage_chart(c: HTMLElement) {
       else x = new Date(x ?? 0);
     }
     if (data.horizontal && typeof x === "number") x = String(x);
+    stages.add(x);
     point_series.data.push({
       x,
       y,
@@ -269,10 +324,19 @@ function build_sqlpage_chart(c: HTMLElement) {
   ];
 
   const chart_series = [...series_map.values()];
+  if (is_funnel) {
+    for (const { data } of chart_series) {
+      const conversions = funnel_conversions(data.map(({ y }) => y));
+      for (const [i, point] of data.entries())
+        point.conversion = conversions[i];
+    }
+  }
+  const align = (series: ChartSeries[]) =>
+    is_funnel
+      ? align_series(series, null, [...stages])
+      : align_series_for(series, chart_type, is_stacked);
   const aligned_series =
-    chart_series.length > 1
-      ? align_series_for(chart_series, chart_type, is_stacked)
-      : chart_series;
+    chart_series.length > 1 ? align(chart_series) : chart_series;
   const xaxis_type = xaxis_type_for(
     chart_series,
     chart_type,
@@ -413,7 +477,9 @@ function build_sqlpage_chart(c: HTMLElement) {
         ? pieLabel(pie_labels)
         : chart_type === "rangeBar"
           ? rangeBarLabel(aligned_series.map(({ name }) => name))
-          : numberLabel,
+          : is_funnel
+            ? funnelLabel(aligned_series)
+            : numberLabel,
     },
     fill: {
       type: chart_type === "area" ? "gradient" : "solid",
@@ -501,6 +567,8 @@ function build_sqlpage_chart(c: HTMLElement) {
       bar: {
         horizontal: data.horizontal || chart_type === "rangeBar",
         borderRadius: 5,
+        isFunnel: is_funnel,
+        isFunnel3d: false,
       },
       bubble: { minBubbleRadius: 5 },
     },
