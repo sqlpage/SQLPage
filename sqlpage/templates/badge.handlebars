@@ -1,0 +1,38 @@
+{{!--
+Display short labels, categories, or statuses in a row.
+
+Return one row per badge. Badges wrap onto another line when they run out of space.
+
+## Top-level parameters
+
+ - **id** (TEXT)
+ - **class** (TEXT)
+ - **center** (BOOLEAN): Center the badges horizontally.
+ - **size** (TEXT): Badge size (sm or lg).
+ - **light** (BOOLEAN): Use a light background for colored badges.
+ - **pill** (BOOLEAN): Round the ends of the badges.
+ - **outline** (BOOLEAN): Draw a border around each badge with a transparent background. This takes precedence over light.
+
+## Row-level parameters
+
+ - **title** (TEXT, required): The label displayed on the badge.
+ - **color** (COLOR): A base color such as red, green, blue, or primary.
+ - **link** (URL): Make the badge a link to this URL.
+--}}
+<div{{#if id}} id="{{id}}"{{/if}} class="badges-list my-2{{#if center}} justify-content-center{{/if}} {{class}}">
+{{#each_row}}
+{{#delay}}
+{{#if ../size}} badge-{{../size}}{{/if}}
+{{#if ../pill}} badge-pill{{/if}}
+{{#if ../outline}} badge-outline bg-transparent{{#if color}} text-{{color}}{{/if}}
+{{else if color}}
+    {{#if ../light}} bg-{{color}}-lt{{else}} bg-{{color}} text-{{color}}-fg{{/if}}
+{{/if}}
+{{/delay}}
+{{#if link}}
+    <a href="{{link}}" class="badge {{flush_delayed}}">{{title}}</a>
+{{else}}
+    <span class="badge {{flush_delayed}}">{{title}}</span>
+{{/if}}
+{{/each_row}}
+</div>
