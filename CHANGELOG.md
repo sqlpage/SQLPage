@@ -4,6 +4,7 @@
 
 - Add custom HTML attributes to forms, buttons, datagrids, cards, lists and tables with `html_attributes` (`_sqlpage_html_attributes` on table rows). Check queries using `SELECT *` for these newly interpreted columns before upgrading. ([#631](https://github.com/sqlpage/SQLPage/issues/631))
 - The `map` component ignores unsupported GeoJSON feature properties to prevent untrusted data from inserting HTML into map credits.
+  - Thanks to [@qedix](https://github.com/qedix) for reporting this.
 - Development error pages highlight the failing SQL expression or statement with its original line numbers and include a copyable report. Template errors show the template location and the SQL that produced the affected component. SQLite and PostgreSQL error positions in generated SQL appear with the query sent to the database. Production error pages give visitors a reference to share with the site owner. Use `environment = "production"` on public sites because development reports can include form values and request headers.
 - Unhandled SQL errors before the response starts return HTTP 500 in development as they already did in production. Clients can request JSON or NDJSON error responses. Once streaming starts, the HTTP status cannot change.
 - Static files on disk and in the database report their actual `Last-Modified` time. Browsers can reuse cached files when they have not changed. ([#1323](https://github.com/sqlpage/SQLPage/issues/1323))
