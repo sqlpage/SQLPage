@@ -2,6 +2,8 @@
 
 ## unreleased
 
+- Buttons can display inline badges or notification indicators with the `badge` property. ([#1471](https://github.com/sqlpage/SQLPage/pull/1471))
+
 - Add custom HTML attributes to forms, buttons, datagrids, cards, lists and tables with `html_attributes` (`_sqlpage_html_attributes` on table rows). Check queries using `SELECT *` for these newly interpreted columns before upgrading. ([#631](https://github.com/sqlpage/SQLPage/issues/631))
 - The `map` component ignores unsupported GeoJSON feature properties to prevent untrusted data from inserting HTML into map credits.
   - Thanks to [@qedix](https://github.com/qedix) for reporting this.
