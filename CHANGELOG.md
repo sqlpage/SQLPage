@@ -2,8 +2,8 @@
 
 ## unreleased
 
-- Database-backed files are matched by their exact path, regardless of the database collation. Previously, on a database whose collation treats different spellings as equal (the default on MySQL, MariaDB and SQL Server), an unauthenticated request could execute a protected SQL file from `sqlpage_files` by using a case or accent variant of its path when `oidc_protected_paths` protected specific paths. Applications using the default `oidc_protected_paths = ["/"]` or local files are unaffected by this issue. Files that relied on a case-insensitive database lookup must use their stored spelling.
-  - If you cannot upgrade immediately, set `oidc_protected_paths` to `["/"]` and `oidc_public_paths` to `[]`, then restart SQLPage. This requires authentication for every page until you upgrade.
+- **Security fix: OIDC-protected pages could be opened without login when stored in `sqlpage_files`.** Affected: sites with custom `oidc_protected_paths` (not the default `/`) that store protected files in the database on MySQL, MariaDB, SQL Server or another case- or accent-insensitive collation. Impact: an unauthenticated visitor could open a protected page by using a differently cased or accented spelling of its path. Database file paths are now matched exactly, including case and accents. Everyone else is unaffected.
+  - If you cannot upgrade immediately, set `oidc_protected_paths` to `["/"]` and `oidc_public_paths` to `[]` to require login for all pages.
   - Thanks to [@ucsurf](https://github.com/ucsurf) for reporting this.
 - Buttons can display inline badges or notification indicators with the `badge` property. ([#1471](https://github.com/sqlpage/SQLPage/pull/1471))
 
