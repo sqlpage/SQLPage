@@ -310,6 +310,7 @@ CREATE TABLE sqlpage_files(
 
 Make sure to update `last_modified` every time you update the contents of a file (or do it inside a TRIGGER).
 SQLPage will re-parse a file from the database only when it has been modified.
+File paths are matched exactly, including letter case, independently of the database collation.
 For static files, SQLPage uses this timestamp for the HTTP `Last-Modified` header.
 Store timestamps in UTC. Browsers cannot distinguish versions modified in the same second using this header.
 

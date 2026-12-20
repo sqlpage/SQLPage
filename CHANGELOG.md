@@ -2,6 +2,9 @@
 
 ## unreleased
 
+- **Security fix: OIDC-protected pages could be opened without login when stored in `sqlpage_files`.** Affected: sites with custom `oidc_protected_paths` (not the default `/`) that store protected files in the database on MySQL, MariaDB, SQL Server or another case- or accent-insensitive collation. Impact: an unauthenticated visitor could open a protected page by using a differently cased or accented spelling of its path. Database file paths are now matched exactly, including case and accents. Everyone else is unaffected.
+  - If you cannot upgrade immediately, set `oidc_protected_paths` to `["/"]` and `oidc_public_paths` to `[]` to require login for all pages.
+  - Thanks to [@ucsurf](https://github.com/ucsurf) for reporting this.
 - Buttons can display inline badges or notification indicators with the `badge` property. ([#1471](https://github.com/sqlpage/SQLPage/pull/1471))
 
 - Add custom HTML attributes to forms, buttons, datagrids, cards, lists and tables with `html_attributes` (`_sqlpage_html_attributes` on table rows). Check queries using `SELECT *` for these newly interpreted columns before upgrading. ([#631](https://github.com/sqlpage/SQLPage/issues/631))
