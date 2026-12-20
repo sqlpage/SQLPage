@@ -355,7 +355,7 @@ impl DbFsQueries {
 
     async fn make_last_modified_query(db: &Database) -> anyhow::Result<AnyStatement<'static>> {
         let last_modified_query = format!(
-            "SELECT last_modified from sqlpage_files WHERE path = {}",
+            "SELECT path, last_modified from sqlpage_files WHERE path = {}",
             make_placeholder(db.info.kind, 1),
         );
         let param_types: &[AnyTypeInfo; 1] = &[<str as Type<Postgres>>::type_info().into()];
@@ -365,7 +365,7 @@ impl DbFsQueries {
 
     async fn make_read_file_query(db: &Database) -> anyhow::Result<AnyStatement<'static>> {
         let read_file_query = format!(
-            "SELECT contents from sqlpage_files WHERE path = {}",
+            "SELECT path, contents from sqlpage_files WHERE path = {}",
             make_placeholder(db.info.kind, 1),
         );
         let param_types: &[AnyTypeInfo; 1] = &[<str as Type<Postgres>>::type_info().into()];
@@ -375,7 +375,7 @@ impl DbFsQueries {
 
     async fn make_exists_query(db: &Database) -> anyhow::Result<AnyStatement<'static>> {
         let exists_query = format!(
-            "SELECT 1 from sqlpage_files WHERE path = {}",
+            "SELECT path from sqlpage_files WHERE path = {}",
             make_placeholder(db.info.kind, 1),
         );
         let param_types: &[AnyTypeInfo; 1] = &[<str as Type<Postgres>>::type_info().into()];
@@ -387,10 +387,11 @@ impl DbFsQueries {
         app_state: &AppState,
         path: &Path,
     ) -> anyhow::Result<Option<DateTime<Utc>>> {
+        let requested = database_path(path);
         let Some(row) = self
             .last_modified
             .query()
-            .bind(path.display().to_string())
+            .bind(&requested)
             .fetch_optional(&app_state.db.connection)
             .await
             .with_context(|| {
@@ -402,10 +403,20 @@ impl DbFsQueries {
         else {
             return Ok(None);
         };
+        let stored_path: String = row.try_get(0).with_context(|| {
+            format!(
+                "Unable to decode the path of {} from the database",
+                path.display()
+            )
+        })?;
+        if stored_path != requested {
+            log_database_path_mismatch(&stored_path, path);
+            return Ok(None);
+        }
         // PostgreSQL TIMESTAMP and SQL Server DATETIME2 store no time zone.
-        row.try_get::<Option<DateTime<Utc>>, _>(0)
+        row.try_get::<Option<DateTime<Utc>>, _>(1)
             .or_else(|_| {
-                row.try_get::<Option<NaiveDateTime>, _>(0)
+                row.try_get::<Option<NaiveDateTime>, _>(1)
                     .map(|time| time.map(|t| t.and_utc()))
             })
             .with_context(|| {
@@ -418,47 +429,121 @@ impl DbFsQueries {
 
     async fn read_file(&self, app_state: &AppState, path: &Path) -> anyhow::Result<Vec<u8>> {
         log::debug!("Reading file {} from the database", path.display());
+        let requested = database_path(path);
         self.read_file
-            .query_as::<(Vec<u8>,)>()
-            .bind(path.display().to_string())
+            .query_as::<(String, Vec<u8>)>()
+            .bind(&requested)
             .fetch_optional(&app_state.db.connection)
             .await
             .map_err(anyhow::Error::from)
-            .and_then(|modified| {
-                if let Some((modified,)) = modified {
-                    Ok(modified)
-                } else {
+            .and_then(|row| match row {
+                Some((stored_path, contents)) if stored_path == requested => Ok(contents),
+                Some((stored_path, _)) => {
+                    log_database_path_mismatch(&stored_path, path);
                     Err(ErrorWithStatus {
                         status: actix_web::http::StatusCode::NOT_FOUND,
                     }
                     .into())
                 }
+                None => Err(ErrorWithStatus {
+                    status: actix_web::http::StatusCode::NOT_FOUND,
+                }
+                .into()),
             })
             .with_context(|| format!("Unable to read {} from the database", path.display()))
     }
 
     async fn file_exists(&self, app_state: &AppState, path: &Path) -> anyhow::Result<bool> {
-        let query = self
-            .exists
-            .query_as::<(i32,)>()
-            .bind(path.display().to_string());
+        let requested = database_path(path);
+        let query = self.exists.query_as::<(String,)>().bind(&requested);
         log::trace!(
             "Checking if file {} exists by executing query: \n\
             {}\n\
             with parameters: {:?}",
             path.display(),
             self.exists.sql(),
-            (path,)
+            (&requested,)
         );
         let result = query.fetch_optional(&app_state.db.connection).await;
         log::debug!("DB File exists result: {result:?}");
-        result.map(|result| result.is_some()).with_context(|| {
-            format!(
-                "Unable to check if {} exists in the database",
-                path.display()
-            )
-        })
+        result
+            .map(|row| row.is_some_and(|(stored_path,)| stored_path == requested))
+            .with_context(|| {
+                format!(
+                    "Unable to check if {} exists in the database",
+                    path.display()
+                )
+            })
     }
+}
+
+/// The spelling bound in database queries. Database collations may consider
+/// other spellings equal, so callers compare the stored path with this value.
+fn database_path(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+fn log_database_path_mismatch(stored_path: &str, requested: &Path) {
+    log::debug!(
+        "Ignoring database file {stored_path:?} returned for requested path {}",
+        requested.display()
+    );
+}
+
+#[actix_web::test]
+async fn test_database_file_paths_match_exactly() -> anyhow::Result<()> {
+    use crate::app_config;
+    use sqlx::executor::Executor;
+
+    let mut config = app_config::tests::test_config();
+    if !config.database_url.starts_with("sqlite") {
+        return Ok(());
+    }
+    config.database_url =
+        "sqlite://file:test_database_file_paths_match_exactly?mode=memory&cache=shared".to_string();
+    let state = AppState::init(&config).await?;
+    let conn = &state.db.connection;
+    conn.execute("DROP TABLE IF EXISTS sqlpage_files").await?;
+    conn.execute(
+        "CREATE TABLE sqlpage_files(path VARCHAR(255) NOT NULL PRIMARY KEY COLLATE NOCASE, \
+         contents BLOB, last_modified TIMESTAMP DEFAULT CURRENT_TIMESTAMP)",
+    )
+    .await?;
+
+    let insert_sql = format!(
+        "INSERT INTO sqlpage_files(path, contents) VALUES ({}, {})",
+        make_placeholder(state.db.info.kind, 1),
+        make_placeholder(state.db.info.kind, 2)
+    );
+    sqlx::query::query(&insert_sql)
+        .bind("keys/secret.sql")
+        .bind(b"select 'text' as component, 'secret' as contents;".as_slice())
+        .execute(conn)
+        .await?;
+
+    // The NOCASE collation folds U+212A KELVIN SIGN to ASCII k.
+    let folded = sqlx::query_as::query_as::<_, (String,)>(
+        "SELECT path FROM sqlpage_files WHERE path = '\u{212A}eys/secret.sql'",
+    )
+    .fetch_optional(conn)
+    .await?;
+    assert_eq!(
+        folded.map(|(path,)| path).as_deref(),
+        Some("keys/secret.sql")
+    );
+
+    let local_root = tempfile::tempdir()?;
+    let fs = FileSystem::init(local_root.path(), &state.db).await;
+    let alias = FileAccess::unprivileged(Path::new("\u{212A}eys/secret.sql"))?;
+    assert!(!fs.file_exists(&state, alias).await?);
+    assert!(fs.modified_at(&state, alias).await?.is_none());
+    let error = fs.read_file(&state, alias).await.unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<ErrorWithStatus>().map(|e| e.status),
+        Some(actix_web::http::StatusCode::NOT_FOUND)
+    );
+
+    Ok(())
 }
 
 #[actix_web::test]

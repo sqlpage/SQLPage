@@ -2,6 +2,9 @@
 
 ## unreleased
 
+- Database-backed files are matched by their exact path, regardless of the database collation. Previously, on a database whose collation treats different spellings as equal (the default on MySQL, MariaDB and SQL Server), an unauthenticated request could execute a protected SQL file from `sqlpage_files` by using a case or accent variant of its path when `oidc_protected_paths` protected specific paths. Applications using the default `oidc_protected_paths = ["/"]` or local files are unaffected by this issue. Files that relied on a case-insensitive database lookup must use their stored spelling.
+  - If you cannot upgrade immediately, set `oidc_protected_paths` to `["/"]` and `oidc_public_paths` to `[]`, then restart SQLPage. This requires authentication for every page until you upgrade.
+  - Thanks to [@ucsurf](https://github.com/ucsurf) for reporting this.
 - Buttons can display inline badges or notification indicators with the `badge` property. ([#1471](https://github.com/sqlpage/SQLPage/pull/1471))
 
 - Add custom HTML attributes to forms, buttons, datagrids, cards, lists and tables with `html_attributes` (`_sqlpage_html_attributes` on table rows). Check queries using `SELECT *` for these newly interpreted columns before upgrading. ([#631](https://github.com/sqlpage/SQLPage/issues/631))
