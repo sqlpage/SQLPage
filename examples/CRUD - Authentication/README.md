@@ -63,27 +63,23 @@ The login form passes it further in a similar fashion to the create_session.sql 
 SELECT
     'form'  AS component,
     'Login' AS title,
-    'create_session.sql' || ifnull('?path=' || $path, '') AS action;
+    'create_session.sql' || ifnull('?path=' || sqlpage.url_encode($path), '') AS action;
 ```
 If authentication fails, create_session.sql redirects back to login.sql and makes sure to pass the $path value alone (as a part of the "link" property):
 
 ```sql
 SELECT
     'authentication' AS component,
-    'login.sql?' || ifnull('path=' || $path, '') || '&error=1' AS link,
+    'login.sql?' || ifnull('path=' || sqlpage.url_encode($path), '') || '&error=1' AS link,
     :password AS password,
     (SELECT password_hash
      FROM "accounts"
      WHERE username = :username) AS password_hash;
 ```
 
-If authentication succeeds, create_session.sql redirects back to starting page using the $path value as the final redirect target:
+Login, logout and currency edits use [local_path.sql](www/local_path.sql) to check the return path. It accepts local paths such as `/currencies_list.sql`, `currencies_list.sql`, `./intro.sql` and `../intro.sql`. It rejects external URLs, paths starting with `//`, backslashes, percent escapes and control characters.
 
-```sql
-SELECT
-    'redirect' AS component,
-    ifnull($path, '/') AS link;
-```
+If the path is missing or unsafe, login redirects to `/`, logout to `/login.sql` and currency edits to `/currencies_list.sql`.
 
 ### Adding User/Login/Logout buttons to the page menu
 
