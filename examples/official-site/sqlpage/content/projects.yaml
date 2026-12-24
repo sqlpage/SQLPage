@@ -67,3 +67,7 @@ entries:
     folder: rich-text-editor
     db_engine: sqlite
     description: A rich text editor with bold, italic, lists, images, and more. It posts its contents as Markdown.
+  - title: Background Worker
+    folder: background-worker
+    db_engine: sqlite
+    description: Queue a comparison in SQLite, run it in a separate Python process and return to the saved result.
