@@ -1,8 +1,7 @@
--- Only the experiment name comes from the form. Freeze both samples together.
-insert into comparisons (experiment, control_ms, variant_ms)
-select name, control_ms, variant_ms
-from experiments
-where name = :experiment
-on conflict (experiment, control_ms, variant_ms) do nothing;
+set csv = sqlpage.read_file_as_text(sqlpage.uploaded_file_path('sales'));
 
-select 'redirect' as component, '/' as link;
+select 'redirect' as component,
+       case when sqlpage.request_method() = 'POST' and $csv is not null
+            then '/?report=' || queue_sales_report($csv)::text
+            else '/'
+       end as link;

@@ -1,53 +1,96 @@
-"""Complete one pending comparison, then exit."""
+"""Summarize one uploaded sales report per PostgreSQL transaction."""
 
-import json
-import sqlite3
-from contextlib import closing
-from itertools import combinations
-from math import comb
-from pathlib import Path
+import csv
+import os
+import re
+import signal
+from collections import Counter
+from io import StringIO
 
-
-def compare(control, variant):
-    """Count label assignments with at least the observed absolute mean gap."""
-    if not (isinstance(control, list) and isinstance(variant, list)
-            and 1 <= len(control) == len(variant) <= 12):
-        raise ValueError("Use two groups of the same size, 1 to 12 timings each.")
-    samples = control + variant
-    if any(type(x) is not int or x < 0 for x in samples):
-        raise ValueError("Expected nonnegative whole milliseconds.")
-
-    # The groups have equal size, so we can compare sums without rounding.
-    gap = abs(sum(control) - sum(variant))
-    total = sum(samples)
-    extreme = sum(
-        abs(2 * sum(group) - total) >= gap
-        for group in combinations(samples, len(control))
-    )
-    return extreme, comb(len(samples), len(control))
+MAX_INT = 2_147_483_647
 
 
-def run_one(path):
-    with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)) as db:
+def summarize(text):
+    rows = csv.reader(StringIO(text.removeprefix("\ufeff"), newline=""), strict=True)
+    if next(rows, None) != ["sku", "quantity"]:
+        raise ValueError
+
+    totals = Counter()
+    for count, (sku, quantity) in enumerate(rows, 1):
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", sku):
+            raise ValueError
+        if not re.fullmatch(r"[0-9]{1,10}", quantity):
+            raise ValueError
+        units = int(quantity)
+        if not 1 <= units <= MAX_INT or count > MAX_INT:
+            raise ValueError
+        totals[sku] += units
+
+    if not totals:
+        raise ValueError
+    top = min(totals, key=lambda sku: (-totals[sku], sku))
+    return count, len(totals), sum(totals.values()), top, totals[top]
+
+
+def work_one(db):
+    # Keep the lock through the calculation. A crash rolls the whole job back.
+    with db.transaction():
         row = db.execute("""
-            select id, control_ms, variant_ms from comparisons
-            where total is null order by id limit 1
+            SELECT id, csv_data FROM sales_reports
+            WHERE status = 'pending'
+            ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
         """).fetchone()
         if row is None:
-            return "Idle"
+            return False
+        job_id, text = row
+        try:
+            result = summarize(text)
+        except (ValueError, csv.Error):
+            db.execute("""
+                UPDATE sales_reports SET status = 'failed'
+                WHERE id = %s
+            """, (job_id,))
+        else:
+            db.execute("""
+                UPDATE sales_reports SET status = 'done',
+                    row_count = %s, sku_count = %s, units = %s,
+                    top_sku = %s, top_units = %s
+                WHERE id = %s
+            """, (*result, job_id))
+    return True
 
-        # Finish the read before starting the calculation. No write lock is held.
-        job, control, variant = row
-        extreme, total = compare(json.loads(control), json.loads(variant))
-        with db:
-            saved = db.execute("""
-                update comparisons set extreme = ?, total = ?
-                where id = ? and control_ms = ? and variant_ms = ? and total is null
-            """, (extreme, total, job, control, variant))
-            if saved.rowcount != 1:
-                raise RuntimeError("Job changed during processing. Check the saved result.")
-        return f"Job {job}: {extreme} of {total}"
+
+def main():
+    import psycopg
+
+    stopping = False
+
+    def stop(signum, frame):
+        nonlocal stopping
+        stopping = True
+
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+    url = os.environ["DATABASE_URL"]
+    try:
+        with (
+            psycopg.connect(url, autocommit=True) as listener,
+            psycopg.connect(url, autocommit=True) as db,
+        ):
+            # Listen before draining. Commits during a job wake the idle listener.
+            listener.execute("LISTEN sales_reports")
+            while not stopping:
+                if work_one(db):
+                    continue
+                # Wait on the socket, checking for shutdown once a second.
+                # Recheck after 30s in case another worker rolled back a lock.
+                for _ in range(30):
+                    if stopping or list(listener.notifies(timeout=1, stop_after=1)):
+                        break
+    except psycopg.Error:
+        # Compose restarts the worker, which listens and drains again.
+        raise SystemExit("PostgreSQL error. Restart the worker.") from None
 
 
 if __name__ == "__main__":
-    print(run_one(Path(__file__).resolve().with_name("jobs.db")))
+    main()

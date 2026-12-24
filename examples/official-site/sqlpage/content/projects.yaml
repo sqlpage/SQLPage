@@ -69,5 +69,5 @@ entries:
     description: A rich text editor with bold, italic, lists, images, and more. It posts its contents as Markdown.
   - title: Background Worker
     folder: background-worker
-    db_engine: sqlite
-    description: Queue a comparison in SQLite, run it in a separate Python process and return to the saved result.
+    db_engine: postgres
+    description: Upload a sales CSV and reopen the report after a Python worker processes it. PostgreSQL wakes the worker on commit.
