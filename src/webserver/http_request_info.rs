@@ -193,8 +193,7 @@ pub(crate) async fn extract_request_info(
         )
     });
     let get_variables = web::Query::<Vec<(String, String)>>::from_query(req.query_string())
-        .map(web::Query::into_inner)
-        .unwrap_or_default();
+        .map_or_default(web::Query::into_inner);
     let client_ip = req.peer_addr().map(|addr| addr.ip());
 
     let raw_cookies = req.cookies();
@@ -239,8 +238,7 @@ async fn extract_post_data(
     let content_type = http_req
         .headers()
         .get(&CONTENT_TYPE)
-        .map(AsRef::as_ref)
-        .unwrap_or_default();
+        .map_or_default(AsRef::as_ref);
     if content_type.starts_with(b"application/x-www-form-urlencoded") {
         let vars = extract_urlencoded_post_variables(http_req, payload).await?;
         Ok((vars, Vec::new(), None))

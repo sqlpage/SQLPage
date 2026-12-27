@@ -98,7 +98,7 @@ jobs:
       - name: Submit signing request to SignPath
         if: matrix.os == 'windows-latest'
         id: signpath
-        uses: signpath/github-action-submit-signing-request@v3.0
+        uses: signpath/github-action-submit-signing-request@v3.3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: '45fd8443-c7ca-4d29-a68b-608948185335'
@@ -185,7 +185,7 @@ jobs:
           zip -r sqlpage-windows.zip sqlpage.exe sqlpage/migrations sqlpage/templates sqlpage/sqlpage.json;
       - name: Create Release
         id: create_release
-        uses: softprops/action-gh-release@v3.0.4
+        uses: softprops/action-gh-release@v3.1.1
         with:
           name: ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}

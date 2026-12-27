@@ -77,9 +77,8 @@ impl RequestContext {
         execution: &super::http_request_info::ExecutionContext,
     ) -> Self {
         let request = execution.request.clone();
-        let response_format = Accept::parse(req)
-            .map(|accept| ResponseFormat::from_accept_header(&accept))
-            .unwrap_or_default();
+        let response_format =
+            Accept::parse(req).map_or_default(|accept| ResponseFormat::from_accept_header(&accept));
         Self {
             reference: req
                 .extensions()

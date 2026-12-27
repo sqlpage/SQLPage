@@ -152,8 +152,7 @@ fn format_request_line_and_headers(req: &ServiceRequest) -> String {
 async fn format_body(req: &mut ServiceRequest) -> Vec<u8> {
     req.extract::<web::Bytes>()
         .await
-        .map(|b| b.to_vec())
-        .unwrap_or_default()
+        .map_or_default(|b| b.to_vec())
 }
 
 fn build_echo_response(body: &[u8], meta: String) -> HttpResponse {

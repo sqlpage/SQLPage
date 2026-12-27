@@ -112,7 +112,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      FUZZ_TOOLCHAIN: nightly-2026-10-21
+      FUZZ_TOOLCHAIN: nightly-2026-12-26
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/install-frontend-dependencies

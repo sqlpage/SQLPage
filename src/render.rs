@@ -1158,8 +1158,7 @@ impl SplitTemplateRenderer {
             self.split_template
                 .parts
                 .name()
-                .map(|n| format!(" ('{n}')"))
-                .unwrap_or_default(),
+                .map_or_default(|n| format!(" ('{n}')")),
         );
         let mut render_context = handlebars::RenderContext::new(None);
         let blk = render_context
@@ -1231,8 +1230,7 @@ impl SplitTemplateRenderer {
             self.split_template
                 .parts
                 .name()
-                .map(|name| format!("('{name}')"))
-                .unwrap_or_default(),
+                .map_or_default(|name| format!("('{name}')")),
         );
         if let Some(mut local_vars) = self.local_vars.take() {
             let mut render_context = handlebars::RenderContext::new(None);

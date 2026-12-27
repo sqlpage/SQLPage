@@ -24,14 +24,14 @@
 - New `navbar_toggle_label` property on the `shell` and `close_label` property on the `alert` component, to translate the accessible names of the menu toggle button and of the alert close button. ([#1632](https://github.com/sqlpage/SQLPage/issues/1632))
 - Charts with `time` enabled now show both occurrences of the repeated local hour when daylight saving time ends.
 - Charts use the last MIT-licensed ApexCharts release (4.7.0). The download menu moves to the chart header, and numeric axes can show fractional ticks instead of rounding them. Check logarithmic axes, irregular stacks and annotations on empty charts, which lack fixes from later releases.
-- Components can use 347 new icon names, including `chart-gantt`, `brain-ai`, and `home-pin`. If you use `align-justified`, change it to `align-left-justified`.
+- Components can use 517 new icon names, including `chart-gantt`, `brain-ai`, and `home-pin`. The existing `align-justified` name still works.
 - Tabler 1.8 adjusts text colors for contrast. Custom themes can set separate text colors such as `--tblr-red-text` for `.text-red`.
 - Searchable selects now match `Straße` when you type `strasse`.
-- `sqlpage.send_mail` preserves quoted local parts in email addresses and handles SMTP replies and message bodies more safely, including when using STARTTLS. It rejects invalid internationalized domains and bracketed address literals that are not IP addresses.
+- `sqlpage.send_mail` preserves quoted local parts in email addresses and handles SMTP replies and message bodies more safely, including when using STARTTLS. It rejects invalid internationalized domains, domain labels containing characters such as underscores, and bracketed address literals that are not IP addresses.
 - The built-in web server rejects more malformed or ambiguous HTTP/1 requests. Check that custom clients and reverse proxies send a valid `Host` and at most one `Content-Type` header.
 - As in v0.48.0, [an HTTP/2 issue](https://rustsec.org/advisories/RUSTSEC-2026-0258.html) can cause excessive memory use. For public sites, terminate HTTP/2 at a reverse proxy and allow only HTTP/1.1 from the proxy to SQLPage.
 - Oversized multipart uploads return HTTP 413 instead of 400.
-- `sqlpage.fetch` and `sqlpage.fetch_with_meta` keep the method and body of non-POST requests across HTTP 301 and 302 redirects. They now report incomplete response bodies.
+- `sqlpage.fetch` and `sqlpage.fetch_with_meta` keep the method and body of non-POST requests across HTTP 301 and 302 redirects. They skip interim responses such as `103 Early Hints`, read HTTP/1.1 bodies delimited by connection close, and report incomplete responses.
 - `sqlpage.regex_match` respects the order of alternatives in more cases. For example, `ab*b|ab*c` on `abbc` now matches `abb` instead of `abbc`.
 - SQLPage's bundled TLS trust store no longer includes six roots, including DigiCert Trusted Root G4. This can affect outbound HTTPS, SMTP, and database connections that rely on those bundled roots. Services that still rely on a removed root need an updated certificate chain.
 - SQLite query results preserve the full 64-bit range of `INTEGER` values. ([#1636](https://github.com/sqlpage/SQLPage/issues/1636))
@@ -58,6 +58,8 @@
 - The search field of the `shell` now uses `search_placeholder` as its accessible name, so screen readers announce the customized text instead of the fixed English "Search". ([#1628](https://github.com/sqlpage/SQLPage/issues/1628))
 
 - Modals accept `visible`, which opens that dialog once when the page loads. The page address stays unchanged, and closing it does not open it again when later content loads.
+
+- The DuckDB Docker image now bundles DuckDB 2.0.1.
 
 ## v0.48.0 (2026-11-12)
 

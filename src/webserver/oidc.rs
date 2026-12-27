@@ -704,10 +704,7 @@ fn process_oidc_logout(
     let params = parse_logout_params(request.query_string())?;
 
     let id_token_cookie = logout_session_cookie(request);
-    let session_token = id_token_cookie
-        .as_ref()
-        .map(Cookie::value)
-        .unwrap_or_default();
+    let session_token = id_token_cookie.as_ref().map_or_default(Cookie::value);
 
     // The signature is bound to the session it was issued for, so a logout URL
     // cannot be used to forcibly log out a different browser (CSRF).

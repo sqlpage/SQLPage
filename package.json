@@ -18,17 +18,17 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@tabler/core": "1.8.2",
-    "@tabler/icons-sprite": "3.58.0",
+    "@tabler/core": "1.8.6",
+    "@tabler/icons-sprite": "3.62.0",
     "apexcharts": "4.7.0",
     "tom-select": "2.7.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@types/leaflet": "^1.9.23",
     "@types/node": "^26.6.12",
-    "rolldown": "^1.5.0",
-    "typescript": "^7.0.2"
+    "rolldown": "^1.6.0",
+    "typescript": "^7.1.2"
   },
   "workspaces": [
     "tests/end-to-end"

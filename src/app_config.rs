@@ -854,7 +854,7 @@ mod test {
 
     #[test]
     fn smtp_credentials_require_tls() {
-        let mut config = tests::test_config();
+        let mut config = AppConfig::portable_defaults();
         config.smtp_host = Some("smtp.example.com".to_string());
         config.smtp_username = Some("user".to_string());
         config.smtp_password = Some("secret".to_string());
@@ -866,7 +866,7 @@ mod test {
 
     #[test]
     fn smtp_credentials_must_be_configured_together() {
-        let mut config = tests::test_config();
+        let mut config = AppConfig::portable_defaults();
         config.smtp_host = Some("smtp.example.com".to_string());
         config.smtp_username = Some("user".to_string());
 

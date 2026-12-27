@@ -101,13 +101,13 @@ config = { version = "0.15.4", default-features = false, features = [
 ] }
 markdown = { version = "1", features = ["log"] }
 argon2 = "0.6.0"
-actix-web-httpauth = "0.8.0"
+actix-web-httpauth = "0.9"
 rand = "0.10.0"
 actix-multipart = { version = "0.8.0", default-features = false, features = ["tempfile"] }
 base64 = "0.23"
 hmac = "0.13"
 sha2 = "0.11"
-rustls-acme = "0.15"
+rustls-acme = "0.16"
 dotenvy = "0.15.7"
 csv-async = { version = "1.2.6", default-features = false, features = ["tokio"] }
 rustls = { version = "0.23" } # keep in sync with actix-web, awc, rustls-acme, and sqlx
@@ -154,7 +154,7 @@ lambda-web = [
 ]
 
 [dev-dependencies]
-walkdir = "2"
+walkdir = "3"
 actix-http = "3"
 tempfile = "3"
 tokio = { version = "1", features = ["rt", "time", "test-util"] }

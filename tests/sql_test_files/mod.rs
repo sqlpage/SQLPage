@@ -203,21 +203,16 @@ fn assert_json_test(body: &str, test_file: &std::path::Path) {
             .unwrap_or(serde_json::Value::Null);
         let actual_str = json_to_string(&actual);
 
-        let expected: Vec<serde_json::Value> = obj
-            .get("expected")
-            .map(|v| match v {
-                serde_json::Value::Array(arr) => arr.clone(),
-                _ => vec![v.clone()],
-            })
-            .unwrap_or_default();
+        let expected: Vec<serde_json::Value> = obj.get("expected").map_or_default(|v| match v {
+            serde_json::Value::Array(arr) => arr.clone(),
+            _ => vec![v.clone()],
+        });
 
-        let expected_contains: Vec<String> = obj
-            .get("expected_contains")
-            .map(|v| match v {
+        let expected_contains: Vec<String> =
+            obj.get("expected_contains").map_or_default(|v| match v {
                 serde_json::Value::Array(arr) => arr.iter().map(json_to_string).collect(),
                 _ => vec![json_to_string(v)],
-            })
-            .unwrap_or_default();
+            });
 
         assert!(
             !(expected.is_empty() && expected_contains.is_empty()),
