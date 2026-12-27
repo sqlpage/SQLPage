@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: sales
+      POSTGRES_PASSWORD: local-example
+    volumes:
+      - reports:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sales"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  web:
+    image: lovasoa/sqlpage:latest
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      DATABASE_URL: postgres://sales:local-example@db/sales
+    volumes:
+      - ./web:/var/www:ro
+      - ./sqlpage:/etc/sqlpage:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+
+  worker:
+    build: .
+    environment:
+      DATABASE_URL: postgres://sales:local-example@db/sales
+    # SQLPage creates the table before serving the first request.
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: on-failure
+
+volumes:
+  reports:
