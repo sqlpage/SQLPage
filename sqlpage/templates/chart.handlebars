@@ -1,11 +1,11 @@
 {{!--
-Plot query results as line, area, bar, or pie charts.
+Plot query results as line, area, bar, pie, or funnel charts.
 
 Return data points in the rows that follow the component.
 
 ## Top-level parameters
 
- - **type** (TEXT, required): The type of chart. One of: "line", "area", "bar", "column", "pie", "scatter", "bubble", "heatmap", "rangeBar", or "treemap". "column" is a synonym of "bar".
+ - **type** (TEXT, required): The type of chart. One of: "line", "area", "bar", "column", "pie", "scatter", "bubble", "heatmap", "rangeBar", "treemap", or "funnel". "column" is a synonym of "bar". A "funnel" draws one centered bar per row, in the order of the rows, labeled with its value, its percentage of the previous stage and its percentage of the first stage. It ignores the horizontal, labels, logarithmic, stacked, time, ymin and ymax parameters, and reference lines.
  - **class** (TEXT)
  - **color** (COLOR): The name of a color in which to display the chart. If there are multiple series in the chart, this parameter can be repeated multiple times.
  - **height** (INTEGER): Height of the chart, in pixels. By default: 250
@@ -37,7 +37,7 @@ Return data points in the rows that follow the component.
  - **color** (COLOR): The name of a color for what this row draws: the bar, slice or point it plots, or the reference line it draws. Defaults to the color of the series for a data point, and to grey for a reference line.
  - **label** (TEXT): An alias for parameter "x". On a row that draws a reference line, the text to display next to the line. Labels are plain text; HTML markup is displayed literally.
  - **link** (URL): A URL to open when the data point is clicked. The tooltip value also links to the point, as does a text x value when shown as the tooltip title.
- - **series** (TEXT): If multiple series are represented and share the same y-axis, this parameter can be used to distinguish between them. Series names are plain text; HTML markup is displayed literally.
+ - **series** (TEXT): If multiple series are represented and share the same y-axis, this parameter can be used to distinguish between them. Each series of a funnel is compared only with its own stages. Series names are plain text; HTML markup is displayed literally.
  - **value** (REAL): An alias for parameter "y"
  - **xline** (TEXT): Draws a reference line across the chart at this position of the x axis instead of plotting a point, to mark an event such as a deployment. A date or a timestamp when time is set, otherwise one of the x values.
  - **xline_end** (TEXT): Makes the xline a band instead of a line, reaching to this value.

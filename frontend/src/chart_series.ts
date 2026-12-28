@@ -1,11 +1,14 @@
 export type PlotValue = string | number | null;
 export type XValue = PlotValue | Date;
+/** Ratios of a funnel stage, left out when there is nothing to divide by. */
+export type FunnelConversion = { of_previous?: number; of_first?: number };
 export type ChartPoint = {
   x: XValue;
   y: PlotValue | PlotValue[];
   z?: PlotValue;
   fillColor?: string;
   link?: string;
+  conversion?: FunnelConversion;
 };
 export type ChartSeries = { name: string | number; data: ChartPoint[] };
 export type Series = Map<ChartSeries["name"], ChartSeries>;
@@ -78,12 +81,13 @@ export function merged_x_values(series: ChartSeries[]): XValue[] {
  *
  * @param y_when_missing what a series with no value at an x is worth there:
  *   zero to add nothing to a stack, null to leave a gap.
+ * @param all_x every x the series hold, in the order to draw them
  */
 export function align_series(
   series: ChartSeries[],
   y_when_missing: number | null,
+  all_x = merged_x_values(series),
 ): ChartSeries[] {
-  const all_x = merged_x_values(series);
   return series.map(({ name, data }) => {
     const by_x = new Map(data.map((point) => [x_key(point.x), point]));
     return {
@@ -106,4 +110,29 @@ export function align_series_for(
   if (x_is_text(series) && y_when_missing !== undefined)
     return align_series(series, y_when_missing);
   return series;
+}
+
+const ratio = (value = Number.NaN, base = Number.NaN) =>
+  base > 0 && !Number.isNaN(value) ? value / base : undefined;
+
+/**
+ * Compares each stage of a funnel with the one before it and with the first
+ * one. A stage can grow, so ratios can exceed 1. Nothing is compared in a
+ * funnel that starts empty.
+ */
+export function funnel_conversions(
+  values: ChartPoint["y"][],
+): FunnelConversion[] {
+  const amounts = values.map((value) =>
+    value == null || value === "" ? Number.NaN : Number(value),
+  );
+  return amounts.map((amount, stage) => {
+    if (stage === 0) return {};
+    const of_first = ratio(amount, amounts[0]);
+    return {
+      of_previous:
+        of_first === undefined ? undefined : ratio(amount, amounts[stage - 1]),
+      of_first,
+    };
+  });
 }
