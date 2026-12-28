@@ -21,6 +21,7 @@ retry-interval: 1s
 HTTP 200
 [Asserts]
 body contains "Invalid CSV"
+body contains "Data row 2 needs a whole quantity from 1 to 2,147,483,647."
 body not contains "Report ready"
 body not contains "INK-04"
 body not contains "Traceback"

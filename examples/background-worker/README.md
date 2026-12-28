@@ -15,8 +15,11 @@ products and 17 units, with **PEN-01** on top at eight units.
 
 - Upload the same file again. Compare the two URLs. You should get the
   original report, even if the first upload has already finished.
-- Try [bad.csv](bad.csv). The zero quantity rejects the whole file.
-  Correct the quantity and upload again to get a new report.
+- Try [bad.csv](bad.csv). The report points to the quantity in data row 2
+  (the third line including the header). Change the zero to a positive
+  number and upload again. Keep both links. The first still shows the
+  error and the second opens the corrected report. Reports saved before
+  row hints were added keep their original message.
 - In another terminal, run `docker compose stop worker`. Upload a different
   file and keep the link. Run `docker compose start worker` and reopen the
   link. The worker picks up the waiting file even though it missed the

@@ -10,24 +10,36 @@ from io import StringIO
 MAX_INT = 2_147_483_647
 
 
+class InvalidCSV(ValueError):
+    """Public instructions only. Never include uploaded values."""
+
+
 def summarize(text):
     rows = csv.reader(StringIO(text.removeprefix("\ufeff"), newline=""), strict=True)
     if next(rows, None) != ["sku", "quantity"]:
-        raise ValueError
+        raise InvalidCSV("Use the header sku,quantity.")
 
     totals = Counter()
-    for count, (sku, quantity) in enumerate(rows, 1):
+    for count, row in enumerate(rows, 1):
+        if count > MAX_INT:
+            raise InvalidCSV("The file has too many data rows.")
+        if len(row) != 2:
+            raise InvalidCSV(f"Data row {count} must have two columns.")
+        sku, quantity = row
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", sku):
-            raise ValueError
-        if not re.fullmatch(r"[0-9]{1,10}", quantity):
-            raise ValueError
-        units = int(quantity)
-        if not 1 <= units <= MAX_INT or count > MAX_INT:
-            raise ValueError
+            raise InvalidCSV(
+                f"Data row {count} needs a valid SKU. Use 1 to 64 characters "
+                "from A-Z, a-z, 0-9, dots, dashes or underscores."
+            )
+        units = int(quantity) if re.fullmatch(r"[0-9]{1,10}", quantity) else None
+        if units is None or not 1 <= units <= MAX_INT:
+            raise InvalidCSV(
+                f"Data row {count} needs a whole quantity from 1 to {MAX_INT:,}."
+            )
         totals[sku] += units
 
     if not totals:
-        raise ValueError
+        raise InvalidCSV("Include at least one data row after the header.")
     top = min(totals, key=lambda sku: (-totals[sku], sku))
     return count, len(totals), sum(totals.values()), top, totals[top]
 
@@ -45,11 +57,14 @@ def work_one(db):
         job_id, text = row
         try:
             result = summarize(text)
-        except (ValueError, csv.Error):
+        except (ValueError, csv.Error) as error:
+            hint = "Check CSV quoting and field lengths."
+            if isinstance(error, InvalidCSV):
+                hint = str(error)
             db.execute("""
-                UPDATE sales_reports SET status = 'failed'
+                UPDATE sales_reports SET status = 'failed', failure_hint = %s
                 WHERE id = %s
-            """, (job_id,))
+            """, (hint, job_id))
         else:
             db.execute("""
                 UPDATE sales_reports SET status = 'done',

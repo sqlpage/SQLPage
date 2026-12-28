@@ -23,7 +23,10 @@ select 'text' as component,
        end as title,
        case $report_status
            when 'pending' then 'This page checks again every three seconds.'
-           when 'failed' then 'Use the header sku,quantity and at least one product with a positive whole quantity.'
+           when 'failed' then coalesce(
+               (select failure_hint from sales_reports where id = $report_id::uuid),
+               'Use the header sku,quantity and at least one product with a positive whole quantity.'
+           )
        end as contents
 where $report is not null;
 
