@@ -24,6 +24,18 @@ class WorkerTest(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 summarize(text)
 
+    def test_hint_points_to_the_first_bad_data_row_without_copying_values(self):
+        for row, field in (
+            ("bad sku,3", "SKU"), ("INK-04,0", "quantity"), ("X99,1,2", "columns"),
+        ):
+            with self.subTest(row=row):
+                with self.assertRaises(ValueError) as error:
+                    summarize("sku,quantity\nOK,1\n" + row + "\nB,0")
+                hint = str(error.exception)
+                self.assertIn("Data row 2", hint)
+                self.assertIn(field, hint)
+                self.assertNotIn(row.split(",")[0], hint)
+
     def test_bad_row_rejects_the_whole_report(self):
         for row in (
             "A", "A,1,2", ",1", "bad sku,1", "a" * 65 + ",1", '"A,1',
