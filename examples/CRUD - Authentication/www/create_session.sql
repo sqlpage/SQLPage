@@ -24,4 +24,4 @@ RETURNING
 
 SELECT
     'redirect' AS component,
-    ifnull($path, '/') AS link;
+    ifnull(sqlpage.run_sql('local_path.sql') ->> '$[0].path', '/') AS link;

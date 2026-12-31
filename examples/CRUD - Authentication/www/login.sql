@@ -26,7 +26,7 @@ SELECT
 SELECT
     'form'  AS component,
     'Login' AS title,
-    'create_session.sql' || ifnull('?path=' || $path, '') AS action;
+    'create_session.sql' || ifnull('?path=' || sqlpage.url_encode($path), '') AS action;
 
 -- Define form fields
 

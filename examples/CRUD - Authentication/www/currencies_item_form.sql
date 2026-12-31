@@ -19,7 +19,7 @@ SELECT
 -- =============================== Module vars =================================
 -- =============================================================================
 
-set _getpath = '?path=' || ifnull($path, $_curpath);
+set _getpath = '?path=' || sqlpage.url_encode(ifnull($path, $_curpath));
 set _action_target = 'currencies_item_dml.sql' || $_getpath;
 set _table_list = 'currencies_list.sql';
 

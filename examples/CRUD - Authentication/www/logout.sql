@@ -5,4 +5,4 @@ SELECT
 
 SELECT
     'redirect' AS component,
-    ifnull($path, '/login.sql') AS link    -- redirect to the login page after the user logs out
+    ifnull(sqlpage.run_sql('local_path.sql') ->> '$[0].path', '/login.sql') AS link;

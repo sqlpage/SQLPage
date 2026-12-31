@@ -15,20 +15,8 @@ SELECT
     sqlpage.run_sql('header_shell_session.sql') AS properties;
 
 -- =============================================================================
--- Redirect target must be passed as $path
--- =============================================================================
-
-set _err_msg = '&path URL GET parameter (redirect target) is not set!';
-
-SELECT
-    'alert'          AS component,
-    'red'            AS color,
-    'alert-triangle' AS icon,
-    'Error'          AS title,
-    $_err_msg        AS description,
-    TRUE             AS dismissible
-WHERE
-    $path IS NULL AND $DEBUG IS NULL;
+-- Return to the currency list if the caller supplied no safe path.
+set _return_to = ifnull(sqlpage.run_sql('local_path.sql') ->> '$[0].path', '/currencies_list.sql');
 
 -- =============================================================================
 -- Check new values for validity:
@@ -61,7 +49,7 @@ set _err_msg = sqlpage.url_encode('New currency already in the database');
 
 SELECT
     'redirect' AS component,
-    $path || '?' ||
+    $_return_to || '?' ||
       '&op='     || $_op     ||
       '&values=' || $_values ||
       '&error='  || $_err_msg AS link
@@ -80,7 +68,7 @@ ON CONFLICT(id) DO
 UPDATE SET name = excluded.name, to_rub = excluded.to_rub
 RETURNING
     'redirect' AS component,
-    $path || '?' ||
+    $_return_to || '?' ||
       '&id='   ||  id  ||
       '&info=' || $_op || ' completed successfully' AS link;
 
@@ -92,7 +80,7 @@ DELETE FROM currencies
 WHERE $action = 'DELETE' AND id = $_id
 RETURNING
     'redirect' AS component,
-    $path || '?' ||
+    $_return_to || '?' ||
       '&info=DELETE completed successfully' AS link;
 
 -- =============================================================================
