@@ -4,7 +4,23 @@ use actix_service::{IntoServiceFactory, Service, ServiceFactory};
 use actix_web::{body::MessageBody, dev::AppConfig, web::Bytes};
 use http_body_util::Full;
 use lambda_http::{Request, RequestExt, Response, request::RequestContext, service_fn};
+use percent_encoding::{AsciiSet, CONTROLS, percent_decode, percent_encode};
 use tokio::sync::{mpsc, oneshot};
+
+/// Characters that must stay percent-encoded in an Actix URI path.
+/// `http::Uri` rejects spaces, controls and non-ASCII bytes, and keeping them
+/// encoded lets the file router percent-decode the path exactly once.
+const URI_PATH_ENCODE_SET: &AsciiSet = &CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'#')
+    .add(b'%')
+    .add(b'<')
+    .add(b'>')
+    .add(b'?')
+    .add(b'`')
+    .add(b'{')
+    .add(b'}');
 
 type LambdaResponse = Response<Full<Bytes>>;
 type LambdaResult = Result<LambdaResponse, lambda_http::Error>;
@@ -76,6 +92,23 @@ where
     to_lambda_response(response).await
 }
 
+/// Percent-decode the path portion of a Lambda request URI while leaving the
+/// query string untouched, then re-encode only characters that are not valid in
+/// an Actix `Uri` path. Files with spaces or other special characters then
+/// resolve through the file router, which decodes the path once.
+fn normalize_uri_path_and_query(path_and_query: &str) -> String {
+    let (path, query) = match path_and_query.split_once('?') {
+        Some((path, query)) => (path, Some(query)),
+        None => (path_and_query, None),
+    };
+    let decoded = percent_decode(path.as_bytes()).collect::<Vec<u8>>();
+    let encoded_path = percent_encode(&decoded, URI_PATH_ENCODE_SET).collect::<String>();
+    match query {
+        Some(query) => format!("{encoded_path}?{query}"),
+        None => encoded_path,
+    }
+}
+
 fn to_actix_request(request: Request) -> Result<actix_http::Request, lambda_http::Error> {
     let peer_addr = source_ip(&request).map(|ip| SocketAddr::new(ip, 0));
     let (parts, body) = request.into_parts();
@@ -88,7 +121,9 @@ fn to_actix_request(request: Request) -> Result<actix_http::Request, lambda_http
         .uri
         .path_and_query()
         .map_or("/", lambda_http::http::uri::PathAndQuery::as_str);
-    head.uri = path_and_query.parse().map_err(lambda_error)?;
+    head.uri = normalize_uri_path_and_query(path_and_query)
+        .parse()
+        .map_err(lambda_error)?;
     head.version = match parts.version {
         lambda_http::http::Version::HTTP_09 => actix_web::http::Version::HTTP_09,
         lambda_http::http::Version::HTTP_10 => actix_web::http::Version::HTTP_10,
@@ -216,5 +251,51 @@ mod tests {
         let response = to_lambda_response(response).await.unwrap();
         assert_eq!(response.status(), lambda_http::http::StatusCode::CREATED);
         assert_eq!(response.headers().get_all("set-cookie").iter().count(), 2);
+    }
+
+    #[actix_web::test]
+    async fn converts_lambda_request_with_percent_encoded_path() {
+        use crate::filesystem::FileAccess;
+        use crate::webserver::routing::{FileStore, RoutingAction, RoutingConfig, calculate_route};
+        use std::future::Future;
+        use std::path::PathBuf;
+
+        struct TestStore;
+
+        impl FileStore for TestStore {
+            fn contains(
+                &self,
+                access: FileAccess<'_>,
+            ) -> impl Future<Output = anyhow::Result<bool>> {
+                std::future::ready(Ok(access.path() == std::path::Path::new("hello wörld.sql")))
+            }
+        }
+
+        impl RoutingConfig for TestStore {
+            fn prefix(&self) -> &'static str {
+                "/"
+            }
+        }
+
+        let request = lambda_http::http::Request::builder()
+            .method("GET")
+            .uri("/%68ello%20w%C3%B6rld.sql?name=Jane%20Doe")
+            .body(lambda_http::Body::Empty)
+            .unwrap();
+
+        let request = to_actix_request(request).unwrap();
+        assert_eq!(request.uri(), "/hello%20w%C3%B6rld.sql?name=Jane%20Doe");
+
+        let route = calculate_route(
+            request.uri().path_and_query().unwrap(),
+            &TestStore,
+            &TestStore,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            route,
+            RoutingAction::Execute(PathBuf::from("hello wörld.sql"))
+        );
     }
 }
